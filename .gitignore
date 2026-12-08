@@ -1,0 +1,5 @@
+.vercel
+.env*
+.DS_Store
+# Separate git repo, also excluded from Vercel deploys via .vercelignore
+texas-swim-shop-demo/

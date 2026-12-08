@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><base href="/texas-swim-shop-v2/"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Texas Swim Shop | Houston Swimwear &amp; Gear</title><meta name="description" content="Explore swimwear, goggles, training gear and Houston team shops in this Texas Swim Shop storefront concept.">
+<link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="swim.css"><script defer src="swim.js"></script><script defer src="catalog.js"></script><script defer src="teams.js"></script><script defer src="shop.js"></script></head>
+<body><a class="skip" href="#gear">Skip to shop</a>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.6"/><path d="m15 15 5.5 5.5"/></symbol>
+<symbol id="bag" viewBox="0 0 24 24"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M19.5 10c0 5-7.5 11-7.5 11S4.5 15 4.5 10a7.5 7.5 0 1 1 15 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+<symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2m0-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 4 5"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 7q2.5-3 5 0t5 0t5 0t5 0M2 12q2.5-3 5 0t5 0t5 0t5 0M2 17q2.5-3 5 0t5 0t5 0t5 0"/></symbol>
+<symbol id="store" viewBox="0 0 24 24"><path d="m3 9 2-6h14l2 6q-1 4-4.5 1-2 3-4.5 0-2.5 3-4.5 0Q4 13 3 9ZM5 12v9h14v-9m-9 9v-6h4v6"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+</defs></svg>
+<header class="site-nav"><div class="wrap header-inner"><a class="brand" href="#main" aria-label="Texas Swim Shop home"><img src="assets/logo.png" width="53" height="53" alt=""><span>TEXAS <strong>SWIM SHOP</strong></span></a>
+<nav aria-label="Main"><a href="#gear">Shop gear</a><button data-teams>Team shops</button><a href="#visit">Visit the showroom</a></nav>
+<div class="actions"><button class="icon" data-search aria-label="Search products"><svg><use href="#search"/></svg></button><button class="icon bag" data-bag aria-label="Open demo bag"><svg><use href="#bag"/></svg><span id="count">0</span></button><button class="icon menu" data-menu aria-label="Open navigation"><svg><use href="#menu"/></svg></button></div></div></header>
+<main id="main"><div class="swim-flow" data-scene="photo"><section class="swim-intro" aria-labelledby="hero-title">
+<div class="swim-stage">
+<picture><source media="(max-width: 900px) and (orientation: portrait)" srcset="assets/freestyle-breath.webp"><img fetchpriority="high" width="2061" height="763" src="assets/hero.webp" alt="A freestyle swimmer turning toward the recovering arm to take a breath"></picture>
+<div class="swim-shade" aria-hidden="true"></div>
+<a class="scroll-cue" href="#intro-copy" aria-label="Scroll to the Texas Swim Shop introduction"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
+<div class="swim-copy wrap" id="intro-copy" tabindex="-1"><a class="eyebrow origin" href="#story"><i class="stripes" aria-hidden="true"></i> HOUSTON'S LOCAL SWIM SHOP • EST. 1972</a>
+<h1 id="hero-title">HOUSTON<br><em>SWIMS HERE.</em></h1>
+<p>From the first lap to the final heat, find swimwear and gear for your time in the water.</p>
+<div class="cta"><a class="btn lime" href="#gear">Shop swim gear</a><button class="btn ghost" data-teams>Find your team</button></div></div>
+</div></section>
+<div class="shop-scene"><div id="gear" tabindex="-1" aria-label="Shop swim gear" role="region"></div>
+<div class="pool-track" aria-hidden="true"><div class="pool-window"><div class="pool-image"></div></div></div>
+<section class="wrap catalog" aria-labelledby="catalog-title"><div class="catalog-head"><h2 id="catalog-title">Poolside <em>essentials</em></h2><button class="text-btn" id="browse">Browse all gear</button></div>
+<div class="filter-row" id="filters" aria-label="Filter products"></div><p class="sr" id="result-status" role="status"></p><div id="products" class="products"></div>
+</section></div></div>
+<section class="wrap lower-grid" id="story" aria-labelledby="story-title"><div class="story-copy"><div class="eyebrow"><i class="stripes" aria-hidden="true"></i> OUR ROOTS</div><h2 id="story-title">At home in Houston.</h2><p>Texas Swim Shop began as Bland’s Swim Shop in 1972. Today, we carry on that tradition, helping local swimmers and teams find their gear.</p><button class="text-btn" data-teams>Find your team shop</button></div><div id="visit"><h3>Visit the showroom</h3>
+<p class="showroom-stock">Stop by for grab bags and a wider selection of swim equipment than we list online.</p>
+<div class="visit-details"><address>10425B S Post Oak Rd<br>Houston, TX 77035</address>
+<table class="showroom-hours" aria-label="Showroom hours">
+<tbody>
+<tr><th scope="row">Monday–Friday</th><td>10:30 am–5:30 pm</td></tr>
+<tr><th scope="row">Saturday</th><td>10 am–3 pm</td></tr>
+</tbody>
+</table></div><div class="visit-links"><a href="https://www.google.com/maps/search/?api=1&amp;query=Texas+Swim+Shop+10425B+S+Post+Oak+Rd+Houston+TX+77035">Get directions</a><a href="tel:+17137230910">(713) 723-0910</a></div></div></section></main>
+<footer><div class="wrap"><span>Texas Swim Shop <b> / </b> Storefront demo</span><div><a href="improvements.html">Design notes</a><a href="https://www.texasswimshop.com/">Original store</a></div></div></footer>
+<dialog id="panel" aria-labelledby="panel-title"><div class="panel-head"><h2 id="panel-title"></h2><button class="icon" data-close aria-label="Close dialog"><svg><use href="#close"/></svg></button></div><div id="panel-content"></div></dialog>
+</body></html>

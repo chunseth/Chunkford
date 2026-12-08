@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cube shop — Chunkford</title><meta name="description" content="Try a limited-inventory speedcubing storefront from Chunkford.">
+  <link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/shop.js" type="module"></script>
+  <script src="/assets/nav.js" defer></script>
+</head><body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast"><div class="wrap bar"><a class="brand" href="/" aria-label="Chunkford home"><img src="/assets/mark.svg" alt="">Chunkford</a>
+  <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><span aria-hidden="true"></span></button>
+    <nav id="main-nav" aria-label="Main navigation">
+      <a href="/#projects">Projects</a>
+      <a href="/shop/" aria-current="page">Cube Shop</a>
+      <a href="/texas-swim-shop/">Swim Shop</a>
+    </nav></div></header>
+  <main class="wrap shop-main" id="main">
+    <section class="shop-intro"><p class="byline">Chunkford <span>/</span> Storefront demo</p><h1>Cube <em>shop.</em></h1><p class="intro">Four collectible cubes in limited quantities. Try the cart with sample inventory and prices.</p></section>
+    <section aria-labelledby="catalog-title"><div class="catalog-heading"><h2 id="catalog-title">The collection</h2><button class="button dark" id="open-cart">View cart (0)</button></div>
+    <div class="product-grid" id="products"></div><noscript>Enable JavaScript to try the shop and cart.</noscript></section>
+    <p class="sr" id="announcement" role="status"></p>
+  </main>
+  <dialog id="cart" aria-labelledby="cart-title"><div class="cart-inner">
+    <div class="cart-head"><h2 id="cart-title">Your cart</h2><button id="close-cart" class="quiet">Close</button></div>
+    <div id="cart-lines"></div><div class="total"><strong>Subtotal</strong><strong id="subtotal">$0</strong></div>
+    <p class="cart-note">Demo cart · No payment required.</p><button class="button primary" id="continue">Continue browsing</button>
+  </div></dialog>
+  <footer><div class="wrap foot"><a class="brand" href="/"><img src="/assets/mark.svg" alt="">Chunkford</a><span>Seth Chun</span></div></footer>
+</body></html>

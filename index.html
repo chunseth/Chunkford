@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chunkford — Seth Chun’s portfolio</title>
+  <meta name="description" content="Explore Seth Chun’s games, apps, and interactive cube shop.">
+  <link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/site.css">
+  <script type="module" src="/assets/art.js"></script>
+  <script src="/assets/nav.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast"><div class="wrap bar">
+    <a class="brand" href="/" aria-label="Chunkford home"><img src="/assets/mark.svg" alt="">Chunkford</a>
+    <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><span aria-hidden="true"></span></button>
+    <nav id="main-nav" aria-label="Main navigation">
+      <a href="#projects">Projects</a>
+      <a href="/shop/">Cube Shop</a>
+      <a href="/texas-swim-shop/">Swim Shop</a>
+    </nav>
+  </div></header>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="intro">
+      <div class="hero-copy"><p class="byline">Seth Chun <span>/</span> Independent developer</p>
+        <h1 id="intro">A few things<br>I’ve <em>built.</em></h1>
+        <p class="intro">I make games, apps, and little experiments for the web.</p>
+        <div class="actions"><a class="button primary" href="#projects">View projects</a><a class="underlink" href="/shop/">Explore the cube shop</a></div>
+      </div>
+      <div class="hero-art">
+        <div id="interactive-cube" class="cube-scene" role="group" aria-label="Interactive six-color cube" aria-describedby="cube-hint cube-keys" tabindex="0"><div class="cube-orbit" aria-hidden="true"></div></div>
+        <p id="cube-hint" aria-live="polite">Drag to rotate and solve</p>
+        <p id="cube-keys" class="sr">Use the arrow keys to rotate the cube and advance the solution.</p>
+      </div>
+    </section>
+    <section class="work wrap" id="projects" aria-labelledby="projects-title">
+      <h2 id="projects-title">Side quests<span>.</span></h2>
+      <div class="project-grid">
+        <a class="project" href="https://friendswithwords.com">
+          <div class="cover words" aria-hidden="true"><span class="tile">W<small>4</small></span><span class="tile">O<small>1</small></span><span class="tile">R<small>1</small></span><span class="tile">D<small>2</small></span></div>
+          <div class="project-copy"><h3>Friends With Words</h3><p>A solo word game for five-minute sprints or a longer session on the board.</p></div>
+        </a>
+        <a class="project" href="https://apps.apple.com/us/app/cubing-io/id6826920148">
+          <div class="cover cubing" aria-hidden="true"><div class="cube-scene cube-mini"><div class="cube-orbit"></div></div></div>
+          <div class="project-copy"><h3>Cubing.io</h3><p>Time your solves and practice recognizing the last layer of a cube.</p></div>
+        </a>
+        <a class="project" href="https://youshots.vercel.app">
+          <div class="cover shots" aria-hidden="true"><div class="film"><i></i><i></i><i></i></div></div>
+          <div class="project-copy"><h3>Shots for YouTube</h3><p>Watch long YouTube videos in short parts.</p></div>
+        </a>
+        <a class="project" href="https://7math.vercel.app">
+          <div class="cover math" aria-hidden="true"><span>7</span><b>+</b><span>×</span><b>÷</b></div>
+          <div class="project-copy"><h3>7math</h3><p>A middle school math trainer with competitive modes.</p></div>
+        </a>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap foot"><a class="brand" href="/"><img src="/assets/mark.svg" alt="">Chunkford</a><span>Seth Chun</span></div></footer>
+</body></html>
