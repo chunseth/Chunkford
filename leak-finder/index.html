@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leak Finder — Chunkford</title>
+  <meta name="description" content="Upload a tournament's hand histories and see your worst spots ranked by EV lost.">
+  <link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/site.css">
+  <link rel="stylesheet" href="/leak-finder/app.css">
+  <script src="/assets/nav.js" defer></script>
+  <script src="/leak-finder/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast"><div class="wrap bar">
+    <a class="brand" href="/" aria-label="Chunkford home"><img src="/assets/mark.svg" alt="">Chunkford</a>
+    <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><span aria-hidden="true"></span></button>
+    <nav id="main-nav" aria-label="Main navigation">
+      <a href="/#projects">Projects</a>
+      <a href="/shop/">Cube Shop</a>
+      <a href="/texas-swim-shop/">Swim Shop</a>
+    </nav>
+  </div></header>
+  <main id="main" class="lf">
+    <section class="lf-intro wrap">
+      <p class="byline">Poker tools <span>/</span> Hold'em hand histories</p>
+      <h1>Leak <em>finder.</em></h1>
+      <p class="intro">Drop in a whole tournament or a run of sessions. Every decision you made gets an EV estimate, and your worst spots are ranked by big blinds lost.</p>
+      <label class="drop" id="drop" tabindex="0">
+        <input type="file" id="file-input" multiple accept=".txt,text/plain" hidden>
+        <span class="drop-title">Drop hand history files here</span>
+        <span class="drop-sub">or <u>choose files</u>. Text exports from ACR / Winning Poker Network. Everything runs in your browser and nothing is uploaded.</span>
+      </label>
+      <div class="status" id="status" role="status" aria-live="polite" hidden></div>
+    </section>
+    <section id="report" class="wrap" hidden></section>
+  </main>
+  <footer><div class="wrap foot"><a class="brand" href="/"><img src="/assets/mark.svg" alt="">Chunkford</a><span>Seth Chun</span></div></footer>
+</body></html>

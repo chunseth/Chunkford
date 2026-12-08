@@ -1,0 +1,102 @@
+(()=>{var ye=new Int8Array(13),ke=new Int32Array(4);var Q=["<10bb","10\u201320bb","20\u201340bb","40\u201380bb","80bb+"];var re=["UTG","UTG+1","UTG+2","LJ","HJ","CO","BTN","SB","BB"],Y={high:3,medium:2,low:1};function J(e,n={}){let r=n.flagThresholdBB??.5,s=e.filter(Boolean),a=(t,i)=>t.reduce((l,S)=>l+i(S),0),u=new Map;for(let t of s)u.has(t.session)||u.set(t.session,{key:t.session,name:t.sessionName,kind:t.kind,hands:[],currency:t.currency}),u.get(t.session).hands.push(t);let m=[...u.values()].map(t=>{let i=t.hands,l=i[i.length-1],S=i.filter(h=>h.allIn),R=i[0].heroStart,M=i[0].heroStart,C=i.map(h=>(R+=h.net,M+=h.adjNet,{id:h.id,chips:R,adjChips:M,bb:h.bb})),U=i.flatMap(h=>h.spots);return{key:t.key,name:t.name,kind:t.kind,date:i[0].date,hands:i.length,currency:t.currency,startStack:i[0].heroStart,endStack:l.heroEnd,busted:t.kind==="tournament"&&l.heroEnd<=0,net:a(i,h=>h.net),netBB:a(i,h=>h.netBB),adjNetBB:a(i,h=>h.adjNetBB),allIns:S.length,allInLuckBB:a(S,h=>h.netBB-h.adjNetBB),evLostBB:a(U.filter(h=>h.lossBB>=r),h=>h.lossBB),levels:[i[0].level,l.level],graph:C}}).sort((t,i)=>t.date<i.date?-1:1),b=(t,i)=>{let l=s.filter(i);return l.length?l.filter(t).length/l.length:null},c=re.map(t=>{let i=s.filter(l=>l.pos===t);return{pos:t,hands:i.length,netBB:a(i,l=>l.netBB),bb100:i.length?100*a(i,l=>l.netBB)/i.length:0,vpip:b(l=>l.stats.vpip,l=>l.pos===t),pfr:b(l=>l.stats.pfr,l=>l.pos===t),evLostBB:a(i.flatMap(l=>l.spots).filter(l=>l.lossBB>=r),l=>l.lossBB)}}).filter(t=>t.hands),E=Q.map(t=>{let i=s.filter(l=>l.stackBucket===t);return{bucket:t,hands:i.length,netBB:a(i,l=>l.netBB),bb100:i.length?100*a(i,l=>l.netBB)/i.length:0,vpip:b(l=>l.stats.vpip,l=>l.stackBucket===t),evLostBB:a(i.flatMap(l=>l.spots).filter(l=>l.lossBB>=r),l=>l.lossBB)}}).filter(t=>t.hands),o=s.flatMap(t=>t.spots.map(i=>({...i,session:t.session,sessionName:t.sessionName,date:t.date,level:t.level}))),y=new Map;for(let t of o){let i=t.category;y.has(i)||y.set(i,{category:i,street:t.street,spot:t.spot,decisions:0,mistakes:0,lossBB:0,confidence:t.confidence,worst:null,byBucket:{}});let l=y.get(i);l.decisions++,Y[t.confidence]>Y[l.confidence]&&(l.confidence=t.confidence),t.lossBB>=r&&(l.mistakes++,l.lossBB+=t.lossBB,l.byBucket[t.stackBucket]=(l.byBucket[t.stackBucket]||0)+t.lossBB,(!l.worst||t.lossBB>l.worst.lossBB)&&(l.worst=t))}let x=[...y.values()].map(t=>({...t,mistakeRate:t.decisions?t.mistakes/t.decisions:0,per100:s.length?100*t.lossBB/s.length:0})).sort((t,i)=>i.lossBB-t.lossBB),k=o.filter(t=>t.lossBB>=r).sort((t,i)=>i.lossBB-t.lossBB),I=s.filter(t=>t.allIn);return{generated:new Date().toISOString(),totals:{hands:s.length,sessions:m.length,tournaments:m.filter(t=>t.kind==="tournament").length,netBB:a(s,t=>t.netBB),bb100:s.length?100*a(s,t=>t.netBB)/s.length:0,adjNetBB:a(s,t=>t.adjNetBB),allIns:I.length,allInLuckBB:a(I,t=>t.netBB-t.adjNetBB),decisions:o.length,mistakes:k.length,evLostBB:a(k,t=>t.lossBB),evLostHighMedBB:a(k.filter(t=>t.confidence!=="low"),t=>t.lossBB),vpip:b(t=>t.stats.vpip,()=>!0),pfr:b(t=>t.stats.pfr,()=>!0),threeBet:b(t=>t.stats.threeBet,t=>t.stats.threeBetOpp),wtsd:b(t=>t.stats.wtsd,t=>t.stats.sawFlop),wsd:b(t=>t.stats.wonAtShowdown,t=>t.stats.wtsd)},sessions:m,byPos:c,byStack:E,leaks:x,worstSpots:k.slice(0,n.maxSpots||300)}}var v=(e,n=document)=>n.querySelector(e),d=e=>String(e).replace(/[&<>"']/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[n]),$=(e,n=1)=>(e>=0?"+":"\u2212")+Math.abs(e).toFixed(n),g=(e,n=1)=>Number(e).toFixed(n),B=e=>e==null?"\u2013":Math.round(100*e)+"%",f={results:null,raw:{},hero:null,session:"all",showLow:!1,spotsShown:25,open:null},T=null,j=v("#drop"),G=v("#file-input"),z=v("#status");function F(e,n){z.hidden=!e,z.innerHTML=e||"",z.classList.toggle("error",!!n)}["dragenter","dragover"].forEach(e=>j.addEventListener(e,n=>{n.preventDefault(),j.classList.add("over")}));["dragleave","drop"].forEach(e=>j.addEventListener(e,n=>{n.preventDefault(),j.classList.remove("over")}));j.addEventListener("drop",async e=>{let r=[...e.dataTransfer.items||[]].map(a=>a.webkitGetAsEntry&&a.webkitGetAsEntry()).filter(Boolean),s=[];if(r.length)for(let a of r)s.push(...await Z(a));else s=[...e.dataTransfer.files];ee(s)});j.addEventListener("keydown",e=>{(e.key==="Enter"||e.key===" ")&&(e.preventDefault(),G.click())});G.addEventListener("change",()=>ee([...G.files]));function Z(e){return new Promise(n=>{if(e.isFile)e.file(r=>n([r]),()=>n([]));else if(e.isDirectory){let r=e.createReader(),s=[],a=()=>r.readEntries(async u=>{if(!u.length){n(s);return}for(let m of u)s.push(...await Z(m));a()},()=>n(s));a()}else n([])})}async function ee(e){let n=e.filter(s=>/\.txt$/i.test(s.name)||s.type==="text/plain");if(!n.length){F("No .txt hand history files found in what you dropped.",!0);return}F(`Reading ${n.length} file${n.length>1?"s":""}\u2026`);let r=await Promise.all(n.map(async s=>({name:s.name,text:await s.text()})));T&&T.terminate(),T=new Worker("/leak-finder/worker.js"),T.onmessage=ie,T.onerror=s=>F("Analysis failed: "+d(s.message||"unknown error"),!0),T.postMessage({type:"parse",files:r})}function ie(e){let n=e.data;if(n.type==="error"&&F("Analysis failed: "+d(n.message),!0),n.type==="parsed"){if(!n.hands){F("No hands found. The leak finder reads ACR / Winning Poker Network text exports.",!0);return}f.hero=n.hero,F(`Found ${n.hands.toLocaleString()} unique hands for <b>${d(n.hero)}</b>${n.nonHoldem?` (${n.nonHoldem} non-Hold'em hands skipped)`:""}. Analysing\u2026<progress id="prog" max="1" value="0"></progress>`),T.postMessage({type:"analyze",hero:n.hero})}if(n.type==="progress"){let r=v("#prog");r&&(r.max=n.total,r.value=n.done)}n.type==="done"&&(f.results=n.results,f.raw=n.raw,f.session="all",f.spotsShown=25,f.open=null,F(""),j.classList.add("compact"),V(),v("#report").scrollIntoView({behavior:"smooth",block:"start"}))}function ce(){let e=f.results;return f.session!=="all"&&(e=e.filter(n=>f.session==="tournaments"?n.kind==="tournament":f.session==="cash"?n.kind==="cash":n.session===f.session)),f.showLow||(e=e.map(n=>({...n,spots:n.spots.filter(r=>r.confidence!=="low")}))),{report:J(e),rs:e}}function V(){let{report:e,rs:n}=ce(),r=J(f.results),s=e.totals,a=v("#report");a.hidden=!1;let u=r.sessions.map(o=>`<option value="${d(o.key)}" ${f.session===o.key?"selected":""}>${d(o.name||o.key)} \xB7 ${d((o.date||"").slice(0,10))} \xB7 ${o.hands} hands</option>`).join(""),m=r.sessions.some(o=>o.kind==="tournament"),b=r.sessions.some(o=>o.kind==="cash"),c=e.leaks.find(o=>o.lossBB>0);a.innerHTML=`
+    <div class="controls">
+      <label>Showing <select id="sel-session">
+        <option value="all">Everything (${r.totals.hands} hands)</option>
+        ${m&&b?`<option value="tournaments" ${f.session==="tournaments"?"selected":""}>All tournaments</option><option value="cash" ${f.session==="cash"?"selected":""}>All cash games</option>`:""}
+        <optgroup label="Single session">${u}</optgroup>
+      </select></label>
+      <label class="check"><input type="checkbox" id="chk-low" ${f.showLow?"checked":""}> Include low-confidence spots (flop/turn bets and checks, raises)</label>
+      <span class="hero-name">Hero: <b>${d(f.hero)}</b></span>
+    </div>
+
+    <div class="kpis">
+      ${W("Hands",s.hands.toLocaleString(),`${s.sessions} session${s.sessions===1?"":"s"}`)}
+      ${W("Result",$(s.netBB)+" bb",`${$(s.bb100)} bb/100`)}
+      ${W("All-in adjusted",$(s.adjNetBB)+" bb",`${s.allIns} all-ins, luck ${$(s.allInLuckBB)} bb`)}
+      ${W("EV lost to flagged spots",g(s.evLostBB)+" bb",`${s.mistakes} of ${s.decisions} decisions \xB7 ${g(s.hands?100*s.evLostBB/s.hands:0)} bb/100`)}
+    </div>
+    ${c?`<p class="headline">Biggest leak: <b>${d(c.category)}</b>, ${g(c.lossBB)} bb lost over ${c.mistakes} spot${c.mistakes===1?"":"s"}.</p>`:""}
+
+    <section class="panel" aria-labelledby="h-graph">
+      <h2 id="h-graph">${f.session.startsWith("T")?"Chip stack":"Winnings"}<span>.</span></h2>
+      <div id="graph"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="h-leaks">
+      <h2 id="h-leaks">Leaks by spot<span>.</span></h2>
+      <p class="note">EV lost on decisions where another option was worth at least 0.5 bb more under the model.</p>
+      ${pe(e.leaks)}
+    </section>
+
+    <section class="panel" aria-labelledby="h-spots">
+      <h2 id="h-spots">Worst spots<span>.</span></h2>
+      <p class="note">Ranked by big blinds lost against the best option. Select a spot to see the numbers and the hand.</p>
+      <ol class="spots">${e.worstSpots.slice(0,f.spotsShown).map((o,y)=>ue(o,y)).join("")}</ol>
+      ${e.worstSpots.length>f.spotsShown?`<button class="button more" id="more">Show more (${e.worstSpots.length-f.spotsShown} left)</button>`:""}
+      ${e.worstSpots.length?"":'<p class="note">No flagged spots in this selection.</p>'}
+    </section>
+
+    <section class="panel" aria-labelledby="h-break">
+      <h2 id="h-break">Breakdown<span>.</span></h2>
+      <div class="grid2">
+        <div><h3>By position</h3>${H(["Position","Hands","Result bb","bb/100","VPIP","EV lost bb"],e.byPos.map(o=>[o.pos,o.hands,$(o.netBB),$(o.bb100),B(o.vpip),g(o.evLostBB)]))}</div>
+        <div><h3>By stack depth</h3>${H(["Stack","Hands","Result bb","bb/100","VPIP","EV lost bb"],e.byStack.map(o=>[o.bucket,o.hands,$(o.netBB),$(o.bb100),B(o.vpip),g(o.evLostBB)]))}</div>
+      </div>
+      <h3>Stats</h3>
+      ${H(["VPIP","PFR","3-bet","Went to showdown","Won at showdown"],[[B(s.vpip),B(s.pfr),B(s.threeBet),B(s.wtsd),B(s.wsd)]])}
+      <h3>Sessions</h3>
+      ${H(["Session","Date","Hands","Result bb","All-in luck bb","EV lost bb","Finish"],e.sessions.map(o=>[o.name||o.key,(o.date||"").slice(0,10),o.hands,$(o.netBB),$(o.allInLuckBB),g(o.evLostBB),o.kind==="tournament"?o.busted?"Busted, level "+o.levels[1]:"Still in at end of file":`${o.currency}${g(o.endStack,2)}`]))}
+    </section>
+
+    <details class="panel method">
+      <summary>How the EV is estimated</summary>
+      <ul>
+        <li><b>Preflop all-in spots</b> (shoving, calling or folding to a shove, and folds with 20 bb or less where a shove was available) use exact preflop equities. Opponents shove with approximate Nash ranges for their stack and position, and call your shove with every hand that is profitable against your range. These are the most reliable numbers.</li>
+        <li><b>Postflop call and fold decisions</b> use your equity against the bettor's modeled range. That range is their preflop range, narrowed street by street by what they did: bets keep the strongest part plus a balanced share of bluffs, calls keep the middle, checks remove most strong hands. On the flop and turn, the call value is discounted for having to play future streets.</li>
+        <li><b>Bets, checks and raises</b> assume opponents defend at minimum defense frequency. These are rough and are hidden unless you include low-confidence spots.</li>
+        <li>EV is in chips (bb), not ICM. Near the bubble or at a final table, a chip-EV call can still be a mistake in dollars.</li>
+        <li>All-in adjusted results use the real cards at the moment the money went in, with exact equity over the remaining board.</li>
+        <li>Deep-stacked preflop raises and flats are not scored yet. Use the position and VPIP tables for those.</li>
+      </ul>
+    </details>
+  `,v("#sel-session").onchange=o=>{f.session=o.target.value,f.spotsShown=25,f.open=null,V()},v("#chk-low").onchange=o=>{f.showLow=o.target.checked,f.spotsShown=25,f.open=null,V()};let E=v("#more");E&&(E.onclick=()=>{f.spotsShown+=25,V()}),a.querySelectorAll(".spot-head").forEach(o=>o.onclick=()=>{let y=o.dataset.key;f.open=f.open===y?null:y;let x=o.closest("li"),k=x.classList.contains("open");a.querySelectorAll(".spots li.open").forEach(I=>{I.classList.remove("open"),I.querySelector(".spot-head").setAttribute("aria-expanded","false")}),k||(x.classList.add("open"),o.setAttribute("aria-expanded","true"))}),a.querySelectorAll(".leak-link").forEach(o=>o.onclick=y=>{y.preventDefault();let x=o.dataset.key,k=a.querySelector(`.spot-head[data-key="${CSS.escape(x)}"]`);k&&(k.click(),k.scrollIntoView({behavior:"smooth",block:"center"}))}),ge(n,e)}function W(e,n,r){return`<div class="kpi"><span class="t-label">${e}</span><span class="t-value">${n}</span><span class="t-sub">${r}</span></div>`}function H(e,n){return n.length?`<div class="table-wrap"><table><thead><tr>${e.map(r=>`<th scope="col">${r}</th>`).join("")}</tr></thead><tbody>${n.map(r=>`<tr>${r.map((s,a)=>a===0?`<th scope="row">${d(s)}</th>`:`<td>${d(s)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`:'<p class="note">No data.</p>'}var te={high:"High",medium:"Medium",low:"Low"};function pe(e){let n=e.filter(s=>s.decisions>0);if(!n.length)return'<p class="note">No scored decisions.</p>';let r=Math.max(1,...n.map(s=>s.lossBB));return`<div class="table-wrap"><table class="leaks"><thead><tr><th scope="col">Spot</th><th scope="col" class="bar-col">EV lost (bb)</th><th scope="col">Mistakes</th><th scope="col">Per 100 hands</th><th scope="col">Confidence</th><th scope="col">Worst hand</th></tr></thead><tbody>
+    ${n.map(s=>`<tr>
+      <th scope="row">${d(s.category)}</th>
+      <td class="bar-col"><span class="hbar" style="--w:${(100*s.lossBB/r).toFixed(1)}%" title="${g(s.lossBB)} bb"></span><span class="hval">${g(s.lossBB)}</span></td>
+      <td>${s.mistakes} / ${s.decisions}</td><td>${g(s.per100,2)}</td>
+      <td><span class="conf c-${s.confidence}">${te[s.confidence]}</span></td>
+      <td>${s.worst?`<a href="#" class="leak-link" data-key="${d(s.worst.handId+":"+s.worst.ordinal)}">${K(s.worst.heroCards)} \u2212${g(s.worst.lossBB)}</a>`:"\u2013"}</td>
+    </tr>`).join("")}</tbody></table></div>`}var fe={s:"\u2660",h:"\u2665",d:"\u2666",c:"\u2663"};function K(e){return!e||!e.length?"":`<span class="cards">${e.map(n=>`<span class="card s-${n[1]}">${n[0]==="T"?"10":n[0]}${fe[n[1]]}</span>`).join("")}</span>`}var he={preflop:"Preflop",flop:"Flop",turn:"Turn",river:"River"};function ue(e,n){let r=e.handId+":"+e.ordinal,s=f.open===r;return`<li class="${s?"open":""}">
+    <button class="spot-head" data-key="${d(r)}" aria-expanded="${s}">
+      <span class="rank">${n+1}</span>
+      <span class="loss">\u2212${g(e.lossBB)} bb</span>
+      <span class="what"><b>${d(e.category)}</b><small>${d(e.sessionName||"")}${e.level?" \xB7 level "+e.level:""} \xB7 ${d(e.pos)} \xB7 ${g(e.effBB,0)} bb deep</small></span>
+      <span class="hole">${K(e.heroCards)}${e.board.length?`<span class="board">${K(e.board)}</span>`:""}</span>
+      <span class="conf c-${e.confidence}">${te[e.confidence]}</span>
+    </button>
+    <div class="spot-body">${me(e)}</div>
+  </li>`}function X(e){return e.villains&&e.villains.length?e.villains.map(n=>`${d(n.pos)}${n.rangeWidth!=null?` (top ${B(n.rangeWidth)} of hands)`:n.preflopWidth!=null?` (${B(n.preflopWidth)} preflop range, ~${n.combos} combos left)`:""}`).join(", "):"the field"}function de(e){let n=e.options.find(a=>a.label===e.chosen),r=e.options.find(a=>a.label===e.best),s=[];if(e.potOdds!=null&&e.eq!=null?s.push(`The price needed <b>${B(e.potOdds)}</b> equity. Against ${X(e)} you had <b>${B(e.eq)}</b>.`):e.eq!=null&&s.push(`Your equity against ${X(e)} was <b>${B(e.eq)}</b>.`),e.callers&&e.callers.length){let a=e.callers.filter(u=>u.callFreq>.005).map(u=>`${d(u.pos)} calls ${B(u.callFreq)} of the time${u.eqWhenCalled?` (you have ${B(u.eqWhenCalled)} when called)`:""}`);s.push(`A shove takes the pot uncontested ${B(e.foldEquity)} of the time.`+(a.length?" "+a.join("; ")+".":""))}else e.foldEquity!=null&&e.street!=="preflop"&&s.push(`Opponents fold to the bet or raise about ${B(e.foldEquity)} of the time under the model.`);return s.push(`<b>${d(e.best)}</b> was worth ${$(r.evBB)} bb against ${$(n.evBB)} bb for <b>${d(e.chosen)}</b>.`),s.join(" ")}function me(e){let n=Math.max(...e.options.map(s=>Math.abs(s.evBB)),.5),r=f.raw[e.handId]||"";return`
+    <p class="explain">${de(e)}</p>
+    <div class="ev-bars" role="table" aria-label="EV of each option in big blinds">
+      ${e.options.map(s=>`<div class="ev-row ${s.label===e.chosen?"chosen":""} ${s.label===e.best?"best":""}" role="row">
+        <span role="cell" class="ev-label">${d(s.label)}${s.label===e.chosen?" <small>you</small>":""}${s.label===e.best?" <small>best</small>":""}</span>
+        <span role="cell" class="ev-track"><span class="ev-bar ${s.evBB<0?"neg":"pos"}" style="--w:${(50*Math.abs(s.evBB)/n).toFixed(1)}%"></span></span>
+        <span role="cell" class="ev-num">${$(s.evBB,2)} bb</span>
+      </div>`).join("")}
+    </div>
+    <p class="facts">${he[e.street]} \xB7 pot ${g(e.potBB)} bb${e.toCallBB>0?` \xB7 to call ${g(e.toCallBB)} bb`:""} \xB7 effective ${g(e.effBB)} bb \xB7 ${e.ip==null?"":e.ip?"in position \xB7 ":"out of position \xB7 "}hand #${d(e.handId)}</p>
+    <details class="hh"><summary>Hand history</summary><pre>${be(r,e)}</pre></details>
+  `}function be(e,n){let r=e.split(`
+`),s=-1,a=new RegExp("^"+n.hero.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+" (folds|checks|calls|bets|raises)");return r.map(u=>a.test(u)&&(s++,s===n.ordinal)?`<mark>${d(u)}</mark>`:d(u)).join(`
+`)}function ge(e,n){let r=v("#graph"),s=f.session.startsWith("T")&&n.sessions.length===1,a;if(s)a=n.sessions[0].graph.map((w,A)=>({i:A+1,a:w.chips,b:w.adjChips,id:w.id}));else{let p=0,w=0;a=e.map((A,D)=>(p+=A.netBB,w+=A.adjNetBB,{i:D+1,a:p,b:w,id:A.id}))}if(a.length<2){r.innerHTML='<p class="note">Not enough hands to plot.</p>';return}let u=s?"chips":"bb",m=960,b=300,c={l:64,r:120,t:16,b:36},E=p=>c.l+(p-1)/(a.length-1)*(m-c.l-c.r),o=Math.min(0,...a.map(p=>Math.min(p.a,p.b))),y=Math.max(0,...a.map(p=>Math.max(p.a,p.b))),x=(y-o)*.06||1,k=o-x,I=y+x,t=p=>c.t+(1-(p-k)/(I-k))*(b-c.t-c.b),i=Be(k,I,5),l=p=>a.map((w,A)=>(A?"L":"M")+E(w.i).toFixed(1)+","+t(w[p]).toFixed(1)).join(""),S=a[a.length-1],R=p=>s?Math.round(p).toLocaleString():$(p),M=t(S.a),C=t(S.b);if(Math.abs(M-C)<16){let p=(M+C)/2;M<=C?(M=p-8,C=p+8):(M=p+8,C=p-8)}r.innerHTML=`
+    <div class="legend"><span><i class="sw s1"></i>Actual</span><span><i class="sw s2"></i>All-in adjusted</span></div>
+    <div class="chart-wrap"><svg viewBox="0 0 ${m} ${b}" role="img" aria-label="${s?"Chip stack by hand":"Cumulative winnings in big blinds"}, actual and all-in adjusted">
+      ${i.map(p=>`<line class="grid ${p===0?"zero":""}" x1="${c.l}" x2="${m-c.r}" y1="${t(p)}" y2="${t(p)}"/><text class="ax" x="${c.l-8}" y="${t(p)+4}" text-anchor="end">${s?ve(p):p}</text>`).join("")}
+      <text class="ax" x="${c.l}" y="${b-8}">Hand 1</text><text class="ax" x="${m-c.r}" y="${b-8}" text-anchor="end">${a.length}</text>
+      <path class="line s2" d="${l("b")}"/><path class="line s1" d="${l("a")}"/>
+      <text class="end" x="${m-c.r+8}" y="${M+4}">Actual ${R(S.a)}</text>
+      <text class="end" x="${m-c.r+8}" y="${C+4}">Adjusted ${R(S.b)}</text>
+      <line class="cross" id="cross" y1="${c.t}" y2="${b-c.b}" visibility="hidden"/>
+      <circle class="dot s1" id="dot-a" r="4" visibility="hidden"/><circle class="dot s2" id="dot-b" r="4" visibility="hidden"/>
+      <rect id="hit" x="${c.l}" y="${c.t}" width="${m-c.l-c.r}" height="${b-c.t-c.b}" fill="transparent"/>
+    </svg><div class="tip" id="tip" hidden></div></div>`;let U=r.querySelector("svg"),h=v("#tip"),O=v("#cross"),q=v("#dot-a"),P=v("#dot-b"),_=v("#hit"),se=p=>{let w=U.getBoundingClientRect(),A=(p.clientX-w.left)/w.width*m,D=Math.max(1,Math.min(a.length,Math.round(1+(A-c.l)/(m-c.l-c.r)*(a.length-1)))),L=a[D-1],N=E(L.i);O.setAttribute("x1",N),O.setAttribute("x2",N),O.setAttribute("visibility","visible"),q.setAttribute("cx",N),q.setAttribute("cy",t(L.a)),q.setAttribute("visibility","visible"),P.setAttribute("cx",N),P.setAttribute("cy",t(L.b)),P.setAttribute("visibility","visible"),h.hidden=!1,h.innerHTML=`<b>Hand ${L.i}</b> <small>#${d(L.id)}</small><br><i class="sw s1"></i>Actual ${R(L.a)} ${u}<br><i class="sw s2"></i>Adjusted ${R(L.b)} ${u}`;let ne=N/m*w.width;h.style.left=Math.min(w.width-190,Math.max(0,ne+12))+"px",h.style.top="8px"};_.addEventListener("pointermove",se),_.addEventListener("pointerleave",()=>{h.hidden=!0,[O,q,P].forEach(p=>p.setAttribute("visibility","hidden"))})}function Be(e,n,r){let s=n-e,a=s/r,u=Math.pow(10,Math.floor(Math.log10(a))),m=[1,2,2.5,5,10].map(c=>c*u).find(c=>s/c<=r)||10*u,b=[];for(let c=Math.ceil(e/m)*m;c<=n+1e-9;c+=m)b.push(Math.round(c*1e6)/1e6);return b}function ve(e){let n=Math.abs(e);return n>=1e6?(e/1e6).toFixed(1)+"M":n>=1e3?Math.round(e/1e3)+"k":String(e)}})();
