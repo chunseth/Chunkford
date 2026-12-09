@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chunkford — Seth Chun’s portfolio</title>
-  <meta name="description" content="Explore Seth Chun’s games, apps, and interactive cube shop.">
+  <meta name="description" content="Explore Seth Chun’s apps, poker games and tools, and shop websites.">
   <link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/site.css">
   <script type="module" src="/assets/art.js"></script>
   <script src="/assets/nav.js" defer></script>
@@ -14,11 +14,8 @@
     <a class="brand" href="/" aria-label="Chunkford home"><img src="/assets/mark.svg" alt="">Chunkford</a>
     <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><span aria-hidden="true"></span></button>
     <nav id="main-nav" aria-label="Main navigation">
-      <a href="#projects">Projects</a>
-      <a href="/shop/">Cube Shop</a>
-      <a href="/texas-swim-shop/">Swim Shop</a>
-      <a href="/mi-casita-bakery/">Mi Casita Bakery</a>
-      <a href="/fatheadz-barber-shop/">Fatheadz</a>
+      <a href="/#projects">Apps</a>
+      <a href="/shops/">Shops</a>
     </nav>
   </div></header>
   <main id="main">
@@ -26,7 +23,7 @@
       <div class="hero-copy"><p class="byline">Seth Chun <span>/</span> Independent developer</p>
         <h1 id="intro">A few things<br>I’ve <em>built.</em></h1>
         <p class="intro">I make games, apps, and little experiments for the web.</p>
-        <div class="actions"><a class="button primary" href="#projects">View projects</a><a class="underlink" href="/shop/">Explore the cube shop</a></div>
+        <div class="actions"><a class="button primary" href="#projects">Browse apps</a><a class="underlink" href="/shops/">Browse shops</a></div>
       </div>
       <div class="hero-art">
         <div id="interactive-cube" class="cube-scene" role="group" aria-label="Interactive six-color cube" aria-describedby="cube-hint cube-keys" tabindex="0"><div class="cube-orbit" aria-hidden="true"></div></div>
@@ -35,8 +32,16 @@
       </div>
     </section>
     <section class="work wrap" id="projects" aria-labelledby="projects-title">
-      <h2 id="projects-title">Side quests<span>.</span></h2>
+      <h2 id="projects-title">Apps I’ve built<span>.</span></h2>
       <div class="project-grid">
+        <a class="project" href="/poker/">
+          <div class="cover felt-cover" aria-hidden="true"><span>A♠</span><span>K♥</span></div>
+          <div class="project-copy"><h3>Felt Poker</h3><p>Host a poker table or join a friend’s room with a code.</p></div>
+        </a>
+        <a class="project" href="/leak-finder/">
+          <div class="cover leak-cover" aria-hidden="true"><div class="hand-bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+          <div class="project-copy"><h3>Poker Leak Finder</h3><p>Review tournament hand histories and see which decisions cost the most big blinds.</p></div>
+        </a>
         <a class="project" href="https://friendswithwords.com">
           <div class="cover words" aria-hidden="true"><span class="tile">W<small>4</small></span><span class="tile">O<small>1</small></span><span class="tile">R<small>1</small></span><span class="tile">D<small>2</small></span></div>
           <div class="project-copy"><h3>Friends With Words</h3><p>A solo word game for five-minute sprints or a longer session on the board.</p></div>
