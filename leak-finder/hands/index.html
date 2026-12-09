@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hand history — Chunkford</title>
+  <meta name="description" content="Browse saved hands by tournament and search by hole cards.">
+  <link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/site.css">
+  <link rel="stylesheet" href="/leak-finder/app.css">
+  <script src="/assets/nav.js" defer></script>
+  <script src="/leak-finder/hands.js" defer></script>
+</head>
+<body class="lf-hands">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast"><div class="wrap bar">
+    <a class="brand" href="/" aria-label="Chunkford home"><img src="/assets/mark.svg" alt="">Chunkford</a>
+    <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><span aria-hidden="true"></span></button>
+    <nav id="main-nav" aria-label="Main navigation">
+      <a href="/#projects">Apps</a>
+      <a href="/shops/">Shops</a>
+    </nav>
+  </div></header>
+  <nav class="subnav" aria-label="Leak Finder">
+    <div class="wrap subnav-in">
+      <span class="subnav-name">Leak Finder</span>
+      <a href="/leak-finder/hands/" aria-current="page">Hand history</a>
+      <a href="/leak-finder/upload/" >Upload hands</a>
+      <a href="/leak-finder/" >Leak report</a>
+    </div>
+  </nav>
+  <main id="main" class="lf">
+    <section class="lf-intro wrap slim">
+      <p class="byline">Leak Finder <span>/</span> Hand history</p>
+      <h1>Hand <em>history.</em></h1>
+    </section>
+    <section class="wrap" id="hist"><p class="note">Loading saved hands…</p></section>
+
+  </main>
+  <footer><div class="wrap foot"><a class="brand" href="/"><img src="/assets/mark.svg" alt="">Chunkford</a><span>Seth Chun</span></div></footer>
+</body></html>
