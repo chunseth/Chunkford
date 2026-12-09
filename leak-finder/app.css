@@ -57,6 +57,13 @@ tbody tr:last-child>*{border-bottom:0}
 .c-high{color:#1f5f30;border-color:#9fc9aa;background:#eef7f0}
 .c-medium{color:#7a5300;border-color:#e3c97f;background:#fdf6e3}
 .c-low{color:#605e59;border-color:#d0cec7;background:#f6f5f1}
+.c-icm{color:#7a3d00;border-color:#e8b27d;background:#fff3e6}
+.tags{display:inline-flex;flex-wrap:wrap;gap:6px}
+.icm-note .conf{margin-right:6px}
+.warn-note{margin-top:10px;max-width:60em;padding:8px 12px;border-left:3px solid #e8b27d;background:#fff8ef}
+.note.warn{color:#7a3d00}
+.lf .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+#h-report:focus{outline:none}
 .cards{display:inline-flex;gap:3px}
 .card{display:inline-block;min-width:30px;padding:2px 4px;border:1px solid #cfccc4;border-radius:4px;background:#fff;font:700 .84rem var(--mono);text-align:center;color:#211f1c}
 .card.s-h,.card.s-d{color:#c0261b}
@@ -89,15 +96,15 @@ tbody tr:last-child>*{border-bottom:0}
 .hh mark{background:#ffd9c7;color:inherit;padding:1px 2px;border-radius:3px}
 .more{margin-top:14px;border-color:var(--line);background:#fff}
 .more:hover{border-color:var(--ink)}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px}
 .method summary{cursor:pointer;font-size:1.2rem;font-weight:650}
 .method ul{margin:12px 0 0;padding-left:20px;color:var(--muted);max-width:62em;display:grid;gap:8px}
 @media(max-width:860px){
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .grid2{grid-template-columns:1fr}
+  .grid2{grid-template-columns:minmax(0,1fr)}
   .spot-head{grid-template-columns:28px 80px minmax(0,1fr);}
   .spot-head .hole{grid-column:2 / -1}
-  .spot-head .conf{display:none}
+  .spot-head .tags{grid-column:2 / -1}
   .spot-body{padding-left:18px}
   .ev-row{grid-template-columns:120px 1fr 80px}
   .hero-name{margin-left:0}
