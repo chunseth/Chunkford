@@ -1,6 +1,12 @@
 // Configure RESEND_API_KEY, MI_CASITA_MAIL_FROM and MI_CASITA_MAIL_TO in Vercel.
 const { createHash } = require('node:crypto');
 
+const cakeDesigns = new Set([
+  '', 'Cherry buttercream', 'Berries & blossoms',
+  'Roses and butterflies', 'Birthday dachshund',
+  'Mother’s Day fruit cake', 'Father’s Day strawberries', 'Fruit and swirls'
+]);
+
 function textField(value, max) {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= max;
 }
@@ -45,7 +51,7 @@ module.exports = async function handler(req, res) {
   const {name, email, date, servings, details, design, photos, language} = req.body || {};
   if (!textField(name, 100) || !textField(email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
       || !validDate(date) || !Number.isInteger(servings) || servings < 1 || servings > 9999
-      || !textField(details, 2000) || !['', 'Cherry buttercream', 'Berries & blossoms'].includes(design)) {
+      || !textField(details, 2000) || !cakeDesigns.has(design)) {
     return res.status(400).json({error: 'details'});
   }
   const attachments = readAttachments(photos);

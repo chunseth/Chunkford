@@ -72,7 +72,8 @@ details[open] summary>span::after{content:"−"}
 .gallery>p,form>p,.story p:not(.eyebrow){color:#695045}
 .design{border:1px solid #caa893;padding:0;overflow:hidden;border-radius:12px;background:#fff7eb;text-align:left;font-weight:700}
 .design[aria-pressed=true]{box-shadow:0 0 0 3px var(--teal)}
-.design img{width:100%;aspect-ratio:3/4;object-fit:cover}
+.design img{width:100%;height:auto;aspect-ratio:1.25;object-fit:cover}
+.design[data-design="Birthday dachshund"] img{object-position:50% 77%}
 .design span{display:block;padding:10px 12px;font-size:.95rem}
 form{scroll-margin-top:1.25rem;background:var(--paper);padding:clamp(20px,2.6vw,36px);border:1px solid var(--line);border-radius:16px}
 form>p{margin:10px 0 15px}
