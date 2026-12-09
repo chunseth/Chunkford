@@ -32,11 +32,11 @@
       <p class="byline">Leak Finder <span>/</span> Upload</p>
       <h1>Upload <em>hands.</em></h1>
       <p class="intro">Add hand history files from ACR / Winning Poker Network. Hands are saved in this browser only. Nothing is sent to a server, and uploading the same file twice won't create duplicates.</p>
-      <label class="drop" id="drop" tabindex="0">
+      <div class="drop" id="drop">
         <input type="file" id="file-input" multiple accept=".txt,text/plain" hidden>
         <span class="drop-title">Drop hand history files or a folder here</span>
-        <span class="drop-sub">or <u>choose files</u> (.txt)</span>
-      </label>
+        <span class="drop-sub">or <button type="button" class="linkbtn drop-pick" id="pick">choose files</button> (.txt)</span>
+      </div>
       <div class="status" id="status" role="status" aria-live="polite" hidden></div>
     </section>
     <section class="wrap panel" id="result" hidden></section>

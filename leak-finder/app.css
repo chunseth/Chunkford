@@ -4,7 +4,9 @@
 .lf-intro .intro{max-width:37em}
 .drop{display:grid;gap:6px;margin-top:28px;padding:34px 28px;border:2px dashed #b9b5ab;border-radius:10px;background:#fff;cursor:pointer;text-align:center;transition:border-color .15s,background .15s}
 .drop:hover,.drop.over{border-color:var(--orange);background:#fff6f1}
-.drop:focus-visible{outline:3px solid #3254c8;outline-offset:4px}
+.drop:focus-within{border-color:var(--orange)}
+.drop-pick{font:inherit;font-size:inherit;font-weight:600;padding:0;color:var(--ink)}
+.drop-pick:focus-visible{outline:3px solid #3254c8;outline-offset:3px;border-radius:2px}
 .drop.compact{padding:16px 20px}
 .drop.compact .drop-title{font-size:1rem}
 .drop-title{font-size:1.25rem;font-weight:650}
@@ -41,7 +43,20 @@
 .line.s1{stroke:var(--s1)}.line.s2{stroke:var(--s2)}
 .cross{stroke:#8a877f;stroke-width:1;stroke-dasharray:3 3}
 .dot{stroke:#fff;stroke-width:2}.dot.s1{fill:var(--s1)}.dot.s2{fill:var(--s2)}
-.tip{position:absolute;min-width:170px;padding:8px 10px;background:var(--ink);color:#fff;border-radius:6px;font-size:.82rem;line-height:1.5;pointer-events:none}
+.entry{fill:var(--ink);stroke:#fff;stroke-width:1.5;pointer-events:none}
+.sym{width:12px;height:12px;vertical-align:-1px;margin-right:6px}
+.lvl{stroke:#d9d6cd;stroke-width:1;stroke-dasharray:2 4}
+.lvl-sw{background:repeating-linear-gradient(90deg,#b9b5ab 0 2px,transparent 2px 5px)}
+.lvl-t{font-size:10px}
+.unit{font-weight:600}
+.chart-wrap:focus-visible{outline:3px solid #3254c8;outline-offset:3px}
+.tip-starts{margin-top:6px;padding-top:6px;border-top:1px solid #ffffff33}
+.tip-starts ul{margin:2px 0 0;padding-left:16px}
+.chart-sum{margin-top:4px}
+.chart-data{margin-top:12px}
+.chart-data summary{cursor:pointer;font-weight:600;font-size:.9rem}
+.chart-table{max-height:420px;overflow:auto}
+.tip{position:absolute;min-width:170px;max-width:220px;padding:8px 10px;background:var(--ink);color:#fff;border-radius:6px;font-size:.82rem;line-height:1.5;pointer-events:none}
 .tip small{color:#bbb}
 .table-wrap{overflow-x:auto;margin-top:12px;border:1px solid var(--line);border-radius:9px;background:#fff}
 table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
