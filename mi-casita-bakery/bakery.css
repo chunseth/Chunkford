@@ -124,3 +124,7 @@ footer .brand{font-size:1.32rem}footer a:last-child{font-size:.9rem}
   form::before{content:"Mi Casita Bakery";display:block;font:700 2rem Georgia,serif;margin-bottom:20px}
   .fields{grid-template-columns:1fr 1fr}.previews img{width:30%;height:auto;object-fit:contain}textarea{field-sizing:content;min-height:5em}
 }
+
+.brand .shop-logo{width:auto;height:68px;transform:none;mix-blend-mode:multiply}
+footer .brand .shop-logo{height:56px;mix-blend-mode:normal;border-radius:3px}
+@media(max-width:700px){.brand .shop-logo{height:54px}}

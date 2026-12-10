@@ -88,3 +88,7 @@ dialog>p{margin:12px 0 20px;color:#51514b}.chair{gap:15px;padding:12px 0;border-
 }
 @media(max-width:480px){.barber-grid{grid-template-columns:1fr;gap:24px}.barber{grid-template-columns:28% 1fr;gap:14px;align-items:start}.barber>img{height:auto;aspect-ratio:.8}.btn{padding:12px 18px}.barber-links{gap:9px}.hero-inner{min-height:540px}.actions{gap:8px}.section{padding-block:42px}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}}
+
+.brand .shop-logo{width:auto;height:58px}
+footer .brand .shop-logo{height:46px}
+@media(max-width:720px){.brand .shop-logo{height:44px}}
