@@ -1,6 +1,9 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
-import { load, record, BADGES } from '../progress.js';
+import { load, record, BADGES, claimDaily, buy, hostable } from '../progress.js';
+import { rollReward, PITY } from './pool.js';
+import { placeChips } from './chips.js';
+import { KINDS } from './catalog.js';
 
 const ids = BADGES.map(b => b.id);
 assert.equal(new Set(ids).size, ids.length, 'badge ids are unique');
@@ -15,7 +18,7 @@ const result = (gameId, { won = true, humans = 2, players = 4, stats = {} } = {}
 
 // A Phase 1 profile keeps its XP and badges.
 const old = { ...load(), xp: 640, games: 30, badges: { 'first-game': 1 } };
-assert.equal(old.v, 2);
+assert.equal(old.v, 3);
 
 // Medium game, won with friends, first of the day: 20 + 50 + 10 + 25.
 let p = load();
@@ -50,4 +53,80 @@ p = load();
 p.lastDay = '2026-12-10';
 assert.equal(record(p, result('mystery', { won: false }), 'me', noon).xp, 30);
 
-console.log(`ok: ${BADGES.length} badges, XP rules pass`);
+// Chips for places 1 to 5, none for last, half with bots.
+assert.deepEqual([1, 2, 3, 4, 5, 6].map(pl => placeChips(pl, 8, 3)), [25, 15, 10, 6, 3, 0]);
+assert.equal(placeChips(4, 4, 4), 0, 'last place earns nothing');
+assert.equal(placeChips(1, 4, 1), 12, 'bot-only pays half');
+p = load();
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('chunk'), 'me', noon).chips, 25, 'a win with no place counts as 1st');
+
+// Allowance once a day.
+p = load();
+assert.equal(claimDaily(p, noon), 50);
+assert.equal(claimDaily(p, noon + 3600e3), 0);
+assert.equal(claimDaily(p, noon + 86400e3), 50);
+assert.equal(p.chips, 100);
+
+// Store.
+assert.equal(buy(p, 'emotes', 'faces'), 40);
+assert.throws(() => buy(p, 'emotes', 'faces'), /already/);
+assert.throws(() => buy(p, 'backs', 'gold'), /more chips/);
+assert.throws(() => buy(p, 'games', 'bs'), /isn’t for sale/);
+assert.equal(p.chips, 60);
+p.chips = 300;
+assert.equal(buy(p, 'backs', 'holo'), 100, 'Holo costs 100');
+assert.equal(buy(p, 'backs', 'plaid'), 50);
+assert.equal(buy(p, 'backs', 'marble'), 65);
+assert.throws(() => buy(p, 'backs', 'red'), /isn’t for sale/, 'starter backs are free');
+
+// Pity: a run of non-game rolls ends with a game on the 8th level-up.
+p = load();
+const noGame = () => 0.99; // Always lands past the games slice.
+for (let i = 1; i < PITY; i++) assert.notEqual(rollReward(p, noGame).kind, 'games');
+assert.equal(rollReward(p, noGame).kind, 'games');
+assert.equal(p.levelsSinceGame, 0);
+assert.equal(hostable(p).length, 3);
+
+// Rolling never repeats and runs out cleanly.
+p = load();
+const total = ['games', 'titles', 'emotes', 'backs', 'dice'].reduce((n, k) => n + KINDS[k].length, 0);
+const seen = new Set();
+for (let i = 0; i < total; i++) { const r = rollReward(p); seen.add(`${r.kind}:${r.id}`); }
+assert.equal(seen.size, total);
+assert.equal(rollReward(p), null);
+
+// Roughly 10% games when pity doesn't kick in.
+let games = 0;
+for (let i = 0; i < 2000; i++) { p = load(); if (rollReward(p).kind === 'games') games++; }
+assert.ok(games > 140 && games < 260, `games share ${games / 20}%`);
+
+// Level-ups roll rewards: 0 to 300 XP is two levels.
+p = load();
+p.xp = 290;
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('spades'), 'me', noon).rewards.length, 1);
+
+// A Phase 1 player at level 5 keeps Felt, Chunkford and Midnight, but not Gold.
+{
+  const store = { 'chunkford.cards.profile.v1': JSON.stringify({ xp: 1000, badges: {} }) };
+  globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+  assert.deepEqual(load().owned.backs.sort(), ['green', 'night', 'orange']);
+  delete globalThis.localStorage;
+}
+
+// Old profiles get empty owned lists and 0 chips without losing anything.
+const oldSaved = load();
+assert.deepEqual(Object.keys(oldSaved.owned).sort(), Object.keys(KINDS).sort());
+
+// Every emote pack has 6 emotes and its own price.
+import('./catalog.js').then(({ EMOTE_PACKS }) => {
+  const seg = new Intl.Segmenter();
+  for (const pack of EMOTE_PACKS) {
+    assert.equal(pack.emotes.length, 6, pack.id);
+    for (const e of pack.emotes) assert.equal([...seg.segment(e)].length, 1, `${pack.id} ${e}`);
+    assert.ok(pack.price > 0, pack.id);
+  }
+});
+
+console.log(`ok: ${BADGES.length} badges, XP, chips, store and reward pool pass`);

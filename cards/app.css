@@ -96,13 +96,28 @@ button.pile:not(:disabled) .card{box-shadow:0 0 0 3px #f9c869}
 .card .corner{position:absolute;top:4px;left:6px;font-size:calc(var(--w)*.24);line-height:1;text-align:center;font-weight:700}
 .card .pip{font-size:calc(var(--w)*.5)}
 .card.small{--w:46px}
-.card.back{background:#a23b32;border:3px solid #fffaf0;color:#fff;font:700 1rem var(--display)}
-.back-red{background:repeating-linear-gradient(45deg,#a23b32 0 4px,#b9493f 4px 8px)!important}
-.back-blue{background:repeating-linear-gradient(45deg,#2f4f8f 0 4px,#3d61a8 4px 8px)!important}
-.back-green{background:repeating-linear-gradient(45deg,#2c5a4c 0 4px,#3b6f5f 4px 8px)!important}
-.back-orange{background:radial-gradient(circle,#fff6 2px,transparent 2.5px) 0 0/9px 9px,#f66332!important}
-.back-night{background:radial-gradient(circle,#fff8 1px,transparent 1.5px) 0 0/7px 7px,#1d2233!important}
-.back-gold{background:repeating-linear-gradient(-45deg,#c79a2c 0 3px,#e2bd56 3px 6px)!important}
+.card.back{background:#a23b32;border:3px solid #fffaf0;color:#fff;font:900 1.1rem var(--font,var(--display))}
+.card.back b{padding:2px 8px;border-radius:8px;background:#0009}
+.back-red{background:url(/cards/backs/back-red.svg) center/cover no-repeat,#a23b32!important}
+.back-blue{background:url(/cards/backs/back-blue.svg) center/cover no-repeat,#2f4f8f!important}
+.back-green{background:url(/cards/backs/back-green.svg) center/cover no-repeat,#2c5a4c!important}
+.back-orange{background:url(/cards/backs/back-orange.svg) center/cover no-repeat,#f66332!important}
+.back-night{background:url(/cards/backs/back-night.svg) center/cover no-repeat,#1d2233!important}
+.back-gold{background:url(/cards/backs/back-gold.svg) center/cover no-repeat,#1a1712!important}
+.back-knit{background:url(/cards/backs/back-knit.svg) center/cover no-repeat,#a3232f!important}
+.back-wreath{background:url(/cards/backs/back-wreath.svg) center/cover no-repeat,#1d4a35!important}
+.back-sakura{background:url(/cards/backs/back-sakura.svg) center/cover no-repeat,#fae0e2!important}
+.back-meadow{background:url(/cards/backs/back-meadow.svg) center/cover no-repeat,#f3ead3!important}
+.back-iris{background:url(/cards/backs/back-iris.svg) center/cover no-repeat,#2a1840!important}
+.back-garden{background:url(/cards/backs/back-garden.svg) center/cover no-repeat,#0b090d!important}
+.back-plaid{background:url(/cards/backs/back-plaid.svg) center/cover no-repeat,#b3242c!important}
+.back-camo{background:url(/cards/backs/back-camo.svg) center/cover no-repeat,#7f8a57!important}
+.back-checker{background:url(/cards/backs/back-checker.svg) center/cover no-repeat,#f4eedd!important}
+.back-marble{background:url(/cards/backs/back-marble.svg) center/cover no-repeat,#0d0d10!important}
+.back-denim{background:url(/cards/backs/back-denim.svg) center/cover no-repeat,#2c4a80!important}
+.back-holo{background:linear-gradient(115deg,transparent 30%,#ff3b5c55 38%,#ffe14a66 44%,#4be38a55 50%,#35b8ff66 56%,#b25bff55 62%,transparent 70%) 0 0/250% 250%,url(/cards/backs/back-holo.svg) center/cover no-repeat,#ffffff1a!important;backdrop-filter:blur(3px);animation:holo 5s ease-in-out infinite alternate}
+@keyframes holo{to{background-position:100% 100%,center,0 0}}
+@media(prefers-reduced-motion:reduce){.back-holo{animation:none}}
 .mini-back{display:inline-block;border:2px solid #fffaf0;box-shadow:0 0 0 1px #d6d1c1}
 .prompt{text-align:center;font-size:1rem;min-height:1.6em}
 .table-actions{display:flex;justify-content:center}
