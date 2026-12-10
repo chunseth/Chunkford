@@ -99,3 +99,17 @@
   .wdie{--s:42px}
   .sd-pad{grid-template-columns:repeat(6,1fr)}.sd-pad [data-n="0"]{grid-column:span 6}
 }
+/* Dice throw for Solo Yacht and Shut the Box (the same keyframes as the dice tables). */
+@keyframes die-throw{
+  0%{transform:translate(calc(var(--dir,1)*-140px),-90px) rotate(calc(var(--dir,1)*-540deg)) scale(.5);opacity:0}
+  12%{opacity:1}
+  50%{transform:translate(calc(var(--dir,1)*10px),0) rotate(calc(var(--dir,1)*-40deg)) scale(1.04)}
+  62%{transform:translate(calc(var(--dir,1)*4px),-18px) rotate(calc(var(--dir,1)*12deg)) scale(1.02)}
+  72%{transform:translate(0,0) rotate(0) scale(1.12,.86)}
+  82%{transform:scale(.95,1.06)}
+  91%{transform:scale(1.02,.98)}
+  100%{transform:none}
+}
+.wdie.throw{animation:die-throw .76s cubic-bezier(.25,.7,.35,1) both;animation-delay:calc(var(--i)*80ms)}
+.wg-dice:has(.throw){overflow:visible}
+@media(prefers-reduced-motion:reduce){.wdie.throw{animation:none}}

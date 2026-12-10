@@ -1,4 +1,4 @@
-import { dieFace } from './util.js';
+import { dieFace, tumble } from './util.js';
 
 const roll = () => 1 + Math.floor(Math.random() * 6);
 // Can some of these tiles add up to target?
@@ -26,6 +26,7 @@ export default {
     let dice = [];
     let picked = new Set();
     let over = false;
+    let throwing = false;
     const sum = list => list.reduce((a, b) => a + b, 0);
     const target = () => sum(dice);
     function draw() {
@@ -34,7 +35,7 @@ export default {
           const up = open.includes(n);
           return `<button type="button" class="stb-tile ${up ? '' : 'down'} ${picked.has(n) ? 'picked' : ''}" data-tile="${n}" ${up && dice.length && !over ? '' : 'disabled'} aria-pressed="${picked.has(n)}">${n}</button>`;
         }).join('')}</div>
-        <div class="wg-dice">${dice.map(d => dieFace(d)).join('')}</div>
+        <div class="wg-dice">${dice.map((d, i) => dieFace(d, '', throwing ? i : undefined)).join('')}</div>
         <div class="wg-actions">${over ? '' : dice.length
           ? `<button type="button" class="button primary" data-flip ${p === target() ? '' : 'disabled'}>Flip ${picked.size ? [...picked].sort((a, b) => a - b).join(' + ') : ''}${picked.size ? ` = ${p}` : 'tiles'}</button>`
           : `<button type="button" class="button primary" data-roll>Roll ${sum(open) <= 6 ? 'one die' : 'two dice'}</button>`}</div>`;
@@ -45,11 +46,16 @@ export default {
       if (event.target.closest('[data-roll]')) {
         dice = sum(open) <= 6 ? [roll()] : [roll(), roll()];
         picked = new Set();
+        throwing = true;
         draw();
+        throwing = false;
+        tumble(root);
         if (!canMake(open, target())) {
           over = true;
           const left = sum(open);
+          throwing = true;
           draw();
+          throwing = false;
           api.finish(left, `No tiles make ${target()}. You finished with ${left} open.`);
         }
         return;

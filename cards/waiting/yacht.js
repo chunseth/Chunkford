@@ -1,4 +1,4 @@
-import { dieFace } from './util.js';
+import { dieFace, tumble } from './util.js';
 
 const CATS = [['ones', 'Ones'], ['twos', 'Twos'], ['threes', 'Threes'], ['fours', 'Fours'], ['fives', 'Fives'], ['sixes', 'Sixes'],
   ['choice', 'Choice'], ['fourKind', 'Four of a kind'], ['fullHouse', 'Full house'], ['smallStraight', 'Small straight'], ['bigStraight', 'Big straight'], ['yacht', 'Yacht']];
@@ -39,6 +39,7 @@ export default {
     let dice = [0, 0, 0, 0, 0];
     let held = new Set();
     let rollsLeft = 3;
+    let justRolled = new Set();
     const upper = () => CATS.slice(0, 6).reduce((s, [c]) => s + (card[c] ?? 0), 0);
     const total = () => CATS.reduce((s, [c]) => s + (card[c] ?? 0), 0) + (upper() >= 63 ? 35 : 0);
     const turn = () => Object.keys(card).length + 1;
@@ -56,7 +57,7 @@ export default {
           <div class="ycol">${CATS.slice(0, 6).map(cell).join('')}<div class="ycell bonus"><span>Bonus (63+)</span><b>${upper() >= 63 ? 35 : `${upper()}/63`}</b></div></div>
           <div class="ycol">${CATS.slice(6).map(cell).join('')}<div class="ycell total"><span>Total</span><b>${total()}</b></div></div>
         </div>
-        <div class="wg-dice">${rolled ? dice.map((d, i) => `<button type="button" class="wdie-btn" data-die="${i}" aria-pressed="${held.has(i)}" ${rollsLeft ? '' : 'disabled'}>${dieFace(d, held.has(i) ? 'held' : '')}</button>`).join('') : '<p class="hint">Roll to start your turn.</p>'}</div>
+        <div class="wg-dice">${rolled ? dice.map((d, i) => `<button type="button" class="wdie-btn" data-die="${i}" aria-pressed="${held.has(i)}" ${rollsLeft ? '' : 'disabled'}>${dieFace(d, held.has(i) ? 'held' : '', justRolled.has(i) ? [...justRolled].indexOf(i) : undefined)}</button>`).join('') : '<p class="hint">Roll to start your turn.</p>'}</div>
         <div class="wg-actions">${turn() <= 12 ? `<button type="button" class="button primary" data-roll ${rollsLeft ? '' : 'disabled'}>${rolled ? `Roll ${5 - held.size}` : 'Roll'} (${rollsLeft} left)</button>` : ''}</div>`;
       if (turn() <= 12) api.status(`Turn ${turn()} of 12 · ${total()} pts`);
     }
@@ -64,9 +65,12 @@ export default {
       const die = event.target.closest('[data-die]');
       if (die && rollsLeft) { const i = Number(die.dataset.die); held.has(i) ? held.delete(i) : held.add(i); return draw(); }
       if (event.target.closest('[data-roll]') && rollsLeft) {
+        justRolled = new Set(dice.map((_, i) => i).filter(i => !(held.has(i) && rollsLeft < 3)));
         dice = dice.map((d, i) => (held.has(i) && rollsLeft < 3 ? d : roll()));
         rollsLeft -= 1;
-        return draw();
+        draw();
+        justRolled = new Set();
+        return tumble(root);
       }
       const cell = event.target.closest('[data-cat]');
       if (cell) {
