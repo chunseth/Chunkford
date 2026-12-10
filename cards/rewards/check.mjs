@@ -1,9 +1,9 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
-import { load, record, BADGES, claimDaily, buy, hostable } from '../progress.js';
+import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars } from '../progress.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
-import { KINDS } from './catalog.js';
+import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './catalog.js';
 
 const ids = BADGES.map(b => b.id);
 assert.equal(new Set(ids).size, ids.length, 'badge ids are unique');
@@ -22,6 +22,9 @@ assert.equal(old.v, 3);
 
 // Medium game, won with friends, first of the day: 20 + 50 + 10 + 25.
 let p = load();
+assert.deepEqual(p.owned.emotes, [STARTER_EMOTE_PACK.id]);
+assert.equal(p.emoteSet, STARTER_EMOTE_PACK.id);
+assert.deepEqual(ownedAvatars(p), STARTER_EMOTE_PACK.emotes);
 let e = record(p, result('chunk', { stats: { wildFinish: true } }), 'me', noon);
 assert.equal(e.xp, 105);
 assert.deepEqual(e.badges.map(b => b.id).sort(), ['ch-wild', 'first-game', 'first-win']);
@@ -69,6 +72,7 @@ assert.equal(claimDaily(p, noon + 86400e3), 50);
 assert.equal(p.chips, 100);
 
 // Store.
+assert.throws(() => buy(p, 'emotes', STARTER_EMOTE_PACK.id), /isn’t for sale/);
 assert.equal(buy(p, 'emotes', 'faces'), 40);
 assert.throws(() => buy(p, 'emotes', 'faces'), /already/);
 assert.throws(() => buy(p, 'backs', 'gold'), /more chips/);
@@ -112,6 +116,16 @@ assert.equal(record(p, result('spades'), 'me', noon).rewards.length, 1);
   const store = { 'chunkford.cards.profile.v1': JSON.stringify({ xp: 1000, badges: {} }) };
   globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
   assert.deepEqual(load().owned.backs.sort(), ['green', 'night', 'orange']);
+  store['chunkford.cards.profile.v1'] = JSON.stringify({ emoji: '🙂', emoteSet: 'starter', owned: { emotes: ['ghost'] } });
+  const migrated = load();
+  assert.deepEqual(migrated.owned.emotes, [STARTER_EMOTE_PACK.id, 'ghost']);
+  assert.equal(migrated.emoteSet, STARTER_EMOTE_PACK.id);
+  assert.equal(migrated.emoji, STARTER_EMOTE_PACK.emotes[0]);
+  assert.ok(ownedAvatars(migrated).includes('👻'));
+  store['chunkford.cards.profile.v1'] = JSON.stringify({ emoji: '👻', emoteSet: 'ghost', owned: { emotes: ['ghost'] } });
+  const existing = load();
+  assert.equal(existing.emoteSet, 'ghost');
+  assert.equal(existing.emoji, '👻');
   delete globalThis.localStorage;
 }
 
@@ -119,14 +133,12 @@ assert.equal(record(p, result('spades'), 'me', noon).rewards.length, 1);
 const oldSaved = load();
 assert.deepEqual(Object.keys(oldSaved.owned).sort(), Object.keys(KINDS).sort());
 
-// Every emote pack has 6 emotes and its own price.
-import('./catalog.js').then(({ EMOTE_PACKS }) => {
-  const seg = new Intl.Segmenter();
-  for (const pack of EMOTE_PACKS) {
-    assert.equal(pack.emotes.length, 6, pack.id);
-    for (const e of pack.emotes) assert.equal([...seg.segment(e)].length, 1, `${pack.id} ${e}`);
-    assert.ok(pack.price > 0, pack.id);
-  }
-});
+// Every emote pack has six emojis. Only the starter pack is free.
+const seg = new Intl.Segmenter();
+for (const pack of EMOTE_PACKS) {
+  assert.equal(pack.emotes.length, 6, pack.id);
+  for (const e of pack.emotes) assert.equal([...seg.segment(e)].length, 1, `${pack.id} ${e}`);
+  if (pack !== STARTER_EMOTE_PACK) assert.ok(pack.price > 0, pack.id);
+}
 
 console.log(`ok: ${BADGES.length} badges, XP, chips, store and reward pool pass`);

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Card Room — Chunkford</title>
   <meta name="description" content="Host a card table and play Chunk or Spades with friends, with bots filling any empty seats.">
   <meta name="cards-server" content="https://chunkford-cards.onrender.com">
@@ -31,21 +31,21 @@
   </header>
   <div class="game-dock" id="game-dock">
     <div class="game-tabs" role="tablist" aria-label="Card Room">
+      <button type="button" id="tab-shop" role="tab" aria-selected="false" aria-controls="shop-page" tabindex="-1">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 11h20l2 13a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3l2-13Zm5 3V9a5 5 0 0 1 10 0v5"/></svg>
+        <span>Shop</span>
+      </button>
       <button type="button" id="tab-badges" role="tab" aria-selected="false" aria-controls="badges-page" tabindex="-1">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m9 17-4 10 5-1 3 4 3-10m7-3 4 10-5-1-3 4-3-10"/><circle cx="16" cy="12" r="9"/><path d="m16 7 1.5 3 3.5.5-2.5 2.5.5 3.5-3-1.7-3 1.7.5-3.5-2.5-2.5 3.5-.5Z"/></svg>
         <span>Badges</span>
       </button>
+      <button type="button" id="tab-play" role="tab" aria-selected="true" aria-controls="play-page" tabindex="0">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="5" width="24" height="22" rx="7"/><path d="m13 11 8 5-8 5Z"/></svg>
+        <span>Play</span>
+      </button>
       <button type="button" id="tab-profile" role="tab" aria-selected="false" aria-controls="profile-page" tabindex="-1">
         <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="5" width="24" height="22" rx="5"/><circle cx="16" cy="13" r="3"/><path d="M10 22v-1a6 6 0 0 1 12 0v1"/></svg>
         <span>Profile</span>
-      </button>
-      <button type="button" id="tab-menu" role="tab" aria-selected="true" aria-controls="menu-page" tabindex="0">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13 16 4l12 9M7 11v13a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3V11M13 27v-8a3 3 0 0 1 6 0v8"/></svg>
-        <span>Menu</span>
-      </button>
-      <button type="button" id="tab-play" role="tab" aria-selected="false" aria-controls="play-page" tabindex="-1">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="5" width="24" height="22" rx="7"/><path d="m13 11 8 5-8 5Z"/></svg>
-        <span>Play</span>
       </button>
     </div>
   </div>
@@ -53,19 +53,25 @@
     <p id="status" class="cr-status wrap" role="status" aria-live="polite"></p>
 
     <div id="menu-pages">
+      <section id="shop-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-shop" tabindex="0" hidden>
+        <header class="page-heading shop-heading">
+          <h1>Shop</h1>
+          <button class="button ghost" id="daily-chips" type="button"></button>
+        </header>
+        <div class="section-switch" id="shop-switch" role="group" aria-label="Shop categories">
+          <button type="button" data-shop-kind="backs" aria-pressed="true">Card backs</button>
+          <button type="button" data-shop-kind="emotes" aria-pressed="false">Emoji sets</button>
+        </div>
+        <ul class="shop-stock" id="shop-stock" aria-label="Shop items"></ul>
+        <p class="sr" id="shop-feedback" role="status"></p>
+      </section>
+
       <section id="badges-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-badges" tabindex="0" hidden>
         <header class="page-heading"><h1>Badges</h1><p id="badge-count"></p></header>
         <ul id="badges" class="badges"></ul>
       </section>
 
-      <section id="profile-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-profile" tabindex="0" hidden>
-        <header class="page-heading"><h1>Profile</h1><p id="profile-stats"></p></header>
-        <fieldset class="picker profile-picker"><legend>Card back</legend><div id="back-options" class="back-options"></div></fieldset>
-        <fieldset class="picker profile-picker"><legend>Emoji set</legend><div id="emote-sets" class="emote-sets"></div></fieldset>
-        <a class="exit-link" href="/">Back to Chunkford</a>
-      </section>
-
-      <section id="menu-page" class="game-page game-menu" role="tabpanel" aria-labelledby="tab-menu" tabindex="0">
+      <section id="play-page" class="game-page game-play" role="tabpanel" aria-labelledby="tab-play" tabindex="0">
         <form id="room-form" class="room-form" novalidate>
           <button class="button primary host-button" id="host" type="submit" name="intent" value="host">Host a table</button>
           <div class="room-join">
@@ -74,58 +80,62 @@
             <button class="button ghost" id="join" type="submit" name="intent" value="join">Join</button>
           </div>
         </form>
-        <button class="button primary" id="return-to-play" type="button" hidden>Return to lobby</button>
-      </section>
-
-      <section id="play-page" class="game-page game-play" role="tabpanel" aria-labelledby="tab-play" tabindex="0" hidden>
-        <div id="empty-lobby" class="empty-lobby">
-          <h1>Lobby</h1>
-          <p>Host or join a table to play with friends.</p>
-          <button class="button primary" id="go-to-menu" type="button">Go to Menu</button>
-        </div>
         <div id="lobby" class="cr-lobby" hidden>
           <div class="lobby-head">
-            <div>
-              <p class="byline">Table <span>/</span> <b id="lobby-code"></b></p>
-              <h1 id="lobby-title">Lobby<em>.</em></h1>
-            </div>
+            <h1 id="lobby-title">Lobby</h1>
             <div class="lobby-tools">
-              <button class="button ghost" id="copy-link" type="button">Copy invite link</button>
-              <button class="quiet" id="leave-lobby" type="button">Leave table</button>
+              <button class="lobby-invite" id="copy-link" type="button" aria-label="Copy invite link"><b id="lobby-code"></b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+              <button class="quiet" id="show-scores" type="button">Scores</button>
+              <button class="quiet" id="leave-lobby" type="button">Leave</button>
             </div>
           </div>
           <div class="lobby-grid">
-            <section class="cr-panel" aria-labelledby="players-title">
-              <h2 id="players-title">At the table <span id="player-count"></span></h2>
+            <section class="lobby-seats" aria-labelledby="players-title">
+              <div class="lobby-seat-heading">
+                <h2 id="players-title">Players <span id="player-count"></span></h2>
+                <button id="watchers" class="quiet" type="button" hidden></button>
+              </div>
               <ol id="players" class="players"></ol>
-              <p id="watchers" class="hint" hidden></p>
-              <button class="button ghost" id="add-bot" type="button">Add a bot</button>
             </section>
-            <section class="cr-panel" aria-labelledby="game-title">
-              <h2 id="game-title">Game</h2>
-              <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="game-title"></div>
-              <label class="field" id="target-field" hidden>Play to
-                <select id="target"></select>
-              </label>
+            <section class="lobby-settings" aria-labelledby="game-title">
+              <h2 id="game-title" class="sr">Game</h2>
+              <div class="lobby-game">
+                <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="game-title"></div>
+                <label class="field" id="target-field" hidden><span class="sr">Play to</span><select id="target"></select></label>
+              </div>
               <p id="seat-note" class="hint"></p>
-              <button class="button primary" id="start" type="button">Start game</button>
-              <p id="wait-note" class="hint" hidden>Waiting for the host to start.</p>
-            </section>
-            <section class="cr-panel" aria-labelledby="score-title">
-              <h2 id="score-title">Scoreboard</h2>
-              <div id="tally"></div>
-              <ul id="history" class="history"></ul>
+              <div class="lobby-actions">
+                <button class="button ghost" id="add-bot" type="button">Add bot</button>
+                <button class="button primary" id="start" type="button">Start game</button>
+                <p id="wait-note" class="hint" hidden>Waiting for the host to start.</p>
+              </div>
             </section>
           </div>
         </div>
+      </section>
+
+      <section id="profile-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-profile" tabindex="0" hidden>
+        <header class="page-heading profile-heading">
+          <div><h1>Profile</h1><p id="profile-stats"></p></div>
+          <a class="exit-link" href="/">Chunkford home</a>
+        </header>
+        <div class="section-switch" id="profile-switch" role="group" aria-label="Profile customization">
+          <button type="button" aria-pressed="true" aria-controls="back-picker">Card backs</button>
+          <button type="button" aria-pressed="false" aria-controls="emote-picker">Emoji sets</button>
+        </div>
+        <fieldset class="picker profile-picker" id="back-picker"><legend class="sr">Card back</legend><div id="back-options" class="back-options"></div></fieldset>
+        <fieldset class="picker profile-picker" id="emote-picker" hidden><legend class="sr">Emoji set</legend><div id="emote-sets" class="emote-sets"></div></fieldset>
       </section>
     </div>
 
     <section id="table" class="cr-table" hidden aria-label="Card table">
       <div class="table-bar wrap">
-        <p><b id="table-game"></b> <span class="muted">· Table <span id="table-code"></span></span></p>
-        <button class="quiet" id="leave-table" type="button">Leave</button>
-        <div class="emotes" id="emotes" aria-label="Send a reaction"></div>
+        <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span></p>
+        <div class="table-tools">
+          <button class="quiet" id="table-help" type="button" hidden>Rules</button>
+          <button class="quiet" id="show-reactions" type="button" aria-haspopup="dialog">React</button>
+          <button class="quiet" id="leave-table" type="button">Leave</button>
+        </div>
       </div>
       <div class="felt">
         <div id="opponents" class="opponents"></div>
@@ -137,6 +147,42 @@
       <div id="score-strip" class="score-strip wrap"></div>
     </section>
   </main>
+
+  <dialog id="lobby-details" aria-labelledby="details-title">
+    <div class="dialog-inner">
+      <h2 id="details-title"></h2>
+      <ul id="lobby-entries" class="lobby-entries"></ul>
+      <form method="dialog"><button class="button ghost" type="submit">Done</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="seat-dialog" aria-labelledby="seat-title">
+    <div class="dialog-inner">
+      <h2 id="seat-title"></h2>
+      <div class="seat-actions">
+        <button class="button ghost" type="button" data-move="-1">Move earlier</button>
+        <button class="button ghost" type="button" data-move="1">Move later</button>
+        <button class="button ghost" id="remove-seat" type="button">Remove player</button>
+      </div>
+      <form method="dialog"><button class="quiet" type="submit">Cancel</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="reaction-dialog" aria-labelledby="reaction-title">
+    <div class="dialog-inner">
+      <h2 id="reaction-title">Send a reaction</h2>
+      <div class="emoji-grid" id="emotes"></div>
+      <form method="dialog"><button class="quiet" type="submit">Cancel</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="rules-dialog" aria-labelledby="rules-title">
+    <div class="dialog-inner">
+      <h2 id="rules-title">Chunk rules</h2>
+      <p>Down to two cards? Press <b>Chunk!</b> before you play. Anyone who catches you first makes you draw two. Draw twos stack up to +8.</p>
+      <form method="dialog"><button class="button ghost" type="submit">Done</button></form>
+    </div>
+  </dialog>
 
   <dialog id="name-dialog" class="player-dialog" aria-labelledby="name-title">
     <form id="name-form" class="dialog-inner" novalidate>
@@ -177,6 +223,7 @@
       <h2 id="result-title"></h2>
       <p id="result-summary"></p>
       <div id="result-xp" class="result-xp"></div>
+      <div class="result-awards"><div class="result-badges" id="result-badges"></div></div>
       <div class="cr-actions">
         <button class="button primary" id="again" type="button">Play again</button>
         <button class="button ghost" id="to-lobby" type="button">Back to lobby</button>

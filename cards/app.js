@@ -1,5 +1,6 @@
-import { EMOJIS, BADGES, levelOf, levelStart, load, save, record } from './progress.js';
-import { CARD_BACKS, EMOTE_PACKS, STARTER_BACKS } from './rewards/catalog.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars } from './progress.js';
+import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf } from './rewards/catalog.js';
+import { ALLOWANCE } from './rewards/chips.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -7,7 +8,6 @@ const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;',
 const SUIT = { S: { sym: '♠', name: 'spades' }, H: { sym: '♥', name: 'hearts' }, D: { sym: '♦', name: 'diamonds' }, C: { sym: '♣', name: 'clubs' } };
 const RANK = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 const RANK_NAME = { 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' };
-const STARTER_EMOTES = { id: 'starter', name: 'Starter', emotes: ['👍', '😂', '😮', '😤', '🔥', '👏', 'GG', '🙈'] };
 const rankOf = card => Number(card.slice(1));
 const suitOf = card => card[0];
 const cardLabel = card => `${RANK_NAME[rankOf(card)] || rankOf(card)} of ${SUIT[suitOf(card)].name}`;
@@ -66,7 +66,11 @@ async function connect() {
   await loadClient();
   socket = window.io(SERVER, { auth: { id: myId }, transports: ['websocket', 'polling'] });
   socket.on('room', next => {
-    if (room?.code !== next.code) selectTab('play');
+    if (room?.code !== next.code) {
+      seenResult = 0;
+      results.clear();
+      selectTab('play');
+    }
     room = next;
     render();
   });
@@ -106,18 +110,117 @@ function goHome(error) {
   room = null;
   sessionStorage.removeItem('chunkford.cards.room');
   history.replaceState(null, '', '/cards/');
-  selectTab('menu');
+  selectTab('play');
   render();
   status(error?.message || '', error ? 'error' : '');
 }
 
 /* ---------- Player and collection ---------- */
 
-const ownedPacks = () => EMOTE_PACKS.filter(pack => profile.owned.emotes.includes(pack.id));
+const compactScreen = matchMedia('(max-height: 700px)');
+const shortScreen = matchMedia('(max-height: 500px)');
+
+function paginate(selector, label, fullSize, compactSize = fullSize, shortSize = compactSize) {
+  const list = $(selector);
+  const controls = document.createElement('div');
+  controls.className = 'pager';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', `${label} pages`);
+  controls.innerHTML = `<button type="button" aria-label="Previous ${label} page" data-step="-1">‹</button>
+    <span aria-live="polite"></span><button type="button" aria-label="Next ${label} page" data-step="1">›</button>`;
+  list.after(controls);
+  let page = 0;
+
+  function update({ step = 0, reset = false, revealSelection = false } = {}) {
+    const items = [...list.children];
+    const size = shortScreen.matches ? shortSize : compactScreen.matches ? compactSize : fullSize;
+    const pages = Math.max(1, Math.ceil(items.length / size));
+    if (reset) page = 0;
+    if (revealSelection) {
+      const selected = items.findIndex(item => item.querySelector('input:checked'));
+      if (selected >= 0) page = Math.floor(selected / size);
+    }
+    page = (Math.min(page, pages - 1) + step + pages) % pages;
+    items.forEach((item, index) => { item.hidden = Math.floor(index / size) !== page; });
+    controls.hidden = pages === 1;
+    controls.querySelector('span').textContent = `${page + 1} / ${pages}`;
+  }
+
+  controls.addEventListener('click', event => {
+    const button = event.target.closest('[data-step]');
+    if (button) update({ step: Number(button.dataset.step) });
+  });
+  for (const screen of [compactScreen, shortScreen]) screen.addEventListener('change', () => update());
+  return update;
+}
+
+const pageBadges = paginate('#badges', 'badges', 4, 3, 2);
+const pageShop = paginate('#shop-stock', 'shop items', 3, 2);
+const pageBacks = paginate('#back-options', 'card backs', 8, 6, 3);
+const pageEmoteSets = paginate('#emote-sets', 'emoji sets', 4, 2);
+const pageAvatars = paginate('#emoji-options', 'avatar emoji', 12, 12, 8);
+const pageLobbyEntries = paginate('#lobby-entries', 'lobby details', 6, 4, 3);
+const pageResultBadges = paginate('#result-badges', 'new badges', 2, 1);
+
 const ownedBacks = () => [...STARTER_BACKS, ...CARD_BACKS.filter(back => profile.owned.backs.includes(back.id))];
-const emoteSets = () => [STARTER_EMOTES, ...ownedPacks()];
-const selectedEmoteSet = () => emoteSets().find(set => set.id === profile.emoteSet) || STARTER_EMOTES;
-const ownedAvatars = () => [...new Set([...EMOJIS, ...ownedPacks().flatMap(pack => pack.emotes)])];
+const selectedEmoteSet = () => ownedEmotePacks(profile).find(set => set.id === profile.emoteSet) || STARTER_EMOTE_PACK;
+const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS };
+let shopKind = 'backs';
+
+function renderDailyChips() {
+  const button = $('#daily-chips');
+  button.disabled = profile.allowanceDay === localDay(Date.now());
+  button.textContent = button.disabled ? 'Claimed today' : `Claim ${ALLOWANCE} chips`;
+}
+
+function renderShop(reset = false) {
+  renderDailyChips();
+  const isBack = shopKind === 'backs';
+  $('#shop-stock').innerHTML = shopCatalog[shopKind].map(item => {
+    const price = priceOf(shopKind, item.id);
+    const owned = profile.owned[shopKind].includes(item.id);
+    const short = Math.max(0, price - profile.chips);
+    const preview = isBack ? `<span class="back-preview back-${item.id}" aria-hidden="true"></span>` : '';
+    const emoji = isBack ? '' : `<span class="shop-emojis">${item.emotes.map(esc).join(' ')}</span>`;
+    const action = owned ? '<span class="shop-owned">Owned</span>' : `<div class="shop-purchase">
+      <button class="button primary" type="button" data-buy="${item.id}" aria-label="Buy ${esc(item.name)} for ${price} chips" ${short ? 'disabled' : ''}>${price} chips</button>
+      ${short ? `<small>${short} more needed</small>` : ''}</div>`;
+    return `<li class="shop-item${isBack ? ' shop-item-back' : ''}" data-item="${item.id}" tabindex="-1">
+      ${preview}<div class="shop-item-detail"><b>${esc(item.name)}</b>${emoji}</div>${action}</li>`;
+  }).join('');
+  pageShop({ reset });
+}
+
+$('#shop-switch').addEventListener('click', event => {
+  const button = event.target.closest('[data-shop-kind]');
+  if (!button || button.dataset.shopKind === shopKind) return;
+  shopKind = button.dataset.shopKind;
+  $('#shop-switch').querySelectorAll('button').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+  renderShop(true);
+});
+
+$('#daily-chips').addEventListener('click', () => {
+  const chips = claimDaily(profile);
+  renderProfile();
+  $('#shop-feedback').textContent = chips ? `Claimed ${chips} chips.` : 'Daily chips already claimed.';
+  $('#shop-page').focus({ preventScroll: true });
+});
+window.addEventListener('focus', renderDailyChips);
+
+$('#shop-stock').addEventListener('click', event => {
+  const button = event.target.closest('[data-buy]');
+  if (!button || button.disabled) return;
+  const item = shopCatalog[shopKind].find(entry => entry.id === button.dataset.buy);
+  if (!item) return;
+  try {
+    buy(profile, shopKind, item.id);
+    renderProfile();
+    $('#shop-feedback').textContent = `${item.name} added to your profile.`;
+    $(`#shop-stock [data-item="${item.id}"]`).focus({ preventScroll: true });
+  } catch (error) {
+    status(error.message, 'error');
+  }
+});
 
 function renderProfile() {
   const level = levelOf(profile.xp);
@@ -142,13 +245,17 @@ function renderProfile() {
     <input type="radio" name="back" value="${back.id}" ${back === activeBack ? 'checked' : ''}>
     <span class="back-preview back-${back.id}" aria-hidden="true"></span><b>${esc(back.name)}</b></label>`).join('');
   const activeSet = selectedEmoteSet();
-  $('#emote-sets').innerHTML = emoteSets().map(set => `<label class="emote-choice">
+  $('#emote-sets').innerHTML = ownedEmotePacks(profile).map(set => `<label class="emote-choice">
     <input type="radio" name="emote-set" value="${set.id}" ${set.id === activeSet.id ? 'checked' : ''}>
     <b>${esc(set.name)}</b><span>${set.emotes.map(esc).join(' ')}</span></label>`).join('');
 
   const have = BADGES.filter(b => profile.badges[b.id]).length;
   $('#badge-count').textContent = `${have} / ${BADGES.length} earned`;
   $('#badges').innerHTML = BADGES.map(b => `<li class="${profile.badges[b.id] ? 'earned' : ''}"><b>${esc(b.name)}</b><span>${esc(b.text)}</span></li>`).join('');
+  pageBadges();
+  pageBacks({ revealSelection: true });
+  pageEmoteSets({ revealSelection: true });
+  renderShop();
 }
 
 async function updatePlayer(changes) {
@@ -218,17 +325,18 @@ bindPlayerDialog('name', async () => {
 });
 
 $('#edit-avatar').addEventListener('click', () => {
-  const avatars = ownedAvatars();
+  const avatars = ownedAvatars(profile);
   const active = avatars.includes(profile.emoji) ? profile.emoji : avatars[0];
   $('#emoji-options').innerHTML = avatars.map(emoji => `<label class="emoji-choice">
     <input type="radio" name="emoji" value="${esc(emoji)}" ${emoji === active ? 'checked' : ''}><span>${esc(emoji)}</span></label>`).join('');
+  pageAvatars({ revealSelection: true });
   fieldError('avatar');
   $('#avatar-dialog').showModal();
   $('#emoji-options input:checked').focus();
 });
 bindPlayerDialog('avatar', async () => {
   const emoji = $('#avatar-form').elements.emoji.value;
-  if (emoji !== profile.emoji && ownedAvatars().includes(emoji)) await updatePlayer({ emoji });
+  if (emoji !== profile.emoji && ownedAvatars(profile).includes(emoji)) await updatePlayer({ emoji });
 });
 
 $('#back-options').addEventListener('change', async event => {
@@ -242,10 +350,19 @@ $('#back-options').addEventListener('change', async event => {
 });
 $('#emote-sets').addEventListener('change', event => {
   const emoteSet = event.target.value;
-  if (emoteSets().some(set => set.id === emoteSet)) {
+  if (ownedEmotePacks(profile).some(set => set.id === emoteSet)) {
     profile.emoteSet = emoteSet;
     save(profile);
   }
+});
+
+$('#profile-switch').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  $('#profile-switch').querySelectorAll('button').forEach(option => {
+    option.setAttribute('aria-pressed', String(option === button));
+    document.getElementById(option.getAttribute('aria-controls')).hidden = option !== button;
+  });
 });
 
 /* ---------- Hosting and joining ---------- */
@@ -290,56 +407,91 @@ const memberName = id => [...(room.players || []), ...(room.watchers || []), ...
 
 function renderLobby() {
   const host = isHost();
+  const current = room.games.find(game => game.id === room.gameId);
   $('#lobby-code').textContent = room.code;
-  $('#player-count').textContent = `${room.players.length} of 6`;
-  const current = room.games.find(g => g.id === room.gameId);
-  const openSeats = Math.max(0, Math.min(6, current.max) - room.players.length);
-  $('#players').innerHTML = room.players.map((p, i) => `<li class="${p.connected ? '' : 'away'}" data-seat="${i % 6}">
-      <span class="avatar" aria-hidden="true">${esc(p.emoji)}</span>
-      <span class="pname">${esc(p.name)}${p.id === room.you ? ' <small>(you)</small>' : ''}</span>
-      <span class="tags">${p.id === room.hostId ? '<i>Host</i>' : ''}${p.bot ? '<i>Bot</i>' : ''}${p.connected ? '' : '<i>Away</i>'}</span>
-      ${host ? `<span class="row-tools">
-        <button type="button" data-move="-1" data-id="${p.id}" aria-label="Move ${esc(p.name)} up" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" data-move="1" data-id="${p.id}" aria-label="Move ${esc(p.name)} down" ${i === room.players.length - 1 ? 'disabled' : ''}>↓</button>
-        ${p.id !== room.you ? `<button type="button" data-remove="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button>` : ''}</span>` : ''}
-    </li>`).join('') + '<li class="open"><span class="avatar" aria-hidden="true"></span><span class="pname">Open seat</span></li>'.repeat(openSeats);
-  const watchers = room.watchers.filter(w => w.connected);
-  $('#watchers').hidden = !watchers.length;
-  $('#watchers').textContent = watchers.length ? `Watching: ${watchers.map(w => w.name).join(', ')}` : '';
+  $('#copy-link').setAttribute('aria-label', `Copy invite link for table ${room.code}`);
+  $('#player-count').textContent = `${room.players.length} / ${current.max}`;
+  const openSeats = Math.max(0, current.max - room.players.length);
+  $('#players').innerHTML = room.players.map((player, index) => {
+    const manage = host && room.players.length > 1;
+    const tag = player.id === room.hostId ? 'Host' : player.bot ? 'Bot' : !player.connected ? 'Away' : '';
+    const content = `<span class="avatar" aria-hidden="true">${esc(player.emoji)}</span>
+      <span class="lobby-player"><b>${esc(player.name)}${player.id === room.you ? ' <small>(you)</small>' : ''}</b>${tag ? `<span>${tag}</span>` : ''}</span>`;
+    return `<li data-seat="${index % 6}">${manage
+      ? `<button class="lobby-seat" type="button" data-member="${esc(player.id)}" aria-haspopup="dialog">${content}</button>`
+      : `<div class="lobby-seat">${content}</div>`}</li>`;
+  }).join('') + '<li class="open"><div class="lobby-seat"><span class="avatar" aria-hidden="true"></span><span>Open seat</span></div></li>'.repeat(openSeats);
+  const watching = room.watchers.filter(watcher => watcher.connected).length;
+  $('#watchers').hidden = !watching;
+  $('#watchers').textContent = `${watching} watching`;
   $('#add-bot').hidden = !host;
-  $('#add-bot').disabled = room.players.length >= 6;
+  $('#add-bot').disabled = room.players.length >= Math.max(...room.games.map(game => game.max));
 
-  $('#game-options').innerHTML = room.games.map(g => {
-    const checked = g.id === room.gameId;
-    const why = g.available ? `${g.min === g.max ? g.max : `${g.min}–${g.max}`} players` : `Seats ${g.max}. Too many at the table.`;
-    return `<label class="game-option ${checked ? 'on' : ''} ${g.available ? '' : 'off'}">
-      <input type="radio" name="game" value="${g.id}" ${checked ? 'checked' : ''} ${!host || !g.available ? 'disabled' : ''}>
-      <b>${g.name}</b><span>${why}</span></label>`;
+  $('#game-options').innerHTML = room.games.map(game => {
+    const checked = game.id === room.gameId;
+    const label = game.available ? `${game.max} seats` : `Unavailable with ${room.players.length} players`;
+    return `<label class="game-option ${checked ? 'on' : ''}">
+      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available ? 'disabled' : ''}>
+      <b>${game.name}</b><span class="sr">${label}</span></label>`;
   }).join('');
   const targets = current.options.target;
   $('#target-field').hidden = !targets;
   if (targets) {
-    $('#target').innerHTML = targets.map(t => `<option value="${t}" ${t === room.options.target ? 'selected' : ''}>${t} points</option>`).join('');
+    $('#target').innerHTML = targets.map(target => `<option value="${target}" ${target === room.options.target ? 'selected' : ''}>${target} pts</option>`).join('');
     $('#target').disabled = !host;
   }
   const bots = Math.max(0, current.min - room.players.length);
-  $('#seat-note').textContent = room.gameId === 'spades'
-    ? `Partners sit across: seats 1 and 3 play seats 2 and 4.${bots ? ` ${bots} bot${bots > 1 ? 's' : ''} will fill the empty seats.` : ''}`
-    : bots ? `A bot will join so there are at least ${current.min} players.` : 'Everyone at the table plays.';
+  const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
+  $('#seat-note').textContent = room.gameId === 'spades' ? `Partners sit across. ${fill}`.trim() : fill;
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
+  if ($('#lobby-details').open) renderLobbyDetails();
+  if ($('#seat-dialog').open) renderSeatActions();
+}
 
-  $('#tally').innerHTML = room.tally.length
-    ? `<table class="tally"><thead><tr><th scope="col">Player</th><th scope="col">Wins</th><th scope="col">Games</th></tr></thead><tbody>
-      ${room.tally.map((t, i) => `<tr><td>${i === 0 && t.wins ? '👑 ' : ''}${esc(t.name)}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.wins}</td><td>${t.games}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="hint">No games yet. Wins at this table are counted here.</p>';
-  $('#history').innerHTML = room.history.map(h => `<li>${esc(h.winners.join(' & '))} ${esc(h.summary)} in ${esc(h.game)}</li>`).join('');
+function renderLobbyDetails(reset = false) {
+  const scores = $('#lobby-details').dataset.kind === 'scores';
+  $('#details-title').textContent = scores ? 'Scoreboard' : 'Watching';
+  const entries = scores ? [
+    ...room.tally.map(row => `<li><b>${esc(row.name)}</b><span>${row.wins} wins · ${row.games} games</span></li>`),
+    ...room.history.map(round => `<li>${esc(round.winners.join(' & '))} ${esc(round.summary)} in ${esc(round.game)}.</li>`)
+  ] : room.watchers.filter(watcher => watcher.connected).map(watcher => `<li>${esc(watcher.emoji)} ${esc(watcher.name)}</li>`);
+  $('#lobby-entries').innerHTML = entries.join('') || `<li>${scores ? 'No scores yet.' : 'No spectators.'}</li>`;
+  pageLobbyEntries({ reset });
+}
+
+for (const [selector, kind] of [['#show-scores', 'scores'], ['#watchers', 'watchers']]) {
+  $(selector).addEventListener('click', () => {
+    $('#lobby-details').dataset.kind = kind;
+    renderLobbyDetails(true);
+    $('#lobby-details').showModal();
+  });
+}
+
+function renderSeatActions() {
+  const dialog = $('#seat-dialog');
+  const index = room.players.findIndex(player => player.id === dialog.dataset.member);
+  if (!isHost() || index < 0) { dialog.close(); return false; }
+  const player = room.players[index];
+  $('#seat-title').textContent = player.name;
+  $('#seat-dialog [data-move="-1"]').disabled = index === 0;
+  $('#seat-dialog [data-move="1"]').disabled = index + 1 === room.players.length;
+  $('#remove-seat').hidden = player.id === room.you;
+  return true;
 }
 
 $('#players').addEventListener('click', event => {
-  const button = event.target.closest('button');
+  const button = event.target.closest('[data-member]');
   if (!button) return;
-  const request = button.dataset.remove ? call('room:remove', { target: button.dataset.remove }) : call('room:move', { target: button.dataset.id, direction: Number(button.dataset.move) });
+  $('#seat-dialog').dataset.member = button.dataset.member;
+  if (renderSeatActions()) $('#seat-dialog').showModal();
+});
+$('#seat-dialog').addEventListener('click', event => {
+  const button = event.target.closest('[data-move], #remove-seat');
+  if (!button) return;
+  const target = $('#seat-dialog').dataset.member;
+  $('#seat-dialog').close();
+  const request = button.dataset.move ? call('room:move', { target, direction: Number(button.dataset.move) }) : call('room:remove', { target });
   request.catch(error => status(error.message, 'error'));
 });
 $('#game-options').addEventListener('change', event => call('room:game', { gameId: event.target.value, options: room.options }).catch(error => status(error.message, 'error')));
@@ -395,7 +547,8 @@ function renderTable() {
   const v = game.view;
   $('#table-game').textContent = game.id === 'spades' ? 'Spades' : 'Chunk';
   $('#table-code').textContent = room.code;
-  $('#emotes').innerHTML = selectedEmoteSet().emotes.map(e => `<button type="button" data-emote="${esc(e)}" aria-label="Send ${esc(e)}">${esc(e)}</button>`).join('');
+  $('#table-help').hidden = game.id !== 'chunk';
+  $('#prompt').textContent = '';
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
   if (game.id === 'spades') renderSpades(v, myTurn, watching);
@@ -444,7 +597,7 @@ function renderChunk(v, myTurn) {
   if (myTurn && v.pending) buttons.push(`<button type="button" class="button ghost" id="take">Take ${v.pending}</button>`);
   else if (myTurn && (v.drew || !v.stock)) buttons.push('<button type="button" class="button ghost" id="pass">Pass</button>');
   $('#actions').innerHTML = buttons.join('');
-  $('#score-strip').innerHTML = '<p class="hint">Down to two cards? Press <b>Chunk!</b> before you play. Anyone who catches you first makes you draw two. Draw twos stack up to +8.</p>';
+  $('#score-strip').textContent = '';
 }
 
 function renderSpades(v, myTurn, watching) {
@@ -464,7 +617,12 @@ function renderSpades(v, myTurn, watching) {
     const partner = v.bids[(me + 2) % 4];
     $('#prompt').textContent = `Your bid: how many tricks will you take?${partner !== null ? ` Your partner bid ${partner === 0 ? 'nil' : partner}.` : ''}`;
     $('#prompt').dataset.keep = '1';
-    $('#actions').innerHTML = `<div class="bids" role="group" aria-label="Bid">${Array.from({ length: 14 }, (_, n) => `<button type="button" data-bid="${n}">${n === 0 ? 'Nil' : n}</button>`).join('')}</div>`;
+    const previousBid = $('#bid')?.value || '';
+    $('#actions').innerHTML = `<form id="bid-form" class="bids">
+      <label class="field"><span class="sr">Number of tricks</span><select id="bid" required>
+      <option value="" disabled>Tricks</option>${Array.from({ length: 14 }, (_, n) => `<option value="${n}">${n === 0 ? 'Nil' : n}</option>`).join('')}
+      </select></label><button class="button primary" type="submit">Bid</button></form>`;
+    $('#bid').value = previousBid;
   } else {
     if (myTurn) { $('#prompt').textContent = v.trick.length ? 'Your turn. Follow suit if you can.' : v.broken ? 'Your lead.' : 'Your lead. Spades aren’t broken yet.'; $('#prompt').dataset.keep = '1'; }
     $('#actions').innerHTML = '';
@@ -473,8 +631,12 @@ function renderSpades(v, myTurn, watching) {
     $('#prompt').dataset.keep = '1';
     $('#prompt').textContent = v.handSummary.map(t => `${teamName(t.team)} ${t.delta >= 0 ? '+' : ''}${t.delta}${t.set ? ' (set)' : ''}${t.bagPenalty ? ' (bag penalty)' : ''}`).join(' · ');
   }
-  $('#score-strip').innerHTML = `<p><b>Hand ${v.handNo}</b> · playing to ${v.target}</p>
-    ${[0, 1].map(t => `<p class="${t === me % 2 ? 'mine' : ''}"><b>${teamName(t)}</b> ${v.scores[t]} <small>${v.bags[t]} bag${v.bags[t] === 1 ? '' : 's'}</small></p>`).join('')}`;
+  $('#score-strip').innerHTML = `<p>Hand <b>${v.handNo}</b> · ${v.target} pts</p>
+    ${[0, 1].map(t => {
+      const mine = !watching && t === me % 2;
+      const label = watching ? `Team ${t + 1}` : mine ? 'Your team' : 'Opponents';
+      return `<p class="${mine ? 'mine' : ''}" title="${esc(teamName(t))}"><b>${label} ${v.scores[t]}</b> <small>${v.bags[t]} bag${v.bags[t] === 1 ? '' : 's'}</small></p>`;
+    }).join('')}`;
 }
 
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
@@ -512,12 +674,24 @@ $('#actions').addEventListener('click', event => {
   if (event.target.closest('#pass')) act({ type: 'pass' });
   if (event.target.closest('#take')) act({ type: 'take' });
   if (event.target.closest('#call')) act({ type: 'call' });
-  const bid = event.target.closest('[data-bid]');
-  if (bid) act({ type: 'bid', bid: Number(bid.dataset.bid) });
+});
+$('#actions').addEventListener('submit', event => {
+  if (event.target.id !== 'bid-form') return;
+  event.preventDefault();
+  const button = event.target.querySelector('button');
+  button.disabled = true;
+  act({ type: 'bid', bid: Number($('#bid').value) }).finally(() => { button.disabled = false; });
+});
+$('#table-help').addEventListener('click', () => $('#rules-dialog').showModal());
+$('#show-reactions').addEventListener('click', () => {
+  $('#emotes').innerHTML = selectedEmoteSet().emotes.map(emoji => `<button class="emoji-choice" type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
+  $('#reaction-dialog').showModal();
 });
 $('#emotes').addEventListener('click', event => {
   const button = event.target.closest('[data-emote]');
-  if (button) call('emote', { emoji: button.dataset.emote }).catch(() => {});
+  if (!button) return;
+  $('#reaction-dialog').close();
+  call('emote', { emoji: button.dataset.emote }).catch(error => status(error.message, 'error'));
 });
 
 function showEmote(from, emoji) {
@@ -529,7 +703,7 @@ function showEmote(from, emoji) {
     void bubble.offsetWidth;
     bubble.classList.add('pop');
   }
-  if (from !== room?.you) status(`${name}: ${emoji}`);
+  if (from !== room?.you) status(`${name}: ${emoji}`, 'emote');
 }
 
 /* ---------- Results ---------- */
@@ -543,11 +717,12 @@ function maybeShowResult() {
   const { result, earned } = entry;
   const won = result.winners.includes(room.you);
   const names = result.players.filter(p => p.won).map(p => p.name).join(' & ');
-  $('#result-title').textContent = won ? 'You won!' : `${names} won`;
+  $('#result-title').textContent = won ? 'You won!' : 'Game over';
   $('#result-summary').textContent = `${names} ${result.summary} in ${result.game}.`;
   $('#result-xp').innerHTML = earned ? `<p class="xp-line"><b>+${earned.xp} XP</b> ${earned.gained.map(g => `<span>${g.label} +${g.xp}</span>`).join('')}</p>
-      ${earned.levelUp ? `<p class="level-up">Level ${earned.level}!${earned.unlocked.length ? ` New card back: ${earned.unlocked.map(b => b.name).join(', ')}.` : ''}</p>` : ''}
-      ${earned.badges.map(b => `<p class="new-badge"><b>New badge: ${b.name}</b> ${b.text}</p>`).join('')}` : '';
+    ${earned.levelUp ? `<p class="level-up">Level ${earned.level}!${earned.unlocked.length ? ` New card back: ${earned.unlocked.map(b => b.name).join(', ')}.` : ''}</p>` : ''}` : '';
+  $('#result-badges').innerHTML = (earned?.badges || []).map(b => `<p class="new-badge"><b>New badge: ${esc(b.name)}</b> ${esc(b.text)}</p>`).join('');
+  pageResultBadges({ reset: true });
   $('#again').hidden = !isHost();
   $('#to-lobby').textContent = isHost() ? 'Change game' : 'Back to lobby';
   $('#result-dialog').showModal();
@@ -559,19 +734,20 @@ $('#result-dialog').addEventListener('close', render);
 /* ---------- View switching ---------- */
 
 const tabs = [...$('#game-dock').querySelectorAll('[role="tab"]')];
-let activeTab = tabs.findIndex(tab => tab.id === 'tab-menu');
+let activeTab = tabs.findIndex(tab => tab.id === 'tab-play');
 
 function selectTab(name, focus = false) {
   const next = tabs.findIndex(tab => tab.id === `tab-${name}`);
   if (next !== activeTab) {
     activeTab = next;
+    status('');
     tabs.forEach((tab, index) => {
       const selected = index === activeTab;
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
       document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
     });
-    window.scrollTo(0, 0);
+    if (name === 'shop') renderDailyChips();
   }
   if (focus) tabs[activeTab].focus();
 }
@@ -621,19 +797,19 @@ menuPages.addEventListener('touchend', event => {
   }
 }, { passive: true });
 
-$('#go-to-menu').addEventListener('click', () => selectTab('menu', true));
-$('#return-to-play').addEventListener('click', () => selectTab('play', true));
-
 function render() {
   const game = room?.game;
   const pendingResult = game?.view.over && results.has(game.gameNo) && seenResult !== game.gameNo;
   const atTable = Boolean(room?.playing || pendingResult);
-  if (atTable) selectTab('play');
+  if (atTable) {
+    selectTab('play');
+    for (const id of ['lobby-details', 'seat-dialog']) $(`#${id}`).close();
+  } else {
+    for (const id of ['reaction-dialog', 'suit-dialog', 'rules-dialog']) $(`#${id}`).close();
+  }
   menuPages.hidden = $('#game-dock').hidden = atTable;
   $('#table').hidden = !atTable;
   $('#lobby').hidden = !room;
-  $('#return-to-play').hidden = !room;
-  $('#empty-lobby').hidden = Boolean(room);
   $('#room-form').hidden = Boolean(room);
   document.body.dataset.view = atTable ? 'table' : 'menu';
   if (atTable) renderTable();

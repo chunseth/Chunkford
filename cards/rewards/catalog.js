@@ -12,8 +12,10 @@ export const TITLES = [
   'Her', 'Unnie', 'Senpai', 'The Dodo', 'Squid Girl'
 ];
 
+export const STARTER_EMOTE_PACK = { id: 'set-1', name: 'Emoji set 1', emotes: ["😭", "🥹", "✅", "🔥", "👀", "✨"] };
+
 export const EMOTE_PACKS = [
-  { id: 'set-1', name: 'Emoji set 1', price: 40, emotes: ["😭", "🥹", "✅", "🔥", "👀", "✨"] },
+  STARTER_EMOTE_PACK,
   { id: 'faces', name: 'Faces', price: 40, emotes: ["😝", "😮‍💨", "🤫", "🤡", "🫩", "🥶"] },
   { id: 'ghost', name: 'Ghost', price: 30, emotes: ["👻", "👹", "💩", "👾", "💀", "👽"] },
   { id: 'cat-monkey', name: 'Cat Monkey', price: 50, emotes: ["🙈", "🙉", "🙊", "😸", "😹", "😻"] },
@@ -29,6 +31,7 @@ export const EMOTE_PACKS = [
   { id: 'fleur', name: 'Fleur de lis', price: 20, emotes: ["💠", "⚜️", "🫟", "♻️", "♾️", "⚧️"] },
   { id: 'square', name: 'Square', price: 20, emotes: ["🆘", "🆗", "🆓", "🈁", "🆖", "🔟"] }
 ];
+export const STORE_EMOTE_PACKS = EMOTE_PACKS.filter(pack => pack.price > 0);
 
 // Red and Blue are free for everyone (STARTER_BACKS). Every other back is bought in the store or rolled on level-up.
 // Each id needs a .back-<id> rule in app.css and an image in cards/backs/.
@@ -68,13 +71,13 @@ export const PRICES = { emotes: 40, backs: 75, dice: 75, waiting: 25 };
 export const KINDS = {
   games: LOCKED_GAMES,
   titles: TITLES,
-  emotes: EMOTE_PACKS.map(p => p.id),
+  emotes: STORE_EMOTE_PACKS.map(p => p.id),
   backs: CARD_BACKS.map(b => b.id),
   dice: DICE_SKINS.map(d => d.id),
   waiting: WAITING_GAMES.map(w => w.id)
 };
 
-const ITEMS = { emotes: EMOTE_PACKS, backs: CARD_BACKS, dice: DICE_SKINS, waiting: WAITING_GAMES };
+const ITEMS = { emotes: STORE_EMOTE_PACKS, backs: CARD_BACKS, dice: DICE_SKINS, waiting: WAITING_GAMES };
 
 // What one item costs in the store, or undefined if it isn't sold.
 export const priceOf = (kind, id) => {
