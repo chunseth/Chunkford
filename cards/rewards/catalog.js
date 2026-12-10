@@ -13,11 +13,21 @@ export const TITLES = [
 ];
 
 export const EMOTE_PACKS = [
-  { id: 'table-talk', name: 'Table talk', emotes: ['🎲', '🃏', '😈', '🫡'] },
-  { id: 'salty', name: 'Salty', emotes: ['🧂', '🙄', '😒', '🤬'] },
-  { id: 'hype', name: 'Hype', emotes: ['🚀', '💯', '🥳', '🤑'] },
-  { id: 'critters', name: 'Critters', emotes: ['🐐', '🦆', '🐀', '🦖'] },
-  { id: 'food-fight', name: 'Food fight', emotes: ['🍕', '🌮', '🥨', '🧃'] }
+  { id: 'set-1', name: 'Emoji set 1', price: 40, emotes: ["😭", "🥹", "✅", "🔥", "👀", "✨"] },
+  { id: 'faces', name: 'Faces', price: 40, emotes: ["😝", "😮‍💨", "🤫", "🤡", "🫩", "🥶"] },
+  { id: 'ghost', name: 'Ghost', price: 30, emotes: ["👻", "👹", "💩", "👾", "💀", "👽"] },
+  { id: 'cat-monkey', name: 'Cat Monkey', price: 50, emotes: ["🙈", "🙉", "🙊", "😸", "😹", "😻"] },
+  { id: 'hands', name: 'Hand', price: 30, emotes: ["👍", "👎", "🤌", "👌", "🙌", "🤙"] },
+  { id: 'girl', name: 'Girl', price: 30, emotes: ["💅🏼", "🫦", "🙅🏽‍♀️", "💁🏽‍♀️", "🙇🏽‍♀️", "🤷🏽‍♀️"] },
+  { id: 'animals', name: 'Animal', price: 40, emotes: ["🦧", "🫎", "🦔", "🦟", "🦤", "🦭"] },
+  { id: 'yummy', name: 'Yummy', price: 40, emotes: ["🍧", "🌰", "🧄", "🥚", "🍳", "🍙"] },
+  { id: 'celebration', name: 'Celebration', price: 30, emotes: ["🎃", "🎄", "🎏", "🎋", "🎊", "🎉"] },
+  { id: 'gaming', name: 'Gaming', price: 20, emotes: ["🎲", "♠️", "♥️", "♦️", "♣️", "🀄"] },
+  { id: 'idk', name: 'Idk', price: 30, emotes: ["📸", "🔕", "💸", "💹", "📌", "💣"] },
+  { id: 'love', name: 'Love', price: 20, emotes: ["💯", "❤️‍🔥", "💝", "💜", "💋", "🫯"] },
+  { id: 'back-on-top', name: 'Back on top', price: 20, emotes: ["🔙", "🔛", "🔝", "⁉️", "✅", "❌"] },
+  { id: 'fleur', name: 'Fleur de lis', price: 20, emotes: ["💠", "⚜️", "🫟", "♻️", "♾️", "⚧️"] },
+  { id: 'square', name: 'Square', price: 20, emotes: ["🆘", "🆗", "🆓", "🈁", "🆖", "🔟"] }
 ];
 
 // The six Phase 1 backs stay in progress.js; these are new ones for the store and the pool.

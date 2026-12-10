@@ -69,8 +69,8 @@ assert.equal(claimDaily(p, noon + 86400e3), 50);
 assert.equal(p.chips, 100);
 
 // Store.
-assert.equal(buy(p, 'emotes', 'salty'), 40);
-assert.throws(() => buy(p, 'emotes', 'salty'), /already/);
+assert.equal(buy(p, 'emotes', 'faces'), 40);
+assert.throws(() => buy(p, 'emotes', 'faces'), /already/);
 assert.throws(() => buy(p, 'backs', 'holo'), /more chips/);
 assert.throws(() => buy(p, 'games', 'bs'), /isn’t for sale/);
 assert.equal(p.chips, 60);
@@ -108,5 +108,15 @@ assert.equal(record(p, result('spades'), 'me', noon).rewards.length, 1);
 // Old profiles get empty owned lists and 0 chips without losing anything.
 const oldSaved = load();
 assert.deepEqual(Object.keys(oldSaved.owned).sort(), Object.keys(KINDS).sort());
+
+// Every emote pack has 6 emotes and its own price.
+import('./catalog.js').then(({ EMOTE_PACKS }) => {
+  const seg = new Intl.Segmenter();
+  for (const pack of EMOTE_PACKS) {
+    assert.equal(pack.emotes.length, 6, pack.id);
+    for (const e of pack.emotes) assert.equal([...seg.segment(e)].length, 1, `${pack.id} ${e}`);
+    assert.ok(pack.price > 0, pack.id);
+  }
+});
 
 console.log(`ok: ${BADGES.length} badges, XP, chips, store and reward pool pass`);
