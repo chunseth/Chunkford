@@ -45,7 +45,9 @@ const BETS_OPEN = {
   'pass-the-chunk': state => state.chips.filter(c => c > 0).length > 2,
   bunco: state => state.round < 5,
   farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
-  yacht: state => state.cards.every(card => Object.keys(card).length < 9)
+  yacht: state => state.cards.every(card => Object.keys(card).length < 9),
+  speed: state => state.hands.every((h, s) => h.length + state.stocks[s].length > 6),
+  'tile-rummy': state => state.racks.every(r => r.length > 4)
 };
 
 export class Room {
@@ -311,6 +313,8 @@ export class Room {
           act = () => engine.apply(state, call.seat, { type: 'call' });
         }
       }
+      // Bots in a game with no turns get a fresh reaction time once the pause ends.
+      if (engine.realtime) this.botClock?.clear();
       this.timer = setTimeout(() => {
         if (!this.playing || this.state !== state) return;
         try { act(); } catch (error) { console.error('pause step failed', error); engine.advance(state); }
@@ -318,6 +322,7 @@ export class Room {
       }, wait);
       return;
     }
+    if (engine.realtime) return this.scheduleRealtime();
     const member = this.members.get(this.seats[state.turn]);
     if (!member) return;
     let wait = null;
@@ -334,6 +339,45 @@ export class Room {
       engine.apply(state, seat, engine.botAction(state, seat));
       this.afterMove();
     }, wait);
+  }
+
+  // Games with no turns, like Speed: bots (and people who stepped away) play on their own clocks.
+  // Each bot keeps its next play time across moves, so a fast person can't hold the bots back.
+  scheduleRealtime() {
+    const { state } = this;
+    const engine = this.live;
+    const now = Date.now();
+    this.botClock ||= new Map();
+    let next = Infinity;
+    this.seats.forEach((id, seat) => {
+      const member = this.members.get(id);
+      if (!member) return;
+      const awayFor = member.connected ? -1 : now - member.awaySince;
+      if (!member.bot && awayFor < 0) return;
+      if (!member.bot && awayFor < AWAY_GRACE) { next = Math.min(next, now + AWAY_GRACE - awayFor); return; }
+      const key = `${this.gameNo}:${seat}`;
+      if (!this.botClock.has(key)) this.botClock.set(key, now + engine.botDelay() * SCALE);
+      next = Math.min(next, this.botClock.get(key));
+    });
+    if (next === Infinity) return;
+    this.timer = setTimeout(() => {
+      if (!this.playing || this.state !== state || state.pause) return;
+      const at = Date.now();
+      let moved = false;
+      for (const [key, when] of this.botClock) {
+        const [gameNo, seat] = key.split(':').map(Number);
+        if (gameNo !== this.gameNo) { this.botClock.delete(key); continue; }
+        const member = this.members.get(this.seats[seat]);
+        // Someone who came back plays for themselves again.
+        if (member && !member.bot && member.connected) { this.botClock.delete(key); continue; }
+        if (when > at + 5 || moved || state.over || state.pause) continue;
+        const action = engine.botAction(state, seat);
+        this.botClock.set(key, at + engine.botDelay() * SCALE);
+        if (!action) continue;
+        try { engine.apply(state, seat, action); moved = true; } catch (error) { console.error('bot move failed', error); }
+      }
+      if (moved) this.afterMove(); else this.schedule();
+    }, Math.max(0, next - now));
   }
 
   lobby() {

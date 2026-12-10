@@ -2,7 +2,7 @@
 
 Socket.io server for the Card Room page at `/cards/`. It holds the tables in memory (up to 16 players each), deals and checks every move, and runs the bots.
 
-Games live in `games/`: Chunk, Spades, President, Oh Hell and BS, plus the dice games Liar’s Dice, Bunco, Pass the Chunk, Farkle and Yacht (shared helpers in `dice.js`). Each one exports `setup`, `legalActions`, `apply`, `botAction` and `view`. A game can also export `advance`, for pauses between tricks and hands; `botCall`, for BS’s call window; `seatsFor(n)`, to fill the table to a size it needs (Bunco seats tables of four); and `botDelay(state, peopleSeats)`, to speed up bots nobody is watching.
+Games live in `games/`: Chunk, Spades, President, Oh Hell, BS, Speed and Tile Rummy, plus the dice games Liar’s Dice, Bunco, Pass the Chunk, Farkle and Yacht (shared helpers in `dice.js`). Each one exports `setup`, `legalActions`, `apply`, `botAction` and `view`. A game can also export `advance`, for pauses between tricks and hands; `botCall`, for BS’s call window; `seatsFor(n)`, to fill the table to a size it needs (Bunco seats tables of four); and `botDelay(state, peopleSeats)`, to speed up bots nobody is watching. A game with `realtime: true` (Speed) has no turns: the room asks `botAction` for each bot on its own `botDelay()` clock, and a `null` action means the bot has nothing to play.
 
 ## Run it locally
 

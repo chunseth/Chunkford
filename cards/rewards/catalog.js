@@ -3,7 +3,7 @@
 
 // Free for everyone. Every other game starts locked, and only the host needs it.
 export const FREE_GAMES = ['chunk', 'spades'];
-export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht'];
+export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht', 'speed', 'tile-rummy'];
 
 export const TITLES = [
   'Comeback King', 'Chud Life', 'Big Dog', 'Degen', 'On Tilt', 'Boss', 'Sore Winner',
@@ -100,7 +100,7 @@ export const priceOf = (kind, id) => {
   return item ? item.price ?? PRICES[kind] : undefined;
 };
 
-const GAME_NAMES = { president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk', farkle: 'Farkle', yacht: 'Yacht' };
+const GAME_NAMES = { president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk', farkle: 'Farkle', yacht: 'Yacht', speed: 'Speed', 'tile-rummy': 'Tile Rummy' };
 const KIND_NAMES = { games: 'New game', titles: 'Name title', emotes: 'Emote pack', backs: 'Card back', dice: 'Dice skin', waiting: 'Waiting game' };
 
 // What a level-up reward is called, for the card pack reveal.

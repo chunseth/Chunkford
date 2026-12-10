@@ -109,6 +109,28 @@ export const RULES = {
       '<b>Choice</b> is the total of all dice. <b>Four of a kind</b> scores those four dice. <b>Full house</b> (three plus two) scores all five.',
       '<b>Small straight</b> (4 in a row) is 15, <b>big straight</b> (5 in a row) is 30, and a <b>Yacht</b> (five of a kind) is 50. You can score 0 in a box if nothing fits.'
     ]
+  },
+  speed: {
+    name: 'Speed',
+    goal: 'Be the first to get rid of every card in your hand and your stock.',
+    steps: [
+      'Two players, no turns. Both of you play as fast as you can at the same time.',
+      'Play any card that is <b>one above or one below</b> either center card. Suits don’t matter. Aces go on Kings and on 2s.',
+      'Your hand refills to five from your own stock after every card.',
+      'If a card can go on both piles, tap a center pile first to aim at it.',
+      'When neither of you can play, the spare piles flip a new card onto each center pile.'
+    ]
+  },
+  'tile-rummy': {
+    name: 'Tile Rummy',
+    goal: 'Be the first to play every tile on your rack.',
+    steps: [
+      'Tiles run 1 to 13 in four colors, two of each, plus two <b>★ jokers</b> that stand in for any tile. Everyone starts with 14.',
+      'A <b>run</b> is 3 or more numbers in a row in one color. A <b>group</b> is 3 or 4 of one number, each a different color.',
+      'Your <b>first play</b> must be new sets from your own rack worth 30 or more (add up the numbers).',
+      'After that, add to any set on the table, split runs, or move tiles between sets, as long as every set is valid when you press <b>Done</b> and you used at least one tile from your rack.',
+      'Can’t or don’t want to play? Draw a tile. Once the pool is empty and nobody can play, the lowest rack wins.'
+    ]
   }
 };
 
