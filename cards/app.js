@@ -1,6 +1,6 @@
 import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
-import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf, describeReward } from './rewards/catalog.js';
+import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
 
@@ -94,6 +94,7 @@ async function connect() {
     if (room?.game?.view.over && room.game.gameNo === result.gameNo) render();
   });
   socket.on('emote', ({ from, emoji }) => showEmote(from, emoji));
+  socket.on('tip', showTip);
   socket.on('bet', ({ from, target, stake }) => {
     const who = memberName(target)?.name || 'someone';
     floatEmote(from, '🪙', `${from === room?.you ? 'You' : memberName(from)?.name || 'Someone'} bet ${stake} on ${who}`);
@@ -179,7 +180,10 @@ const pageResultBadges = paginate('#result-badges', 'new badges', 2, 1);
 
 const ownedBacks = () => [...STARTER_BACKS, ...CARD_BACKS.filter(back => profile.owned.backs.includes(back.id))];
 const selectedEmoteSet = () => ownedEmotePacks(profile).find(set => set.id === profile.emoteSet) || STARTER_EMOTE_PACK;
-const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS };
+const ownedDice = () => [...STARTER_DICE, ...DICE_SKINS.filter(skin => profile.owned.dice.includes(skin.id))];
+const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS, dice: DICE_SKINS };
+const SHOP_KIND_NAMES = { backs: 'Card back', emotes: 'Emoji set', dice: 'Dice skin' };
+const dieFace = id => `<span class="die die-${id}" aria-hidden="true">${'<i></i>'.repeat(9)}</span>`;
 let shopKind = 'backs';
 
 function renderDailyChips() {
@@ -191,11 +195,13 @@ function renderDailyChips() {
 const shopItemOf = id => shopCatalog[shopKind].find(entry => entry.id === id);
 const shopPreview = (kind, item) => kind === 'backs'
   ? `<span class="back-preview back-${item.id}" aria-hidden="true"></span>`
+  : kind === 'dice' ? dieFace(item.id)
   : `<span class="shop-emojis" aria-hidden="true">${item.emotes.map(emoji => `<span>${esc(emoji)}</span>`).join('')}</span>`;
 
 function renderShop(reset = false) {
   renderDailyChips();
-  $('#shop-stock').classList.toggle('shop-stock-emotes', shopKind !== 'backs');
+  $('#shop-stock').classList.toggle('shop-stock-emotes', shopKind === 'emotes');
+  $('#shop-stock').classList.toggle('shop-stock-dice', shopKind === 'dice');
   $('#shop-stock').innerHTML = shopCatalog[shopKind].map(item => {
     const price = priceOf(shopKind, item.id);
     const owned = profile.owned[shopKind].includes(item.id);
@@ -235,9 +241,9 @@ function openBuyDialog(id) {
   const price = priceOf(shopKind, item.id);
   const owned = profile.owned[shopKind].includes(item.id);
   $('#buy-title').textContent = item.name;
-  $('#buy-kind').textContent = shopKind === 'backs' ? 'Card back' : 'Emoji set';
+  $('#buy-kind').textContent = SHOP_KIND_NAMES[shopKind];
   $('#buy-art').innerHTML = shopPreview(shopKind, item);
-  $('#buy-art').classList.toggle('buy-art-emotes', shopKind !== 'backs');
+  $('#buy-art').classList.toggle('buy-art-emotes', shopKind === 'emotes');
   $('#buy-confirm').hidden = owned;
   $('#buy-owned').hidden = !owned;
   $('#buy-confirm').innerHTML = `<i class="chip-coin" aria-hidden="true"></i>${price}<span class="sr"> chips, buy ${esc(item.name)}</span>`;
@@ -259,7 +265,7 @@ $('#buy-dialog').addEventListener('click', event => { if (event.target === event
 $('#buy-owned').addEventListener('click', () => {
   $('#buy-dialog').close();
   selectTab('profile');
-  const target = buying?.kind === 'emotes' ? 'emote-picker' : 'back-picker';
+  const target = { emotes: 'emote-picker', dice: 'dice-picker' }[buying?.kind] || 'back-picker';
   $(`#profile-switch [aria-controls="${target}"]`)?.click();
 });
 
@@ -336,6 +342,10 @@ function renderProfile() {
   $('#emote-sets').innerHTML = ownedEmotePacks(profile).map(set => `<label class="emote-choice">
     <input type="radio" name="emote-set" value="${set.id}" ${set.id === activeSet.id ? 'checked' : ''}>
     <b>${esc(set.name)}</b><span>${set.emotes.map(esc).join(' ')}</span></label>`).join('');
+  const activeDice = diceSkin();
+  $('#dice-options').innerHTML = ownedDice().map(skin => `<label class="back-choice dice-choice">
+    <input type="radio" name="dice" value="${skin.id}" ${skin.id === activeDice ? 'checked' : ''}>
+    ${dieFace(skin.id)}<b>${esc(skin.name)}</b></label>`).join('');
 
   const have = BADGES.filter(b => profile.badges[b.id]).length;
   const toClaim = unclaimed(profile).length;
@@ -456,6 +466,16 @@ $('#emote-sets').addEventListener('change', event => {
   if (ownedEmotePacks(profile).some(set => set.id === emoteSet)) {
     profile.emoteSet = emoteSet;
     save(profile);
+  }
+});
+
+// Dice skins are only drawn on your own screen, so the choice just saves locally.
+$('#dice-options').addEventListener('change', event => {
+  const skin = event.target.value;
+  if (ownedDice().some(item => item.id === skin)) {
+    profile.diceSkin = skin;
+    save(profile);
+    if (room?.game) render();
   }
 });
 
@@ -1015,7 +1035,7 @@ const DICE_GAMES = new Set(['liars-dice', 'bunco', 'pass-the-chunk', 'farkle', '
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const FACE_WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 const facesWord = (count, face) => `${COUNT_WORD[count] || count} ${face}${count === 1 ? '' : 's'}`;
-const diceSkin = () => (profile.owned?.dice?.includes(profile.diceSkin) ? profile.diceSkin : 'ivory');
+function diceSkin() { return profile.owned?.dice?.includes(profile.diceSkin) ? profile.diceSkin : 'ivory'; }
 const diceSel = new Set();
 let diceSelFor = '';
 
@@ -1300,8 +1320,65 @@ $('#table-help').addEventListener('click', () => showRules(room.game.id));
 $('#lobby-rules').addEventListener('click', () => showRules(room.gameId));
 $('#show-reactions').addEventListener('click', () => {
   $('#emotes').innerHTML = selectedEmoteSet().emotes.map(emoji => `<button class="emoji-choice" type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
+  renderTipBox();
   $('#reaction-dialog').showModal();
 });
+
+// Tipping: a player in the current game sends another player chips for a bad beat or a good play.
+// The server checks it's allowed and tells the table; each browser moves its own chips.
+const TIP_REASONS = { 'bad-beat': 'bad beat', 'good-play': 'good play' };
+let tipTo = null;
+let tipAmount = 10;
+const tipPeople = () => (room?.seats || []).filter(p => p.id !== room.you && !p.bot && p.connected);
+
+function renderTipBox() {
+  const seated = Boolean(room?.game && room.seats?.some(p => p.id === room.you));
+  const people = seated ? tipPeople() : [];
+  $('#tip-box').hidden = !people.length;
+  if (!people.length) return;
+  if (!people.some(p => p.id === tipTo)) tipTo = people.length === 1 ? people[0].id : null;
+  $('#tip-people').innerHTML = people.map(p => `<button type="button" data-tip-to="${esc(p.id)}" aria-pressed="${p.id === tipTo}">
+    <span aria-hidden="true">${esc(p.emoji || '🙂')}</span>${esc(p.name)}</button>`).join('');
+  $('#tip-amounts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.tipAmount) === tipAmount)));
+  const short = profile.chips < tipAmount;
+  $('#tip-box').querySelectorAll('[data-tip-reason]').forEach(b => { b.disabled = !tipTo || short; });
+  $('#tip-note').textContent = short ? `You have ${profile.chips} chips.` : tipTo ? '' : 'Pick who to tip.';
+}
+
+$('#tip-box').addEventListener('click', async event => {
+  const person = event.target.closest('[data-tip-to]');
+  const amount = event.target.closest('[data-tip-amount]');
+  const reason = event.target.closest('[data-tip-reason]');
+  if (person) tipTo = person.dataset.tipTo;
+  if (amount) tipAmount = Number(amount.dataset.tipAmount);
+  if (!reason) return renderTipBox();
+  if (!tipTo || profile.chips < tipAmount) return;
+  const sent = { to: tipTo, amount: tipAmount, reason: reason.dataset.tipReason };
+  profile.chips -= sent.amount;
+  save(profile);
+  renderProfile();
+  $('#reaction-dialog').close();
+  try {
+    await call('tip', sent);
+  } catch (error) {
+    profile.chips += sent.amount;
+    save(profile);
+    renderProfile();
+    status(error.message, 'error');
+  }
+});
+
+function showTip({ from, to, amount, reason }) {
+  if (to === room?.you) {
+    profile.chips += amount;
+    save(profile);
+    renderProfile();
+  }
+  const giver = from === room?.you ? 'You' : memberName(from)?.name || 'Someone';
+  const taker = to === room?.you ? 'you' : memberName(to)?.name || 'someone';
+  floatEmote(from, '💸', `${giver} tipped ${taker} ${amount}`);
+  status(`${giver} tipped ${taker} ${amount} chips for a ${TIP_REASONS[reason] || 'good play'}.`, 'emote');
+}
 $('#emotes').addEventListener('click', event => {
   const button = event.target.closest('[data-emote]');
   if (!button) return;
