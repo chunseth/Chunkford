@@ -12,7 +12,9 @@ const http = createServer((req, res) => {
   }
   res.writeHead(404).end();
 });
-const io = new Server(http, { cors: { origin: origins } });
+// Vercel preview deploys of this site get their own *.vercel.app hosts.
+const preview = /^https:\/\/chunkford[a-z0-9-]*\.vercel\.app$/;
+const io = new Server(http, { cors: { origin: (origin, done) => done(null, !origin || origins.includes(origin) || preview.test(origin)) } });
 
 io.on('connection', socket => {
   const id = String(socket.handshake.auth?.id || '').slice(0, 64);
