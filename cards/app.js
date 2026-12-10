@@ -1,6 +1,6 @@
 import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
-import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf, describeReward } from './rewards/catalog.js';
+import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 
 const $ = selector => document.querySelector(selector);
@@ -170,7 +170,10 @@ const pageResultBadges = paginate('#result-badges', 'new badges', 2, 1);
 
 const ownedBacks = () => [...STARTER_BACKS, ...CARD_BACKS.filter(back => profile.owned.backs.includes(back.id))];
 const selectedEmoteSet = () => ownedEmotePacks(profile).find(set => set.id === profile.emoteSet) || STARTER_EMOTE_PACK;
-const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS };
+const ownedDice = () => [...STARTER_DICE, ...DICE_SKINS.filter(skin => profile.owned.dice.includes(skin.id))];
+const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS, dice: DICE_SKINS };
+const SHOP_KIND_NAMES = { backs: 'Card back', emotes: 'Emoji set', dice: 'Dice skin' };
+const dieFace = id => `<span class="die die-${id}" aria-hidden="true">${'<i></i>'.repeat(9)}</span>`;
 let shopKind = 'backs';
 
 function renderDailyChips() {
@@ -182,11 +185,13 @@ function renderDailyChips() {
 const shopItemOf = id => shopCatalog[shopKind].find(entry => entry.id === id);
 const shopPreview = (kind, item) => kind === 'backs'
   ? `<span class="back-preview back-${item.id}" aria-hidden="true"></span>`
+  : kind === 'dice' ? dieFace(item.id)
   : `<span class="shop-emojis" aria-hidden="true">${item.emotes.map(emoji => `<span>${esc(emoji)}</span>`).join('')}</span>`;
 
 function renderShop(reset = false) {
   renderDailyChips();
-  $('#shop-stock').classList.toggle('shop-stock-emotes', shopKind !== 'backs');
+  $('#shop-stock').classList.toggle('shop-stock-emotes', shopKind === 'emotes');
+  $('#shop-stock').classList.toggle('shop-stock-dice', shopKind === 'dice');
   $('#shop-stock').innerHTML = shopCatalog[shopKind].map(item => {
     const price = priceOf(shopKind, item.id);
     const owned = profile.owned[shopKind].includes(item.id);
@@ -226,9 +231,9 @@ function openBuyDialog(id) {
   const price = priceOf(shopKind, item.id);
   const owned = profile.owned[shopKind].includes(item.id);
   $('#buy-title').textContent = item.name;
-  $('#buy-kind').textContent = shopKind === 'backs' ? 'Card back' : 'Emoji set';
+  $('#buy-kind').textContent = SHOP_KIND_NAMES[shopKind];
   $('#buy-art').innerHTML = shopPreview(shopKind, item);
-  $('#buy-art').classList.toggle('buy-art-emotes', shopKind !== 'backs');
+  $('#buy-art').classList.toggle('buy-art-emotes', shopKind === 'emotes');
   $('#buy-confirm').hidden = owned;
   $('#buy-owned').hidden = !owned;
   $('#buy-confirm').innerHTML = `<i class="chip-coin" aria-hidden="true"></i>${price}<span class="sr"> chips, buy ${esc(item.name)}</span>`;
@@ -250,7 +255,7 @@ $('#buy-dialog').addEventListener('click', event => { if (event.target === event
 $('#buy-owned').addEventListener('click', () => {
   $('#buy-dialog').close();
   selectTab('profile');
-  const target = buying?.kind === 'emotes' ? 'emote-picker' : 'back-picker';
+  const target = { emotes: 'emote-picker', dice: 'dice-picker' }[buying?.kind] || 'back-picker';
   $(`#profile-switch [aria-controls="${target}"]`)?.click();
 });
 
@@ -327,6 +332,10 @@ function renderProfile() {
   $('#emote-sets').innerHTML = ownedEmotePacks(profile).map(set => `<label class="emote-choice">
     <input type="radio" name="emote-set" value="${set.id}" ${set.id === activeSet.id ? 'checked' : ''}>
     <b>${esc(set.name)}</b><span>${set.emotes.map(esc).join(' ')}</span></label>`).join('');
+  const activeDice = diceSkin();
+  $('#dice-options').innerHTML = ownedDice().map(skin => `<label class="back-choice dice-choice">
+    <input type="radio" name="dice" value="${skin.id}" ${skin.id === activeDice ? 'checked' : ''}>
+    ${dieFace(skin.id)}<b>${esc(skin.name)}</b></label>`).join('');
 
   const have = BADGES.filter(b => profile.badges[b.id]).length;
   const toClaim = unclaimed(profile).length;
@@ -447,6 +456,16 @@ $('#emote-sets').addEventListener('change', event => {
   if (ownedEmotePacks(profile).some(set => set.id === emoteSet)) {
     profile.emoteSet = emoteSet;
     save(profile);
+  }
+});
+
+// Dice skins are only drawn on your own screen, so the choice just saves locally.
+$('#dice-options').addEventListener('change', event => {
+  const skin = event.target.value;
+  if (ownedDice().some(item => item.id === skin)) {
+    profile.diceSkin = skin;
+    save(profile);
+    if (room?.game) render();
   }
 });
 
@@ -894,7 +913,7 @@ const DICE_GAMES = new Set(['liars-dice', 'bunco', 'pass-the-chunk', 'farkle', '
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const FACE_WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 const facesWord = (count, face) => `${COUNT_WORD[count] || count} ${face}${count === 1 ? '' : 's'}`;
-const diceSkin = () => (profile.owned?.dice?.includes(profile.diceSkin) ? profile.diceSkin : 'ivory');
+function diceSkin() { return profile.owned?.dice?.includes(profile.diceSkin) ? profile.diceSkin : 'ivory'; }
 const diceSel = new Set();
 let diceSelFor = '';
 

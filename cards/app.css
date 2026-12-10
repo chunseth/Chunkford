@@ -688,3 +688,13 @@ button.die.dv[aria-disabled]{cursor:not-allowed}
   .reveal-row>span{min-width:56px;font-size:.8rem}
   .bunco .bunco-mid{grid-column:1/-1}
 }
+
+/* Dice skins. Ivory is the default; each other skin in DICE_SKINS needs a rule here. */
+.die-wood{background:repeating-linear-gradient(100deg,#7a4a26 0 3px,#8a5630 3px 7px,#6e4120 7px 9px),#7a4a26;--pip:#f3e2c4}
+.die-ruby{background:radial-gradient(circle at 30% 25%,#ff8a9a,#c3122f 55%,#6e0718);--pip:#fff3f3}
+.die-jade{background:radial-gradient(circle at 30% 25%,#b6f0cf,#2f9a68 55%,#145a3c);--pip:#f3fff7}
+.die-galaxy{background:radial-gradient(1px 1px at 25% 30%,#fff,#fff0),radial-gradient(1px 1px at 70% 60%,#fff,#fff0),radial-gradient(1.5px 1.5px at 45% 80%,#ffe9a8,#fff0),radial-gradient(circle at 30% 30%,#7b4bd6,#2a145e 55%,#0b0624);--pip:#ffe9a8}
+.shop-stock-dice .shop-art .die{width:min(46%,84px);border-radius:16px;padding:12%;transform:rotate(-8deg)}
+.buy-art .die{width:110px;border-radius:22px;padding:15px;gap:4px;animation:buy-float 3s ease-in-out infinite}
+.dice-choice .die{width:42px;border-radius:9px;padding:6px}
+#shop-switch,#profile-switch{grid-template-columns:repeat(3,minmax(0,1fr))}
