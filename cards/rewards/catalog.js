@@ -20,9 +20,11 @@ export const EMOTE_PACKS = [
 ];
 
 // The six Phase 1 backs stay in progress.js; these are new ones for the store and the pool.
+// Each id needs a .back-<id> rule in app.css; holo, knit and wreath have one, the rest are still to be drawn.
 export const CARD_BACKS = [
   { id: 'plaid', name: 'Plaid' }, { id: 'camo', name: 'Camo' }, { id: 'holo', name: 'Holo' },
-  { id: 'checker', name: 'Checkerboard' }, { id: 'flames', name: 'Flames' }, { id: 'denim', name: 'Denim' }
+  { id: 'checker', name: 'Checkerboard' }, { id: 'flames', name: 'Flames' }, { id: 'denim', name: 'Denim' },
+  { id: 'knit', name: 'Fair Isle' }, { id: 'wreath', name: 'Midwinter Wreath' }
 ];
 
 export const DICE_SKINS = [
