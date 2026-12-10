@@ -1,5 +1,5 @@
 // Chips: the daily allowance, payouts for finishing near the top, and the store.
-import { PRICES, KINDS } from './catalog.js';
+import { priceOf } from './catalog.js';
 
 export const ALLOWANCE = 50;
 export const PLACE_CHIPS = [25, 15, 10, 6, 3]; // 1st to 5th.
@@ -22,8 +22,8 @@ export function claimAllowance(profile, day) {
 
 // Buys one cosmetic or waiting game. Throws with a message the page can show.
 export function buy(profile, kind, id) {
-  const price = PRICES[kind];
-  if (!price || !KINDS[kind]?.includes(id)) throw new Error('That isn’t for sale.');
+  const price = priceOf(kind, id);
+  if (!price) throw new Error('That isn’t for sale.');
   if (profile.owned[kind].includes(id)) throw new Error('You already have that.');
   if (profile.chips < price) throw new Error(`You need ${price - profile.chips} more chips.`);
   profile.chips -= price;

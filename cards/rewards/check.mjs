@@ -74,6 +74,9 @@ assert.throws(() => buy(p, 'emotes', 'salty'), /already/);
 assert.throws(() => buy(p, 'backs', 'holo'), /more chips/);
 assert.throws(() => buy(p, 'games', 'bs'), /isn’t for sale/);
 assert.equal(p.chips, 60);
+p.chips = 200;
+assert.equal(buy(p, 'backs', 'holo'), 125, 'Holo costs 125');
+assert.equal(buy(p, 'backs', 'plaid'), 75);
 
 // Pity: a run of non-game rolls ends with a game on the 8th level-up.
 p = load();
