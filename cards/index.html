@@ -61,6 +61,7 @@
         <div class="section-switch" id="shop-switch" role="group" aria-label="Shop categories">
           <button type="button" data-shop-kind="backs" aria-pressed="true">Card backs</button>
           <button type="button" data-shop-kind="emotes" aria-pressed="false">Emoji sets</button>
+          <button type="button" data-shop-kind="dice" aria-pressed="false">Dice</button>
         </div>
         <ul class="shop-stock" id="shop-stock" aria-label="Shop items"></ul>
         <p class="sr" id="shop-feedback" role="status"></p>
@@ -122,9 +123,11 @@
         <div class="section-switch" id="profile-switch" role="group" aria-label="Profile customization">
           <button type="button" aria-pressed="true" aria-controls="back-picker">Card backs</button>
           <button type="button" aria-pressed="false" aria-controls="emote-picker">Emoji sets</button>
+          <button type="button" aria-pressed="false" aria-controls="dice-picker">Dice</button>
         </div>
         <fieldset class="picker profile-picker" id="back-picker"><legend class="sr">Card back</legend><div id="back-options" class="back-options"></div></fieldset>
         <fieldset class="picker profile-picker" id="emote-picker" hidden><legend class="sr">Emoji set</legend><div id="emote-sets" class="emote-sets"></div></fieldset>
+        <fieldset class="picker profile-picker" id="dice-picker" hidden><legend class="sr">Dice skin</legend><div id="dice-options" class="back-options"></div></fieldset>
       </section>
     </div>
 

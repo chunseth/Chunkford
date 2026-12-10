@@ -60,9 +60,19 @@ export const CARD_BACKS = [
   { id: 'holo', name: 'Holo', price: 100 }
 ];
 
+// Ivory is everyone's default. The rest are bought in the store or rolled on level-up.
+// Each id needs a .die-<id> rule in app.css.
+export const STARTER_DICE = [{ id: 'ivory', name: 'Ivory' }];
 export const DICE_SKINS = [
-  { id: 'ivory', name: 'Ivory' }, { id: 'felt', name: 'Felt' }, { id: 'gold', name: 'Gold' },
-  { id: 'glow', name: 'Glow in the dark' }, { id: 'fuzzy', name: 'Fuzzy' }, { id: 'marble', name: 'Marble' }
+  { id: 'felt', name: 'Felt', price: 30 },
+  { id: 'wood', name: 'Walnut', price: 30 },
+  { id: 'ruby', name: 'Ruby', price: 50 },
+  { id: 'jade', name: 'Jade', price: 50 },
+  { id: 'marble', name: 'Marble', price: 50 },
+  { id: 'fuzzy', name: 'Fuzzy', price: 65 },
+  { id: 'gold', name: 'Gold', price: 80 },
+  { id: 'glow', name: 'Glow in the dark', price: 80 },
+  { id: 'galaxy', name: 'Galaxy', price: 100 }
 ];
 
 export const WAITING_GAMES = [
