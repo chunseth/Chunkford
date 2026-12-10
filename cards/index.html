@@ -232,9 +232,10 @@
 
   <dialog id="name-dialog" class="player-dialog" aria-labelledby="name-title">
     <form id="name-form" class="dialog-inner" novalidate>
-      <h2 id="name-title">Choose your player name</h2>
+      <h2 id="name-title">Sign in with your player name</h2>
+      <p class="dialog-note" id="name-note">Your name is your account. Type the same name on any device to pick up your level, chips and unlocks.</p>
       <label class="field">Name
-        <input id="name" name="name" maxlength="20" autocomplete="nickname" required autofocus aria-describedby="name-error">
+        <input id="name" name="name" maxlength="20" autocomplete="nickname" required autofocus aria-describedby="name-note name-error">
       </label>
       <p id="name-error" class="field-error" role="alert" hidden></p>
       <div class="dialog-buttons">

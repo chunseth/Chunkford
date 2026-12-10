@@ -1,4 +1,4 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, refresh, sync } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
@@ -393,7 +393,7 @@ function fieldError(id, text = '') {
 }
 
 function openNameDialog(error) {
-  $('#name-title').textContent = profile.name ? 'Change your player name' : 'Choose your player name';
+  $('#name-title').textContent = profile.name ? 'Switch player' : 'Sign in with your player name';
   $('#name').value = profile.name;
   $('#name-cancel').hidden = !profile.name;
   fieldError('name', error);
@@ -433,8 +433,35 @@ $('#name').addEventListener('input', () => fieldError('name'));
 bindPlayerDialog('name', async () => {
   const name = $('#name').value.replace(/\s+/g, ' ').trim().slice(0, 20);
   if (!name) throw new Error('Enter the name your friends will see.');
-  if (name !== profile.name) await updatePlayer({ name });
+  if (name.toLowerCase() === profile.name.toLowerCase() && profile.linked) return;
+  if (profileUpdatePending) throw new Error('Already saving your profile.');
+  let signedIn;
+  try { signedIn = await signIn(profile, name); }
+  catch { throw new Error('Couldn’t reach your saved progress. Check your connection and try again.'); }
+  if (room) {
+    profileUpdatePending = true;
+    try { await call('room:join', { code: room.code, profile: publicProfile() }); }
+    catch (error) { status(error.message, 'error'); }
+    finally { profileUpdatePending = false; }
+  }
+  renderProfile();
+  if (room?.game) render();
+  status(signedIn.returning ? `Welcome back, ${profile.name}. You’re level ${levelOf(profile.xp)}.` : `Signed in as ${profile.name}. Use this name on any device to keep your progress.`);
+  $('#name-dialog').addEventListener('close', showPack, { once: true });
 });
+
+// Pick up progress made on other devices when the page opens or comes back into view,
+// and send unsaved progress before the page goes away.
+async function pullAccount() {
+  if (room || !profile.name) return;
+  try { if (await refresh(profile) && !room) renderProfile(); }
+  catch { /* Offline: keep playing on this browser's copy and save when back online. */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') pullAccount();
+  else sync(profile, { keepalive: true });
+});
+window.addEventListener('pagehide', () => sync(profile, { keepalive: true }));
 
 $('#edit-avatar').addEventListener('click', () => {
   const avatars = ownedAvatars(profile);
@@ -1824,6 +1851,7 @@ if (linked) {
 renderProfile();
 $('.player-header').hidden = false;
 render();
+pullAccount();
 if (!profile.name) {
   if (linked) $('#name-dialog').addEventListener('close', () => $('#join').focus(), { once: true });
   openNameDialog();

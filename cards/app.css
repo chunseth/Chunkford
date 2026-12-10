@@ -206,6 +206,7 @@ html:has(body.cr){overflow:hidden;overscroll-behavior:none}
 .cr .field input:hover,.cr .room-join input:hover{border-color:#71639a}
 .field input[aria-invalid=true]{border-color:var(--error)!important}
 .field-error{color:var(--error);font-size:.87rem;font-weight:600}
+.dialog-note{margin:0;color:var(--muted);font-size:.9rem;line-height:1.45}
 .picker{min-width:0;border:0;padding:0;margin:0}
 .picker legend{font-weight:800;font-size:1.02rem;color:var(--text);margin-bottom:12px}
 .back-options{display:grid;align-content:start;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
