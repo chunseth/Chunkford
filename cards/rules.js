@@ -125,12 +125,12 @@ export const RULES = {
     name: 'Nertz',
     goal: 'Be first to 50 points. There are no turns: everyone plays at once.',
     steps: [
-      'You have a <b>Nertz pile</b> of 13 cards, four <b>work piles</b>, and a <b>stock</b>. Tap the stock to flip 3 cards onto your waste.',
+      'You have a <b>Nertz pile</b> of 10 cards (the top one face up), four <b>work piles</b>, and a <b>stock</b>. Tap the stock to flip 3 cards onto your waste.',
       '<b>Drag</b> cards to play them. Work piles go down in alternating colors, like solitaire. Any card can go on an empty work pile, and you can drag a run of cards together.',
-      'Drag an <b>ace</b> into the middle to start a pile. Anyone can add to any pile: same suit, one up or one down. Aces go both ways, so an ace takes a king or a two, and a 7 takes a 6 or an 8.',
+      'Drag an <b>ace</b> anywhere in the middle to start a pile. It stays where you drop it. Anyone can add to any pile: same suit, one up or one down. Aces go both ways, so an ace takes a king or a two, and a 7 takes a 6 or an 8.',
       'Nothing lights up to tell you what plays. Watch the middle. If someone drops on a pile a split second before you, your card goes back and the table shows who beat you.',
       'The round ends the moment someone empties their Nertz pile. You score <b>+1</b> for every card you put in the middle and <b>−2</b> for every card left in your Nertz pile.',
-      'If you can’t move, press <b>Stuck</b>. When everyone is stuck, each stock shifts one card and play goes on. Playing alone is solo Nertz: same rules, just you against your deck.'
+      'If nobody at the table can move, a short countdown runs and every stock shifts one card. Playing alone is solo Nertz: same rules, just you against your deck.'
     ]
   }
 };

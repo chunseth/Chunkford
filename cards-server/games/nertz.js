@@ -1,20 +1,24 @@
 import { makeDeck, shuffle, suit, rank } from '../deck.js';
 
 // Nertz: everyone plays solitaire with their own deck at once, racing to put cards on shared piles in the middle.
-// No turns. Each player has a Nertz pile (13 cards, top face up), four work piles, and a stock they flip 3 at a time.
+// No turns. Each player has a Nertz pile (10 cards, top face up), four work piles, and a stock they flip 3 at a time.
 // The middle: an ace starts a pile wherever it's dropped, then each card is the same suit and one rank up or down. Aces wrap, so an ace
 // takes a king or a two, and a seven takes a six or an eight.
 // A round ends the moment someone empties their Nertz pile. Score +1 per card you put in the middle and
 // -2 per card left in your Nertz pile. First to the target (50) at the end of a round wins.
-const NERTZ = 13;
+// There's no Stuck button: the server sees every card, so when nobody can make a useful move even by
+// flipping through their whole stock, a short countdown runs and then every stock shifts one card.
+const NERTZ = 10;
 const WORK = 4;
 const FLIP = 3;
 const TARGET = 50;
 // Two drops on one pile this close together count as a race: the loser sees who beat them.
 const RACE_MS = 3000;
 const ROUND_PAUSE = 7000;
-// If everyone is stuck this many times in a row with no card reaching the middle, the round ends.
+// If the table is stuck this many times in a row with no card reaching the middle, the round ends.
 const MAX_SHIFTS = 10;
+// How long a stuck table waits before the stocks shift.
+const STALL_MS = 3000;
 const FEED = 16;
 
 const low = card => (rank(card) === 14 ? 1 : rank(card));
@@ -38,9 +42,7 @@ function deal() {
     work: Array.from({ length: WORK }, () => deck.splice(0, 1)),
     stock: deck,
     waste: [],
-    played: 0,
-    // Bot bookkeeping: flips since its last useful move.
-    idleFlips: 0
+    played: 0
   };
 }
 
@@ -48,7 +50,7 @@ function newRound(state) {
   state.round += 1;
   state.players = Array.from({ length: state.n }, deal);
   state.piles = [];
-  state.stuck = Array(state.n).fill(false);
+  state.stallSince = null;
   state.shifts = 0;
   state.pause = null;
   state.summary = null;
@@ -117,12 +119,87 @@ function place(state, at) {
   return open[Math.floor(Math.random() * open.length)];
 }
 
-const progress = state => { state.stuck.fill(false); state.shifts = 0; };
+// Any card reaching the middle resets the shift count.
+const progress = state => { state.shifts = 0; };
 
-// Someone is stuck when they say so, or when they're away from the table.
-function checkStuck(state) {
-  const all = state.stuck.every((s, seat) => s || state.idle.includes(seat));
-  if (!all || state.idle.length === state.n) return false;
+// The next move that gets this player closer to the middle without flipping, or null.
+function usefulMove(state, seat) {
+  const p = state.players[seat];
+  const tops = [];
+  if (p.nertz.length) tops.push({ from: { zone: 'nertz' }, card: top(p.nertz) });
+  if (p.waste.length) tops.push({ from: { zone: 'waste' }, card: top(p.waste) });
+  p.work.forEach((col, c) => { if (col.length) tops.push({ from: { zone: 'work', col: c, index: col.length - 1 }, card: top(col) }); });
+  // 1. Anything that goes in the middle, Nertz pile first.
+  for (const t of tops) {
+    if (rank(t.card) === 14) return { type: 'center', from: t.from, card: t.card, pile: 'new' };
+    const pile = state.piles.find(pl => fitsCenter(t.card, top(pl.cards)));
+    if (pile) return { type: 'center', from: t.from, card: t.card, pile: pile.id };
+  }
+  // 2. The Nertz card onto a work pile (any card fits an empty one).
+  if (p.nertz.length) {
+    const c = p.work.findIndex(col => fitsWork(top(p.nertz), top(col)));
+    if (c >= 0) return { type: 'work', from: { zone: 'nertz' }, card: top(p.nertz), col: c };
+  }
+  // 3. Stack a whole work pile onto another to free a spot for the Nertz card.
+  if (p.nertz.length) {
+    for (let a = 0; a < WORK; a++) {
+      const run = p.work[a];
+      if (!run.length) continue;
+      const b = p.work.findIndex((col, i) => i !== a && col.length && fitsWork(run[0], top(col)));
+      if (b >= 0) return { type: 'work', from: { zone: 'work', col: a, index: 0 }, card: run[0], col: b };
+    }
+  }
+  // 4. Move part of a work pile to uncover a card that can go in the middle.
+  for (let a = 0; a < WORK; a++) {
+    const col = p.work[a];
+    for (let i = col.length - 1; i > 0; i--) {
+      const below = col[i - 1];
+      if (!(rank(below) === 14 || state.piles.some(pl => fitsCenter(below, top(pl.cards))))) continue;
+      const b = p.work.findIndex((d, j) => j !== a && fitsWork(col[i], top(d)));
+      if (b >= 0) return { type: 'work', from: { zone: 'work', col: a, index: i }, card: col[i], col: b };
+    }
+  }
+  // 5. The waste card onto a work pile.
+  if (p.waste.length) {
+    const c = p.work.findIndex(col => col.length && fitsWork(top(p.waste), top(col)));
+    if (c >= 0) return { type: 'work', from: { zone: 'waste' }, card: top(p.waste), col: c };
+  }
+  return null;
+}
+
+// Every card this player can reach as the waste top by flipping 3 at a time through a full pass.
+function reachable(p) {
+  let stock = p.stock.slice();
+  let waste = p.waste.slice();
+  const seen = new Set();
+  const limit = Math.ceil((stock.length + waste.length) / FLIP) * 2 + 2;
+  for (let i = 0; i < limit; i++) {
+    if (stock.length) for (let k = 0; k < FLIP && stock.length; k++) waste.push(stock.pop());
+    else { stock = waste.reverse(); waste = []; continue; }
+    seen.add(top(waste));
+  }
+  return seen;
+}
+
+// Could this player do anything useful, now or after some flips?
+function canMove(state, seat) {
+  if (usefulMove(state, seat)) return true;
+  const p = state.players[seat];
+  for (const card of reachable(p)) {
+    if (rank(card) === 14 || state.piles.some(pl => fitsCenter(card, top(pl.cards)))) return true;
+    if (p.work.some(col => col.length && fitsWork(card, top(col)))) return true;
+  }
+  return false;
+}
+
+// When nobody who's here can move, count down, then shift every stock one card (or end the round
+// after too many shifts with nothing played).
+function checkStall(state, now = Date.now()) {
+  const present = [...Array(state.n).keys()].filter(seat => !state.idle.includes(seat));
+  if (present.some(seat => canMove(state, seat))) { state.stallSince = null; return false; }
+  state.stallSince ??= now;
+  if (now - state.stallSince < STALL_MS) return false;
+  state.stallSince = null;
   state.shifts += 1;
   if (state.shifts > MAX_SHIFTS) { endRound(state); return true; }
   // Everyone turns their waste back into the stock and moves the top card to the bottom.
@@ -131,16 +208,14 @@ function checkStuck(state) {
     p.waste = [];
     if (stock.length > 1) stock.unshift(stock.pop());
     p.stock = stock;
-    p.idleFlips = 0;
   }
-  state.stuck.fill(false);
   log(state, { type: 'shift' });
   return true;
 }
 
 function afterPlay(state, seat) {
   const p = state.players[seat];
-  p.idleFlips = 0;
+  state.stallSince = null;
   if (!p.nertz.length) endRound(state, seat);
 }
 
@@ -158,11 +233,16 @@ export default {
     return state;
   },
 
-  // Seats the room says are away. Returns true if that changed the game.
-  presence(state, idle) {
+  // Seats the room says are away, checked after every move. Returns true if that changed the game.
+  presence(state, idle, now) {
     state.idle = idle;
     if (state.pause || state.over) return false;
-    return checkStuck(state);
+    return checkStall(state, now);
+  },
+
+  // When the room should check back even if nobody moves: the end of a stall countdown.
+  wakeAt(state) {
+    return state.stallSince && !state.pause && !state.over ? state.stallSince + STALL_MS : null;
   },
 
   apply(state, seat, action) {
@@ -175,13 +255,6 @@ export default {
       if (p.stock.length) for (let i = 0; i < FLIP && p.stock.length; i++) p.waste.push(p.stock.pop());
       else if (p.waste.length) { p.stock = p.waste.reverse(); p.waste = []; }
       else throw new Error('Your stock is empty.');
-      p.idleFlips += 1;
-      return {};
-    }
-
-    if (type === 'stuck') {
-      state.stuck[seat] = action.on !== false;
-      checkStuck(state);
       return {};
     }
 
@@ -255,55 +328,17 @@ export default {
 
   // How long a bot waits before its next move. Flipping is quick, real plays take a beat.
   botPace(state, seat, action) {
-    const base = !action ? 1200 : action.type === 'flip' ? 550 : action.type === 'stuck' ? 1500 : 1100;
+    const base = !action ? 1200 : action.type === 'flip' ? 550 : 1100;
     return base + Math.random() * 900;
   },
 
   botAction(state, seat) {
+    const move = usefulMove(state, seat);
+    if (move) return move;
+    // Flip toward a card that can be used. With none left, wait for the table to shift.
     const p = state.players[seat];
-    const tops = [];
-    if (p.nertz.length) tops.push({ from: { zone: 'nertz' }, card: top(p.nertz) });
-    if (p.waste.length) tops.push({ from: { zone: 'waste' }, card: top(p.waste) });
-    p.work.forEach((col, c) => { if (col.length) tops.push({ from: { zone: 'work', col: c, index: col.length - 1 }, card: top(col) }); });
-    // 1. Anything that goes in the middle, Nertz pile first.
-    for (const t of tops) {
-      if (rank(t.card) === 14) return { type: 'center', from: t.from, card: t.card, pile: 'new' };
-      const pile = state.piles.find(pl => fitsCenter(t.card, top(pl.cards)));
-      if (pile) return { type: 'center', from: t.from, card: t.card, pile: pile.id };
-    }
-    // 2. The Nertz card onto a work pile.
-    if (p.nertz.length) {
-      const c = p.work.findIndex(col => fitsWork(top(p.nertz), top(col)));
-      if (c >= 0) return { type: 'work', from: { zone: 'nertz' }, card: top(p.nertz), col: c };
-    }
-    // 3. Move a whole work pile onto another to free a spot for the Nertz card.
-    if (p.nertz.length) {
-      for (let a = 0; a < WORK; a++) {
-        const run = p.work[a];
-        if (!run.length) continue;
-        const b = p.work.findIndex((col, i) => i !== a && col.length && fitsWork(run[0], top(col)));
-        if (b >= 0) return { type: 'work', from: { zone: 'work', col: a, index: 0 }, card: run[0], col: b };
-      }
-    }
-    // 4. Uncover a work card that can go in the middle.
-    for (let a = 0; a < WORK; a++) {
-      const col = p.work[a];
-      for (let i = col.length - 1; i > 0; i--) {
-        const below = col[i - 1];
-        if (!(rank(below) === 14 || state.piles.some(pl => fitsCenter(below, top(pl.cards))))) continue;
-        const b = p.work.findIndex((d, j) => j !== a && fitsWork(col[i], top(d)) && d.length);
-        if (b >= 0) return { type: 'work', from: { zone: 'work', col: a, index: i }, card: col[i], col: b };
-      }
-    }
-    // 5. The waste card onto a work pile.
-    if (p.waste.length) {
-      const c = p.work.findIndex(col => col.length && fitsWork(top(p.waste), top(col)));
-      if (c >= 0) return { type: 'work', from: { zone: 'waste' }, card: top(p.waste), col: c };
-    }
-    // 6. Flip. After a full pass through the stock with nothing to do, say stuck.
-    const passes = Math.ceil((p.stock.length + p.waste.length) / FLIP) + 1;
-    if ((p.stock.length || p.waste.length) && p.idleFlips <= passes) return { type: 'flip' };
-    return state.stuck[seat] ? null : { type: 'stuck' };
+    if ((p.stock.length || p.waste.length) && canMove(state, seat)) return { type: 'flip' };
+    return null;
   },
 
   view(state, seat) {
@@ -313,7 +348,8 @@ export default {
       target: state.target,
       scores: state.scores,
       startedAt: state.startedAt,
-      players: state.players.map((p, i) => ({ nertz: p.nertz.length, nertzTop: top(p.nertz) || null, played: p.played, stuck: state.stuck[i] || state.idle.includes(i) })),
+      players: state.players.map(p => ({ nertz: p.nertz.length, played: p.played })),
+      stallMs: state.stallSince && !state.pause ? Math.max(0, state.stallSince + STALL_MS - Date.now()) : null,
       piles: state.piles.map(pl => ({ id: pl.id, top: top(pl.cards), count: pl.cards.length, by: pl.by, x: pl.x, y: pl.y })),
       slots: WORK * state.n,
       cells: (({ cols, rows }) => ({ cols, rows }))(cells(state)),
@@ -321,7 +357,7 @@ export default {
       summary: state.summary,
       paused: Boolean(state.pause),
       pauseMs: state.pause ? ROUND_PAUSE : 0,
-      hand: me ? { nertz: me.nertz.length, nertzTop: top(me.nertz) || null, work: me.work, stock: me.stock.length, waste: me.waste.slice(-FLIP), wasteCount: me.waste.length, stuck: state.stuck[seat] } : null,
+      hand: me ? { nertz: me.nertz.length, nertzTop: top(me.nertz) || null, work: me.work, stock: me.stock.length, waste: me.waste.slice(-FLIP), wasteCount: me.waste.length } : null,
       turn: null,
       over: state.over
     };

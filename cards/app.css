@@ -835,8 +835,6 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 .nz-ghost.home{transition:transform .3s cubic-bezier(.3,1.3,.5,1)}
 .nz-ghost.shake .card{animation:nz-shake .3s}
 @keyframes nz-shake{25%{translate:-5px 0}75%{translate:5px 0}}
-.nz-stuck small{opacity:.75;font-weight:600}
-.nz-stuck[aria-pressed=true]{background:var(--gold);color:#241b00}
 @media(max-width:680px){
   #table.nz-on .opponents{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:4px;overflow:visible;padding:2px}
   #table.nz-on .opponents .seat{max-width:none;padding:2px 6px 2px 2px;border-radius:12px}

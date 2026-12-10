@@ -553,6 +553,7 @@ $('#room-form').addEventListener('submit', async event => {
   if (!profile.name) return openNameDialog();
   const code = $('#code').value;
   if (intent === 'join' && code.length !== 4) { status('Enter the 4-letter table code.', 'error'); return $('#code').focus(); }
+  if (intent === 'solo' && !hostable(profile).includes('nertz')) { status('Unlock Nertz in the shop to play it solo.', 'error'); return; }
   const form = event.currentTarget;
   form.setAttribute('aria-busy', 'true');
   $('#host').disabled = $('#join').disabled = $('#solo').disabled = true;
@@ -1670,7 +1671,7 @@ const strip = $('#pack-strip');
 const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
 const SLICES = 16;
-const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀' };
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', nertz: '⚡' };
 let tearState = null;
 
 // Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.

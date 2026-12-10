@@ -88,7 +88,13 @@ console.log('chunk start ok');
     while (!state.over) {
       if (++steps > 400000) throw new Error(`nertz stuck with ${n} players`);
       if (state.pause) { nertz.advance(state); rounds++; continue; }
-      const seat = Math.floor(Math.random() * n);
+      const seat = [...Array(n).keys()].sort(() => Math.random() - 0.5).find(s => nertz.botAction(state, s));
+      if (seat === undefined) {
+        // Nobody can move: the countdown runs out and every stock shifts (or the round ends).
+        nertz.presence(state, [], Date.now());
+        if (!state.pause) { if (!state.stallSince) throw new Error('nertz: bots idle but table not stalled'); nertz.presence(state, [], state.stallSince + 5000); }
+        continue;
+      }
       const action = nertz.botAction(state, seat);
       if (action) {
         const before = JSON.stringify(state.players[seat]);

@@ -23,7 +23,7 @@ await call(alice, 'room:game', { gameId: 'nertz' });
 await call(alice, 'room:start');
 await new Promise(r => setTimeout(r, 100));
 const view = latest.get('alice').game.view;
-if (view.players.length !== 10 || view.slots !== 40 || view.hand.nertz !== 13) fail('nertz did not deal 10 players');
+if (view.players.length !== 10 || view.slots !== 40 || view.hand.nertz !== 10) fail('nertz did not deal 10 players');
 
 // Bots play on their own clocks: the middle fills without anyone taking a turn.
 await new Promise(r => setTimeout(r, 1500));
@@ -36,15 +36,11 @@ if (flips.some(f => f instanceof Error && !/round is over/.test(f.message))) fai
 const bad = await call(alice, 'game:act', { action: { type: 'center', from: { zone: 'nertz' }, card: 'S99', pile: 'new' } }).catch(e => e);
 if (!(bad instanceof Error)) fail('stale card was accepted');
 
-// Away people count as stuck, so with both people gone the bots finish the game.
-await call(alice, 'game:act', { action: { type: 'stuck' } }).catch(() => {});
+// Bob leaves and Alice sits still: the bots still play the game to the end, and a table where
+// nobody can move shifts its stocks on its own.
 bob.close();
 const started = Date.now();
-while (!result && Date.now() - started < 120000) {
-  // Alice keeps saying stuck so bots never wait on her.
-  await call(alice, 'game:act', { action: { type: 'stuck' } }).catch(() => {});
-  await new Promise(r => setTimeout(r, 200));
-}
+while (!result && Date.now() - started < 120000) await new Promise(r => setTimeout(r, 200));
 if (!result) fail('nertz game never finished');
 if (Math.max(...result.players.map(p => p.points)) < 50) fail('finished under 50');
 console.log('nertz', result.summary, result.players.map(p => `${p.name}:${p.points}`).join(' '));

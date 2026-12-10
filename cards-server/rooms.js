@@ -402,6 +402,12 @@ export class Room {
       if (!this.botNext.has(seat)) this.botNext.set(seat, now + engine.botPace(state, seat, null) * SCALE);
       if (next === null || this.botNext.get(seat) < this.botNext.get(next)) next = seat;
     });
+    // With no bot due sooner, still wake for the end of a stall countdown.
+    const wake = engine.wakeAt?.(state);
+    if (wake && (next === null || wake < this.botNext.get(next))) {
+      this.timer = setTimeout(() => { if (this.playing && this.state === state) this.schedule(); }, Math.max(0, wake - now) + 20);
+      return;
+    }
     if (next === null) return;
     this.timer = setTimeout(() => {
       if (!this.playing || this.state !== state || state.pause) return;

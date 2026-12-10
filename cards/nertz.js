@@ -10,6 +10,7 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
   let drag = null; // { from, card, els, ghost, x0, y0, dx, dy, started, tops, state }
   let lastView = null;
   let toastTimer = null;
+  let stallTimer = null;
 
   const room = () => getRoom();
   const game = () => room().game;
@@ -77,7 +78,7 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
       const p = v.players[seat];
       // Just their Nertz pile count and score: nobody needs to see anyone else's solitaire.
       const stack = `<span class="nz-stack" title="Cards left in ${esc(r.seats[seat]?.name || 'their')}’s Nertz pile">${p.nertz}<span class="sr"> cards left in Nertz pile</span></span>`;
-      return playerChip(seat, `${stack}${v.scores[seat]} pts${p.stuck ? ' · stuck' : ''}`);
+      return playerChip(seat, `${stack}${v.scores[seat]} pts`);
     }).join('');
     const flights = incomingPiles(v, watching);
     $('#center').innerHTML = centerHTML(v);
@@ -85,13 +86,14 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     $('#hand').innerHTML = h ? handHTML(h, watching, r.seats[viewing]?.back || 'red') : '';
     $('#hand').setAttribute('aria-label', watching ? `${r.seats[viewing]?.name || 'Player'}’s cards` : 'Your cards');
     $('#hand').classList.remove('my-turn');
-    const stuckCount = v.players.filter(p => p.stuck).length;
-    const buttons = [];
-    if (!watching && !v.paused) buttons.push(`<button type="button" class="button ghost nz-stuck" id="nz-stuck" aria-pressed="${Boolean(h?.stuck)}">${h?.stuck ? 'Not stuck' : 'Stuck'}${stuckCount ? ` <small>${stuckCount}/${v.players.length}</small>` : ''}</button>`);
-    $('#actions').innerHTML = buttons.join('');
+    $('#actions').innerHTML = '';
     if (watching) renderSpectate();
     const mine = v.scores[viewing];
-    $('#prompt').textContent = v.paused ? '' : `Round ${v.round} · ${watching ? `${r.seats[viewing]?.name} has` : 'You have'} ${mine} of ${v.target} · drag cards to play`;
+    // When nobody can move, the server counts down and then shifts every stock one card.
+    const stall = v.stallMs != null ? ` · Nobody can move. Stocks shift in ${Math.ceil(v.stallMs / 1000)}…` : '';
+    $('#prompt').textContent = v.paused ? '' : `Round ${v.round} · ${watching ? `${r.seats[viewing]?.name} has` : 'You have'} ${mine} of ${v.target}${stall || ' · drag cards to play'}`;
+    clearTimeout(stallTimer);
+    if (v.stallMs != null) stallTimer = setTimeout(() => { if (lastView === v) { v.stallMs = Math.max(0, v.stallMs - 1000); render(v, watching); } }, 1000);
     $('#prompt').dataset.keep = '1';
     $('#score-strip').textContent = '';
     layout(v);
@@ -389,11 +391,5 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     if (room()?.game?.id !== 'nertz' || !event.target.closest('[data-flip]')) return;
     call('game:act', { action: { type: 'flip' } }).catch(error => status(error.message, 'error'));
   });
-  $('#actions').addEventListener('click', event => {
-    const button = event.target.closest('#nz-stuck');
-    if (!button) return;
-    call('game:act', { action: { type: 'stuck', on: button.getAttribute('aria-pressed') !== 'true' } }).catch(error => status(error.message, 'error'));
-  });
-
   return { render, reset: () => { $('#table').classList.remove('nz-on'); } };
 }
