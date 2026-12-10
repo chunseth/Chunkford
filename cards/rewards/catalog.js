@@ -7,7 +7,7 @@ export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco'
 
 export const TITLES = [
   'Comeback King', 'Chud Life', 'Big Dog', 'Degen', 'On Tilt', 'Boss', 'Sore Winner',
-  'Professional Loser', 'Chunk Lord', 'Bozo', 'Built Different', 'Lil Bro', 'The Closer',
+  'Chunk Lord', 'Bozo', 'Built Different', 'Lil Bro', 'The Closer',
   'GOAT', 'Unc', 'Down Bad', 'Fish', 'Sweaty', 'Unemployed', 'Him',
   'Her', 'Unnie', 'Senpai', 'The Dodo', 'Squid Girl'
 ];
