@@ -14,7 +14,8 @@ export const PAY = {
   medium: { played: 20, won: 50 },
   long: { played: 30, won: 75 }
 };
-export const TOP_HALF = 15; // Placed in the top half but didn't win, at tables of 5 or more.
+// Extra XP for finishing 2nd to 5th, on top of Played. 1st gets the Won bonus instead, and last place gets no extra.
+export const PLACE_XP = [15, 10, 6, 3]; // 2nd to 5th.
 export const WITH_FRIENDS = 10; // Two or more people at the table.
 export const FIRST_OF_DAY = 25; // First game of the calendar day.
 export const WATCHED = 5; // Watching a game to the end as a spectator.
@@ -27,7 +28,8 @@ export function xpFor({ length = 'medium', me, result, lastDay, day }) {
   const lines = [{ label: 'Played', xp: pay.played }];
   if (me.won) lines.push({ label: 'Won', xp: pay.won });
   const place = me.stats?.place;
-  if (!me.won && place && result.players.length >= 5 && place <= result.players.length / 2) lines.push({ label: 'Top half', xp: TOP_HALF });
+  const placeXp = !me.won && place >= 2 && place < result.players.length ? PLACE_XP[place - 2] : 0;
+  if (placeXp) lines.push({ label: ['2nd', '3rd', '4th', '5th'][place - 2] + ' place', xp: placeXp });
   if (result.humans >= 2) lines.push({ label: 'With friends', xp: WITH_FRIENDS });
   else lines.forEach(line => { line.xp = Math.ceil(line.xp / 2); }); // Just you and bots: half XP.
   if (lastDay !== day) lines.push({ label: 'First game today', xp: FIRST_OF_DAY });

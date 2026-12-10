@@ -47,12 +47,23 @@ p.lastDay = '2026-12-10';
 e = record(p, result('chunk', { humans: 1 }), 'me', noon);
 assert.equal(e.xp, 35);
 
-// Top half at a big table, second place of 8: 20 + 15 + 10.
+// Second place of 8 gets the 2nd place bonus: 20 + 15 + 10.
 p = load();
 p.lastDay = '2026-12-10';
 e = record(p, result('chunk', { won: false, players: 8, stats: { place: 2 } }), 'me', noon);
 assert.equal(e.xp, 45);
 assert.ok(e.badges.some(b => b.id === 'packed'));
+
+// Places 2 to 5 pay extra, last place doesn't: 4th of 5 gets 20 + 6 + 10, 3rd of 3 gets 20 + 10.
+p = load();
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('chunk', { won: false, players: 5, stats: { place: 4 } }), 'me', noon).xp, 36);
+p = load();
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('chunk', { won: false, players: 3, stats: { place: 3 } }), 'me', noon).xp, 30);
+p = load();
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('chunk', { won: false, players: 8, stats: { place: 6 } }), 'me', noon).xp, 30);
 
 // Unknown game ids pay as medium.
 p = load();
@@ -61,7 +72,9 @@ assert.equal(record(p, result('mystery', { won: false }), 'me', noon).xp, 30);
 
 // Chips for places 1 to 5, none for last, half with bots.
 assert.deepEqual([1, 2, 3, 4, 5, 6].map(pl => placeChips(pl, 8, 3)), [25, 15, 10, 6, 3, 0]);
-assert.equal(placeChips(4, 4, 4), 0, 'last place earns nothing');
+assert.equal(placeChips(4, 4, 4), 6, 'last place still pays in the top 5');
+assert.equal(placeChips(2, 2, 2), 15, 'second of two pays');
+assert.equal(placeChips(6, 8, 2), 0, 'sixth place earns nothing');
 // The room server pays places from its own copy of the table. Keep the two the same.
 for (let players = 2; players <= 16; players++)
   for (let place = 0; place <= players; place++)
