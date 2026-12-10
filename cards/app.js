@@ -1,4 +1,4 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, refresh, sync } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, refresh, sync, recordWatch } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
@@ -72,6 +72,7 @@ function loadClient() {
   });
 }
 
+let joinedAt = 0; // When you came into the current room, for spectator XP.
 async function connect() {
   if (socket) return socket;
   await loadClient();
@@ -79,6 +80,7 @@ async function connect() {
   socket.on('room', next => {
     if (profile.pendingBet && profile.pendingBet.code !== next.code) forfeitBet(profile);
     if (room?.code !== next.code) {
+      joinedAt = Date.now();
       seenResult = 0;
       results.clear();
       selectTab('play');
@@ -90,7 +92,10 @@ async function connect() {
   socket.on('result', result => {
     announceBet(settleBet(profile, (result.bets || []).filter(b => b.id === myId), room?.code));
     results.set(result.gameNo, { result, earned: record(profile, result, myId) });
+    const watched = recordWatch(profile, result, myId, joinedAt);
+    if (watched?.xp) status(`Watched ${result.game}: +${watched.xp} XP${watched.left ? '' : ' (that’s today’s last one)'}${watched.levelUp ? `. Level ${watched.level}!` : ''}`, 'emote');
     renderProfile();
+    if (watched?.levelUp) showPack();
     if (room?.game?.view.over && room.game.gameNo === result.gameNo) render();
   });
   socket.on('emote', ({ from, emoji }) => showEmote(from, emoji));

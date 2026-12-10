@@ -1,6 +1,6 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
-import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS, openPack } from '../progress.js';
+import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS, openPack, recordWatch } from '../progress.js';
 import { describeReward } from './catalog.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
@@ -171,5 +171,19 @@ assert.equal(c.rewards.length, 1);
 assert.equal(claimBadge(p, 'sp-boston', noon), null, 'claim once');
 assert.equal(claimBadge(p, 'ch-big', noon), null, 'not earned yet');
 assert.equal(unclaimed(p).length, 0);
+
+// Spectators: 5 XP per watched game after a minute in the room, up to 10 a day.
+{
+  const w = load();
+  const r = result('spades');
+  const t0 = Date.parse('2026-12-10T18:00:00');
+  assert.equal(recordWatch(w, r, 'me', t0, t0 + 120000), null, 'players get no watch XP');
+  assert.equal(recordWatch(w, r, 'watcher', t0, t0 + 30000), null, 'too soon after joining');
+  const before = w.xp;
+  for (let i = 0; i < 10; i++) assert.equal(recordWatch(w, r, 'watcher', t0, t0 + 120000).xp, 5);
+  assert.equal(w.xp, before + 50);
+  assert.equal(recordWatch(w, r, 'watcher', t0, t0 + 120000).xp, 0, 'capped at 10 a day');
+  assert.equal(recordWatch(w, r, 'watcher', t0, t0 + 86400000).xp, 5, 'resets the next day');
+}
 
 console.log(`ok: ${BADGES.length} badges, XP, chips, store and reward pool pass`);
