@@ -93,6 +93,7 @@ async function connect() {
     if (room?.game?.view.over && room.game.gameNo === result.gameNo) render();
   });
   socket.on('emote', ({ from, emoji }) => showEmote(from, emoji));
+  socket.on('tip', showTip);
   socket.on('bet', ({ from, target, stake }) => {
     const who = memberName(target)?.name || 'someone';
     floatEmote(from, '🪙', `${from === room?.you ? 'You' : memberName(from)?.name || 'Someone'} bet ${stake} on ${who}`);
@@ -1318,8 +1319,65 @@ $('#table-help').addEventListener('click', () => showRules(room.game.id));
 $('#lobby-rules').addEventListener('click', () => showRules(room.gameId));
 $('#show-reactions').addEventListener('click', () => {
   $('#emotes').innerHTML = selectedEmoteSet().emotes.map(emoji => `<button class="emoji-choice" type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
+  renderTipBox();
   $('#reaction-dialog').showModal();
 });
+
+// Tipping: a player in the current game sends another player chips for a bad beat or a good play.
+// The server checks it's allowed and tells the table; each browser moves its own chips.
+const TIP_REASONS = { 'bad-beat': 'bad beat', 'good-play': 'good play' };
+let tipTo = null;
+let tipAmount = 10;
+const tipPeople = () => (room?.seats || []).filter(p => p.id !== room.you && !p.bot && p.connected);
+
+function renderTipBox() {
+  const seated = Boolean(room?.game && room.seats?.some(p => p.id === room.you));
+  const people = seated ? tipPeople() : [];
+  $('#tip-box').hidden = !people.length;
+  if (!people.length) return;
+  if (!people.some(p => p.id === tipTo)) tipTo = people.length === 1 ? people[0].id : null;
+  $('#tip-people').innerHTML = people.map(p => `<button type="button" data-tip-to="${esc(p.id)}" aria-pressed="${p.id === tipTo}">
+    <span aria-hidden="true">${esc(p.emoji || '🙂')}</span>${esc(p.name)}</button>`).join('');
+  $('#tip-amounts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.tipAmount) === tipAmount)));
+  const short = profile.chips < tipAmount;
+  $('#tip-box').querySelectorAll('[data-tip-reason]').forEach(b => { b.disabled = !tipTo || short; });
+  $('#tip-note').textContent = short ? `You have ${profile.chips} chips.` : tipTo ? '' : 'Pick who to tip.';
+}
+
+$('#tip-box').addEventListener('click', async event => {
+  const person = event.target.closest('[data-tip-to]');
+  const amount = event.target.closest('[data-tip-amount]');
+  const reason = event.target.closest('[data-tip-reason]');
+  if (person) tipTo = person.dataset.tipTo;
+  if (amount) tipAmount = Number(amount.dataset.tipAmount);
+  if (!reason) return renderTipBox();
+  if (!tipTo || profile.chips < tipAmount) return;
+  const sent = { to: tipTo, amount: tipAmount, reason: reason.dataset.tipReason };
+  profile.chips -= sent.amount;
+  save(profile);
+  renderProfile();
+  $('#reaction-dialog').close();
+  try {
+    await call('tip', sent);
+  } catch (error) {
+    profile.chips += sent.amount;
+    save(profile);
+    renderProfile();
+    status(error.message, 'error');
+  }
+});
+
+function showTip({ from, to, amount, reason }) {
+  if (to === room?.you) {
+    profile.chips += amount;
+    save(profile);
+    renderProfile();
+  }
+  const giver = from === room?.you ? 'You' : memberName(from)?.name || 'Someone';
+  const taker = to === room?.you ? 'you' : memberName(to)?.name || 'someone';
+  floatEmote(from, '💸', `${giver} tipped ${taker} ${amount}`);
+  status(`${giver} tipped ${taker} ${amount} chips for a ${TIP_REASONS[reason] || 'good play'}.`, 'emote');
+}
 $('#emotes').addEventListener('click', event => {
   const button = event.target.closest('[data-emote]');
   if (!button) return;

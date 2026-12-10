@@ -59,6 +59,7 @@ io.on('connection', socket => {
   handle('bet:place', inRoom(({ target, stake }) => room.bet(id, target, stake)));
   handle('game:act', inRoom(({ action }) => room.act(id, action)));
   handle('emote', inRoom(({ emoji }) => room.emote(id, emoji)));
+  handle('tip', inRoom(payload => room.tip(id, payload || {})));
   socket.on('disconnect', () => room?.disconnect(id));
 });
 
