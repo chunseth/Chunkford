@@ -13,6 +13,7 @@ const higher = (bid, count, face) => !bid || count > bid.count || (count === bid
 
 function newRound(state, starter) {
   state.dice = state.dice.map(d => (d.length ? roll(d.length).sort((a, b) => a - b) : []));
+  state.rollNo = (state.rollNo || 0) + 1;
   state.bid = null;
   state.bids = [];
   state.reveal = null;
@@ -124,6 +125,8 @@ export default {
 
   view(state, seat) {
     return {
+      // Goes up by one with every roll, so the page knows when to play the throw animation.
+      rollNo: state.rollNo || 0,
       myDice: state.dice[seat] ?? null,
       diceCounts: state.dice.map(d => d.length),
       totalDice: total(state),

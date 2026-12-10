@@ -32,6 +32,7 @@ export default {
     if (state.pause || state.turn !== seat) throw new Error("It isn't your turn.");
     if (action.type !== 'roll') throw new Error('Roll the dice.');
     const dice = roll(Math.min(START, state.chips[seat]));
+    state.rollNo = (state.rollNo || 0) + 1;
     const left = (seat - 1 + state.n) % state.n;
     const right = (seat + 1) % state.n;
     for (const d of dice) {
@@ -79,6 +80,8 @@ export default {
 
   view(state) {
     return {
+      // Goes up by one with every roll, so the page knows when to play the throw animation.
+      rollNo: state.rollNo || 0,
       chips: state.chips,
       middle: state.middle,
       last: state.last,
