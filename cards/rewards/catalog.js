@@ -24,7 +24,7 @@ export const EMOTE_PACKS = [
 // Each id needs a .back-<id> rule in app.css; holo, knit, wreath and the four florals have one.
 export const CARD_BACKS = [
   { id: 'plaid', name: 'Plaid' }, { id: 'camo', name: 'Camo' }, { id: 'holo', name: 'Holo' },
-  { id: 'checker', name: 'Checkerboard' }, { id: 'flames', name: 'Flames' }, { id: 'denim', name: 'Denim' },
+  { id: 'checker', name: 'Checkerboard' }, { id: 'denim', name: 'Denim' },
   { id: 'knit', name: 'Fair Isle' }, { id: 'wreath', name: 'Midwinter Wreath' },
   { id: 'sakura', name: 'Cherry Blossom' }, { id: 'meadow', name: 'Wildflower Meadow' },
   { id: 'iris', name: 'Art Nouveau Iris' }, { id: 'garden', name: 'Night Garden' }
