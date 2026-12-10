@@ -55,6 +55,7 @@ export default {
     const table = state.tables[t];
     const pos = state.roller[t];
     const dice = roll(3);
+    state.rollNo = (state.rollNo || 0) + 1;
     const { points, bunco } = rollScore(dice, state.round);
     state.teamPoints[t][pos % 2] += points;
     state.points[seat] += points;
@@ -119,6 +120,8 @@ export default {
   view(state, seat) {
     const myTable = state.tables.findIndex(t => t.includes(seat));
     return {
+      // Goes up by one with every roll, so the page knows when to play the throw animation.
+      rollNo: state.rollNo || 0,
       round: state.round,
       rounds: ROUNDS,
       goal: HEAD_GOAL,

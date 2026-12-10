@@ -686,6 +686,7 @@ function renderTable() {
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
     'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht };
   $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
+  if (DICE_GAMES.has(game.id)) startThrow(`${game.gameNo}:${v.rollNo}`);
   renderers[game.id](v, myTurn, watching);
   renderWatchers();
   if (DICE_GAMES.has(game.id)) {
@@ -1039,14 +1040,44 @@ const diceSel = new Set();
 let diceSelFor = '';
 
 // One die. With index it's a button you can tap to pick or hold it.
-function dieHTML(face, { index, on = false, disabled = false, small = false, hit = false, hidden = false } = {}) {
-  const pips = Array.from({ length: 9 }, (_, i) => `<i class="${!hidden && PIPS[face]?.includes(i) ? 'on' : ''}"></i>`).join('');
-  const cls = `die dv die-${diceSkin()} ${small ? 'small' : ''} ${on ? 'on' : ''} ${hit ? 'hit' : ''} ${hidden ? 'hidden' : ''}`;
-  const label = hidden ? 'Hidden die' : `Die showing ${face}`;
-  if (index === undefined) return `<span class="${cls}" role="img" aria-label="${label}">${pips}</span>`;
-  return `<button type="button" class="${cls}" data-die="${index}" aria-pressed="${on}" ${disabled ? 'aria-disabled="true"' : ''} aria-label="${label}">${pips}</button>`;
+// Throw animation: each new roll (view.rollNo) tumbles in, flickers through faces, then lands.
+// Re-renders during the throw pick up where it left off, so table updates don't restart it.
+const THROW_MS = 760;
+const THROW_STAGGER = 80;
+const LAND_AT = 0.72;
+let throwKey = '';
+let throwAt = 0;
+let throwElapsed = null;
+function startThrow(key) {
+  if (key !== throwKey) { throwKey = key; throwAt = performance.now(); requestAnimationFrame(tumble); }
+  const elapsed = performance.now() - throwAt;
+  throwElapsed = !reducedMotion() && elapsed < THROW_MS + 6 * THROW_STAGGER ? elapsed : null;
 }
-const diceRow = (dice, opts = {}) => `<div class="dice-row">${dice.map(d => dieHTML(d, typeof opts === 'function' ? opts(d) : opts)).join('')}</div>`;
+const pipsFor = face => Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[face]?.includes(i) ? 'on' : ''}"></i>`).join('');
+// Until a die lands it shows random faces, then its real one.
+function tumble() {
+  const elapsed = performance.now() - throwAt;
+  const flying = document.querySelectorAll('.die.throw');
+  for (const el of flying) {
+    const lands = Number(el.style.getPropertyValue('--i')) * THROW_STAGGER + THROW_MS * LAND_AT;
+    const face = elapsed < lands ? 1 + Math.floor(Math.random() * 6) : Number(el.dataset.face);
+    if (el.dataset.showing !== String(face) && (elapsed >= lands || Math.random() < 0.45)) { el.innerHTML = pipsFor(face); el.dataset.showing = face; }
+  }
+  if (flying.length && elapsed < THROW_MS + 6 * THROW_STAGGER) requestAnimationFrame(tumble);
+}
+
+// One die. With index it's a button you can tap to pick or hold it. With thrown (its place in the roll)
+// it plays the throw animation for the current roll.
+function dieHTML(face, { index, on = false, disabled = false, small = false, hit = false, hidden = false, thrown } = {}) {
+  const pips = Array.from({ length: 9 }, (_, i) => `<i class="${!hidden && PIPS[face]?.includes(i) ? 'on' : ''}"></i>`).join('');
+  const flying = thrown !== undefined && throwElapsed !== null && !hidden;
+  const throwAttrs = flying ? ` data-face="${face}" style="--i:${thrown};--dir:${thrown % 2 ? 1 : -1};animation-delay:${Math.round(thrown * THROW_STAGGER - throwElapsed)}ms"` : '';
+  const cls = `die dv die-${diceSkin()} ${small ? 'small' : ''} ${on ? 'on' : ''} ${hit ? 'hit' : ''} ${hidden ? 'hidden' : ''} ${flying ? 'throw' : ''}`;
+  const label = hidden ? 'Hidden die' : `Die showing ${face}`;
+  if (index === undefined) return `<span class="${cls}" role="img" aria-label="${label}"${throwAttrs}>${pips}</span>`;
+  return `<button type="button" class="${cls}" data-die="${index}" aria-pressed="${on}" ${disabled ? 'aria-disabled="true"' : ''} aria-label="${label}"${throwAttrs}>${pips}</button>`;
+}
+const diceRow = (dice, opts = {}) => `<div class="dice-row">${dice.map((d, i) => dieHTML(d, typeof opts === 'function' ? opts(d, i) : opts)).join('')}</div>`;
 
 // Farkle scoring, the same as the server's, so the buttons can show what a pick is worth.
 function farkleScore(dice) {
@@ -1070,8 +1101,8 @@ function farkleScore(dice) {
   return score;
 }
 
-function resetDiceSel(key) {
-  if (key !== diceSelFor) { diceSel.clear(); diceSelFor = key; }
+function resetDiceSel(key, keep = []) {
+  if (key !== diceSelFor) { diceSel.clear(); keep.forEach(i => diceSel.add(i)); diceSelFor = key; }
 }
 
 function renderLiarsDice(v, myTurn, watching) {
@@ -1095,7 +1126,7 @@ function renderLiarsDice(v, myTurn, watching) {
       ? `<p class="claim"><b>${esc(seatName(v.bid.seat))}</b> ${v.bid.seat === me ? 'bid' : 'bids'} ${facesWord(v.bid.count, v.bid.face)} ${dieHTML(v.bid.face, { small: true })}</p>`
       : '<p class="claim">New round. Waiting for the first bid.</p>'}</div>`;
   }
-  $('#hand').innerHTML = v.myDice ? (v.myDice.length ? diceRow(v.myDice, d => ({ hit: v.bid && (d === v.bid.face || d === 1) })) : '<p class="hint">You’re out of dice. Watch the rest play out.</p>') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
+  $('#hand').innerHTML = v.myDice ? (v.myDice.length ? diceRow(v.myDice, (d, i) => ({ hit: v.bid && (d === v.bid.face || d === 1), thrown: i })) : '<p class="hint">You’re out of dice. Watch the rest play out.</p>') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
   if (myTurn) {
     const min = v.bid ? (v.bid.face < 6 ? v.bid.count : v.bid.count + 1) : 1;
     const prevCount = Number($('#ld-count')?.value) || min;
@@ -1119,7 +1150,7 @@ function renderPassTheChunk(v, myTurn) {
   const OUT = d => (d <= 2 ? '← left' : d <= 4 ? 'right →' : d === 5 ? 'middle' : 'keep');
   $('#center').innerHTML = `<div class="pile-row">
       <div class="pot"><span class="pot-chips">${v.middle}</span><span>in the middle</span></div>
-      ${l ? `<div class="last-roll"><p class="pile-note">${esc(seatName(l.seat))} rolled</p><div class="dice-row">${l.dice.map(d => `<figure>${dieHTML(d, { small: true })}<figcaption>${OUT(d)}</figcaption></figure>`).join('')}</div></div>` : ''}
+      ${l ? `<div class="last-roll"><p class="pile-note">${esc(seatName(l.seat))} rolled</p><div class="dice-row">${l.dice.map((d, i) => `<figure>${dieHTML(d, { small: true, thrown: i })}<figcaption>${OUT(d)}</figcaption></figure>`).join('')}</div></div>` : ''}
     </div>`;
   const me = room.game.seat;
   $('#hand').innerHTML = me >= 0 ? `<p class="my-chips"><b>${v.chips[me]}</b> chip${v.chips[me] === 1 ? '' : 's'}</p>` : '';
@@ -1144,10 +1175,10 @@ function renderFarkle(v, myTurn) {
   $('#center').innerHTML = `<div class="farkle">
       <p class="turn-points">${v.turn === me ? 'Your' : `${esc(name)}’s`} turn: <b>${v.turnPoints.toLocaleString('en-US')}</b></p>
       ${v.kept.length ? `<div class="kept"><span class="pile-note">Kept</span>${diceRow(v.kept, { small: true })}</div>` : ''}
-      ${live ? '' : diceRow(v.roll, { hit: false })}
+      ${live ? '' : diceRow(v.roll, (d, i) => ({ thrown: i }))}
       ${note ? `<p class="pile-note big">${note}</p>` : ''}
     </div>`;
-  $('#hand').innerHTML = live ? `<div class="dice-row">${v.roll.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i) })).join('')}</div>` : '';
+  $('#hand').innerHTML = live ? `<div class="dice-row">${v.roll.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i), thrown: i })).join('')}</div>` : '';
   if (live) {
     const left = v.roll.length - sel.length;
     const total = v.turnPoints + (pick || 0);
@@ -1169,7 +1200,8 @@ const YACHT_CATS = [['ones', 'Ones'], ['twos', 'Twos'], ['threes', 'Threes'], ['
 function renderYacht(v, myTurn, watching) {
   const me = room.game.seat;
   $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.totals[seat]} pts`)).join('');
-  resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.rollsLeft}`);
+  // Dice you held stay held after the roll, so you only tap the ones you want to change.
+  resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.rollsLeft}`, v.held);
   const shown = me >= 0 ? me : v.turn ?? 0;
   const card = v.cards[shown];
   const l = v.last;
@@ -1185,9 +1217,9 @@ function renderYacht(v, myTurn, watching) {
       <div class="ycol">${YACHT_CATS.slice(0, 6).map(cell).join('')}<div class="ycell bonus"><span>Bonus (63+)</span><b>${upper >= 63 ? 35 : `${upper}/63`}</b></div></div>
       <div class="ycol">${YACHT_CATS.slice(6).map(cell).join('')}<div class="ycell total"><span>Total</span><b>${v.totals[shown]}</b></div></div>
     </div>
-    ${!myTurn && v.turn !== null && v.turn !== me ? `<div class="their-roll"><span class="pile-note">${esc(seatName(v.turn))}’s roll</span>${diceRow(v.dice, d => ({ small: true }))}</div>` : ''}`;
+    ${!myTurn && v.turn !== null && v.turn !== me ? `<div class="their-roll"><span class="pile-note">${esc(seatName(v.turn))}’s roll</span>${diceRow(v.dice, (d, i) => ({ small: true, thrown: v.held.includes(i) ? undefined : i }))}</div>` : ''}`;
   if (myTurn) {
-    $('#hand').innerHTML = `<div class="dice-row">${v.dice.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i), disabled: !v.rollsLeft })).join('')}</div>`;
+    $('#hand').innerHTML = `<div class="dice-row">${v.dice.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i), disabled: !v.rollsLeft, thrown: v.held.includes(i) ? undefined : i })).join('')}</div>`;
     setPrompt(v.rollsLeft ? `Tap dice to hold them, then roll (${v.rollsLeft} left). Or pick a box to score.` : 'Pick a box to score.');
     $('#actions').innerHTML = v.rollsLeft ? `<button type="button" class="button primary" id="yacht-roll">Roll ${5 - diceSel.size}${diceSel.size ? `, hold ${diceSel.size}` : ''}</button>` : '';
   } else {
@@ -1213,7 +1245,7 @@ function renderBunco(v, myTurn, watching) {
       <div class="trick-note bunco-mid">
         <p class="round-no">Round <b>${v.round}</b>: roll ${v.round}s</p>
         <p class="bunco-score"><span>${p0Label(myPos)} <b>${myPos % 2 === 1 ? b : a}</b></span> <span>${p1Label(myPos)} <b>${myPos % 2 === 1 ? a : b}</b></span></p>
-        ${l && l.table === t ? `${diceRow(l.dice, d => ({ small: true, hit: d === v.round }))}<p class="pile-note">${l.bunco ? `<b>Bunco!</b> ${esc(seatName(l.seat))} +21` : l.points ? `${esc(seatName(l.seat))} +${l.points}` : `${esc(seatName(l.seat))} scored nothing`}</p>` : ''}
+        ${l && l.table === t ? `${diceRow(l.dice, (d, i) => ({ small: true, hit: d === v.round, thrown: i }))}<p class="pile-note">${l.bunco ? `<b>Bunco!</b> ${esc(seatName(l.seat))} +21` : l.points ? `${esc(seatName(l.seat))} +${l.points}` : `${esc(seatName(l.seat))} scored nothing`}</p>` : ''}
       </div>
     </div>
     ${others ? `<ul class="other-tables">${others}</ul>` : ''}`;
