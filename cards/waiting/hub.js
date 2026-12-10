@@ -9,10 +9,11 @@ import codeBreaker from './code-breaker.js';
 import minesweeper from './minesweeper.js';
 import nonogram from './nonogram.js';
 import sudoku from './sudoku.js';
+import logicGrid from './logic-grid.js';
 
-export const WAITING = [yacht, shutTheBox, klondike, lightsOut, codeBreaker, minesweeper, nonogram, sudoku];
+export const WAITING = [yacht, shutTheBox, klondike, logicGrid, lightsOut, codeBreaker, minesweeper, nonogram, sudoku];
 // Everyone has these. Minesweeper, Picture puzzles and Sudoku come from the store (profile.owned.waiting).
-export const FREE_WAITING = ['yacht', 'shut-the-box', 'klondike', 'lights-out', 'code-breaker'];
+export const FREE_WAITING = ['yacht', 'shut-the-box', 'klondike', 'logic-grid', 'lights-out', 'code-breaker'];
 
 const KEY = 'chunkford.cards.waiting.v1';
 const today = () => new Date().toLocaleDateString('en-CA');

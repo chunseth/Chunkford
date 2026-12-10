@@ -113,3 +113,14 @@
 .wdie.throw{animation:die-throw .76s cubic-bezier(.25,.7,.35,1) both;animation-delay:calc(var(--i)*80ms)}
 .wg-dice:has(.throw){overflow:visible}
 @media(prefers-reduced-motion:reduce){.wdie.throw{animation:none}}
+/* Game Night logic puzzle */
+.lg{display:grid;gap:12px;width:100%}
+.lg-clues{margin:0;padding-left:1.4em;display:grid;gap:4px}
+.lg-clue{all:unset;display:block;cursor:pointer;line-height:1.35;border-radius:6px;padding:2px 4px}
+.lg-clue:focus-visible{outline:3px solid var(--gold,#ffd23f)}
+.lg-clue.used{text-decoration:line-through;opacity:.5}
+.lg-table{border-collapse:separate;border-spacing:4px;width:100%}
+.lg-table th{font-size:.8rem;text-align:left;font-weight:800}
+.lg-table thead th{text-transform:uppercase;letter-spacing:.06em;opacity:.75;font-size:.7rem}
+.lg-table select{width:100%;min-height:40px;border-radius:8px;border:1px solid #ffffff33;background:#0b1f1c;color:inherit;font:inherit;font-size:.85rem;padding:0 4px}
+.lg-feedback{margin:0;text-align:center;color:var(--pink,#ff6b8f);font-weight:700}
