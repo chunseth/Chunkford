@@ -201,6 +201,18 @@
     </div>
   </dialog>
 
+  <dialog id="buy-dialog" class="buy-dialog" aria-labelledby="buy-title" aria-describedby="buy-note">
+    <div class="dialog-inner">
+      <form method="dialog"><button class="buy-close" type="submit" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
+      <p class="buy-kind" id="buy-kind"></p>
+      <h2 id="buy-title"></h2>
+      <div class="buy-art" id="buy-art"></div>
+      <button class="button primary buy-confirm" id="buy-confirm" type="button"></button>
+      <button class="button ghost" id="buy-owned" type="button" hidden>Go to Profile</button>
+      <p class="buy-note" id="buy-note" aria-live="polite"></p>
+    </div>
+  </dialog>
+
   <dialog id="name-dialog" class="player-dialog" aria-labelledby="name-title">
     <form id="name-form" class="dialog-inner" novalidate>
       <h2 id="name-title">Choose your player name</h2>

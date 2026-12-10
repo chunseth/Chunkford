@@ -1,6 +1,8 @@
 // Starts the server, has two people join a room, and plays Chunk and Spades to the end.
 import { spawn } from 'node:child_process';
 import { io } from 'socket.io-client';
+import { scoreSet } from './games/farkle.js';
+import { subsets } from './dice.js';
 
 const port = 3999;
 const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02' }, stdio: 'inherit' });
@@ -87,7 +89,15 @@ async function playOut(gameId) {
         continue;
       }
       if (v.turn !== g.seat) continue;
-      if (gameId === 'president') action = v.plays.length ? { type: 'play', cards: v.plays[0] } : { type: 'pass' };
+      if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
+      else if (gameId === 'bunco' || gameId === 'pass-the-chunk') action = { type: 'roll' };
+      else if (gameId === 'yacht') action = v.rollsLeft === 2 ? { type: 'roll', hold: [0] } : { type: 'score', cat: Object.keys(v.preview || {})[0] };
+      else if (gameId === 'farkle') {
+        if (v.paused) continue;
+        const keep = subsets(v.roll.length).filter(ix => scoreSet(ix.map(i => v.roll[i])) !== null).sort((a, b) => b.length - a.length)[0];
+        const pts = v.turnPoints + scoreSet(keep.map(i => v.roll[i]));
+        action = { type: pts >= 500 && keep.length < v.roll.length ? 'bank' : 'roll', keep };
+      } else if (gameId === 'president') action = v.plays.length ? { type: 'play', cards: v.plays[0] } : { type: 'pass' };
       else if (gameId === 'oh-hell' && v.phase === 'bid') action = { type: 'bid', bid: v.forbidden === 0 ? 1 : 0 };
       else if (gameId === 'spades' && v.phase === 'bid') action = { type: 'bid', bid: 3 };
       else if (v.canCall) action = { type: 'call' };
@@ -110,11 +120,13 @@ await playOut('chunk');
   await call(spectator.dave, 'room:leave');
   spectator.dave.close();
 }
-for (const id of ['spades', 'president', 'oh-hell', 'bs']) await playOut(id);
+for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'bunco']) await playOut(id);
+// Bunco filled the table to four with bots.
+if (latest.get('alice').seats.length !== 4) throw new Error('bunco should seat 4');
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 10) throw new Error(`expected 10 result events, got ${results.length}`);
+if (results.length !== 20) throw new Error(`expected 20 result events, got ${results.length}`);
 alice.close(); bob.close(); server.kill();
 console.log('smoke ok');
 process.exit(0);

@@ -38,7 +38,12 @@ const BETS_OPEN = {
   bs: state => state.hands.every(h => h.length > 3),
   spades: state => Math.max(...state.scores) < state.target * 0.75,
   president: state => state.handNo < state.totalHands,
-  'oh-hell': state => state.handNo < state.sizes.length - 1
+  'oh-hell': state => state.handNo < state.sizes.length - 1,
+  'liars-dice': state => state.dice.filter(d => d.length).length > 2,
+  'pass-the-chunk': state => state.chips.filter(c => c > 0).length > 2,
+  bunco: state => state.round < 5,
+  farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
+  yacht: state => state.cards.every(card => Object.keys(card).length < 9)
 };
 
 export class Room {
@@ -189,7 +194,8 @@ export class Room {
       this.players = this.players.filter(p => p !== bot);
       this.members.delete(bot);
     }
-    while (this.players.length < engine.minPlayers) this.addBotUnchecked();
+    const want = Math.max(engine.minPlayers, engine.seatsFor?.(this.players.length) ?? 0);
+    while (this.players.length < want) this.addBotUnchecked();
     this.seats = this.players.slice();
     this.liveId = this.gameId;
     this.state = engine.setup(this.seats.length, this.options);
@@ -313,7 +319,11 @@ export class Room {
     const member = this.members.get(this.seats[state.turn]);
     if (!member) return;
     let wait = null;
-    if (member.bot) wait = BOT_DELAY;
+    if (member.bot) {
+      // A game can speed up bots nobody is watching, like Bunco tables with no people at them.
+      const people = this.seats.map((id, seat) => (this.members.get(id)?.bot ? -1 : seat)).filter(seat => seat >= 0);
+      wait = engine.botDelay ? engine.botDelay(state, people) * SCALE : BOT_DELAY;
+    }
     else if (!member.connected) wait = Math.max(300, AWAY_GRACE - (Date.now() - member.awaySince));
     if (wait === null) return;
     this.timer = setTimeout(() => {
