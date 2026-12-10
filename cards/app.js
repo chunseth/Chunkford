@@ -2,6 +2,7 @@ import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, local
 import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
+import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1796,7 +1797,29 @@ menuPages.addEventListener('click', event => {
   event.stopPropagation();
 }, true);
 
+// Waiting games: open from the lobby, or from the table while watching. They close when your next game starts.
+const waitingOptions = {
+  owned: () => profile.owned.waiting || [],
+  chips: () => profile.chips,
+  price: id => priceOf('waiting', id),
+  buy: id => { buy(profile, 'waiting', id); renderProfile(); }
+};
+$('#lobby-waiting').addEventListener('click', () => openWaiting(waitingOptions));
+$('#table-waiting').addEventListener('click', () => openWaiting(waitingOptions));
+let seatedGame = null;
+function closeWaitingForGame() {
+  const game = room?.playing ? room.game : null;
+  const seated = game && game.seat >= 0 ? game.gameNo : null;
+  if (seated !== null && seated !== seatedGame && waitingOpen()) {
+    closeWaiting();
+    status('Your game is starting.');
+  }
+  seatedGame = seated;
+  $('#table-waiting').hidden = !(game && game.seat < 0);
+}
+
 function render() {
+  closeWaitingForGame();
   const game = room?.game;
   const pendingResult = game?.view.over && results.has(game.gameNo) && seenResult !== game.gameNo;
   const atTable = Boolean(room?.playing || pendingResult);
