@@ -765,6 +765,33 @@ hand.textContent = '👆';
 hand.setAttribute('aria-hidden', 'true');
 pack.append(hand);
 
+// The first time, a finger shows the move: it drags across the top and the strip starts to peel, then springs back.
+// It loops until the player touches the pack, and never shows again once they've opened one.
+let demo = 0;
+function playDemo() {
+  if (profile.packHintSeen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const width = pack.offsetWidth;
+  const start = performance.now();
+  const frame = now => {
+    if (!demo) return;
+    const t = ((now - start) / 2600) % 1;
+    const drag = Math.min(1, Math.max(0, (t - 0.15) / 0.45));
+    const ease = drag * drag * (3 - 2 * drag);
+    hand.style.opacity = t < 0.1 ? t / 0.1 : t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.12);
+    hand.style.transform = `translate(${4 + ease * width * 0.55}px, ${t > 0.12 && t < 0.62 ? 4 : 0}px) rotate(-12deg)`;
+    drawTear(t < 0.66 ? ease * 0.32 : Math.max(0, 0.32 - (t - 0.66) * 2), 1);
+    demo = requestAnimationFrame(frame);
+  };
+  demo = requestAnimationFrame(frame);
+}
+function stopDemo() {
+  if (!demo) return;
+  cancelAnimationFrame(demo);
+  demo = 0;
+  hand.style.opacity = 0;
+  drawTear(0, 1);
+}
+
 function drawTear(p, dir) {
   // The torn part curls up as one flap: each slice hangs off the one nearer the tear, bent a little more.
   const n = p * SLICES;
@@ -822,11 +849,11 @@ function showPack() {
   $('#reward-card').innerHTML = rewardFace(next).html;
   $('#pack-title').textContent = `Level ${next.level} reward`;
   $('#pack-level').textContent = `Level ${next.level}`;
-  $('#pack-hint').style.visibility = '';
   $('#reward-text').textContent = '';
   $('#pack-next').hidden = true;
   packDialog.showModal();
-  $("#pack-hint").focus();
+  packDialog.focus();
+  playDemo();
 }
 
 function revealPack() {
@@ -835,7 +862,8 @@ function revealPack() {
   if (!reward) { packDialog.close(); return; }
   const { r } = rewardFace(reward);
   $('#pack-stage').classList.add('torn');
-  $('#pack-hint').style.visibility = 'hidden';
+  profile.packHintSeen = true;
+  save(profile);
   navigator.vibrate?.(12);
   renderProfile();
   setTimeout(() => {
@@ -865,6 +893,7 @@ function autoTear() {
 }
 
 tear.addEventListener('pointerdown', event => {
+  stopDemo();
   if (tearState?.auto) return;
   tearState = { x: event.clientX, dir: 0, p: 0, width: pack.offsetWidth };
   pack.classList.add('live');
@@ -895,11 +924,13 @@ tear.addEventListener('pointercancel', endTear);
 // Keyboard users tear it with Enter or Space; a mouse or finger has to drag.
 tear.addEventListener('click', event => {
   if (event.detail !== 0 || tearState?.auto) return;
+  stopDemo();
   tearState = { dir: 1, p: 0.2, width: pack.offsetWidth };
   pack.classList.add('live');
   autoTear();
 });
 $('#pack-next').addEventListener('click', () => { packDialog.close(); showPack(); });
+packDialog.addEventListener('close', stopDemo);
 
 /* ---------- View switching ---------- */
 

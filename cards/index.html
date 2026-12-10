@@ -230,10 +230,9 @@
       </div>
     </div>
   </dialog>
-  <dialog id="pack-dialog" aria-labelledby="pack-title">
+  <dialog id="pack-dialog" aria-labelledby="pack-title" tabindex="-1">
     <div class="dialog-inner">
       <h2 id="pack-title">Level up!</h2>
-      <p id="pack-hint" tabindex="-1">Drag your finger across the top to tear it open.</p>
       <div class="pack-stage" id="pack-stage">
         <div class="reward-card" id="reward-card" aria-hidden="true"></div>
         <div class="pack" id="pack">
@@ -243,7 +242,7 @@
             <div class="pack-label"><span class="pack-burst"></span><b>Chunkford</b><small>Card pack</small></div>
             <span class="pack-level" id="pack-level"></span>
           </div>
-          <button class="pack-grip" id="pack-tear" type="button" aria-label="Tear open the card pack"></button>
+          <button class="pack-grip" id="pack-tear" type="button" aria-label="Tear open the card pack: drag across the top, or press Enter"></button>
         </div>
       </div>
       <p id="reward-text" class="visually-hidden" aria-live="polite"></p>
