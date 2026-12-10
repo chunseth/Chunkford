@@ -8,9 +8,9 @@ const SECRET = process.env.CHIPS_SECRET || '';
 export const PLACE_CHIPS = [25, 15, 10, 6, 3]; // 1st to 5th. Same table as cards/rewards/chips.js.
 
 // Chips for finishing in place (1 is best) at a table of size players.
-// Last place never earns chips, and games with only one person pay half.
+// Places 1 to 5 always pay, even in small games. Games with only one person pay half.
 export function placeChips(place, players, humans) {
-  if (!place || place >= players || place > PLACE_CHIPS.length) return 0;
+  if (!place || place > PLACE_CHIPS.length) return 0;
   const chips = PLACE_CHIPS[place - 1];
   return humans >= 2 ? chips : Math.floor(chips / 2);
 }
