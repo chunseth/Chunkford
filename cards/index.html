@@ -6,6 +6,9 @@
   <meta name="description" content="Host a card table and play Chunk or Spades with friends, with bots filling any empty seats.">
   <meta name="cards-server" content="https://chunkford-cards.onrender.com">
   <link rel="icon" href="/assets/mark.svg"><link rel="stylesheet" href="/assets/site.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap">
+  <meta name="theme-color" content="#110e22">
   <link rel="stylesheet" href="/cards/app.css">
   <script src="/assets/nav.js" defer></script>
   <script type="module" src="/cards/app.js"></script>
@@ -25,12 +28,19 @@
 
     <section id="home" class="cr-home wrap" aria-labelledby="home-title">
       <div class="cr-intro">
-        <p class="byline">Card games <span>/</span> Play with friends</p>
-        <h1 id="home-title">Card <em>room.</em></h1>
-        <p class="intro">Host a table, send friends the code, and play Chunk or Spades. Bots fill any empty seats.</p>
+        <div>
+          <p class="byline">Card games <span>/</span> Play with friends <span class="live">Online</span></p>
+          <h1 id="home-title">Card <em>room.</em></h1>
+          <p class="intro">Host a table, send friends the code, and play Chunk or Spades. Bots fill any empty seats.</p>
+        </div>
+        <div class="cr-fan" aria-hidden="true">
+          <span class="card chunk c-teal"><span class="corner">7</span><span class="face"><b>7</b></span></span>
+          <span class="card chunk wild"><span class="corner">+4</span><span class="face"><i class="wheel"></i><b>+4</b></span></span>
+          <span class="card red"><span class="corner">A<br>♥</span><span class="pip">♥</span></span>
+        </div>
       </div>
-      <form id="profile-form" class="cr-panel" novalidate>
-        <h2>You</h2>
+      <form id="profile-form" class="cr-panel player-card" novalidate>
+        <h2>Your player</h2>
         <label class="field">Your name
           <input id="name" name="name" maxlength="20" autocomplete="nickname" required placeholder="What friends call you">
         </label>

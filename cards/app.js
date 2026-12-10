@@ -174,7 +174,9 @@ function renderLobby() {
   const host = isHost();
   $('#lobby-code').textContent = room.code;
   $('#player-count').textContent = `${room.players.length} of 6`;
-  $('#players').innerHTML = room.players.map((p, i) => `<li class="${p.connected ? '' : 'away'}">
+  const current = room.games.find(g => g.id === room.gameId);
+  const openSeats = Math.max(0, Math.min(6, current.max) - room.players.length);
+  $('#players').innerHTML = room.players.map((p, i) => `<li class="${p.connected ? '' : 'away'}" data-seat="${i % 6}">
       <span class="avatar" aria-hidden="true">${esc(p.emoji)}</span>
       <span class="pname">${esc(p.name)}${p.id === room.you ? ' <small>(you)</small>' : ''}</span>
       <span class="tags">${p.id === room.hostId ? '<i>Host</i>' : ''}${p.bot ? '<i>Bot</i>' : ''}${p.connected ? '' : '<i>Away</i>'}</span>
@@ -182,14 +184,13 @@ function renderLobby() {
         <button type="button" data-move="-1" data-id="${p.id}" aria-label="Move ${esc(p.name)} up" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button type="button" data-move="1" data-id="${p.id}" aria-label="Move ${esc(p.name)} down" ${i === room.players.length - 1 ? 'disabled' : ''}>↓</button>
         ${p.id !== room.you ? `<button type="button" data-remove="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button>` : ''}</span>` : ''}
-    </li>`).join('');
+    </li>`).join('') + '<li class="open"><span class="avatar" aria-hidden="true"></span><span class="pname">Open seat</span></li>'.repeat(openSeats);
   const watchers = room.watchers.filter(w => w.connected);
   $('#watchers').hidden = !watchers.length;
   $('#watchers').textContent = watchers.length ? `Watching: ${watchers.map(w => w.name).join(', ')}` : '';
   $('#add-bot').hidden = !host;
   $('#add-bot').disabled = room.players.length >= 6;
 
-  const current = room.games.find(g => g.id === room.gameId);
   $('#game-options').innerHTML = room.games.map(g => {
     const checked = g.id === room.gameId;
     const why = g.available ? `${g.min === g.max ? g.max : `${g.min}–${g.max}`} players` : `Seats ${g.max}. Too many at the table.`;
@@ -263,7 +264,7 @@ function playerChip(seat, extra = '') {
   const p = room.seats[seat];
   const v = room.game.view;
   const turn = v.turn === seat;
-  return `<div class="seat ${turn ? 'turn' : ''} ${p.connected ? '' : 'away'}" data-player="${p.id}">
+  return `<div class="seat ${turn ? 'turn' : ''} ${p.connected ? '' : 'away'}" data-player="${p.id}" data-seat="${seat % 6}">
     <span class="avatar" aria-hidden="true">${esc(p.emoji)}</span>
     <span class="seat-name">${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}${turn ? '<span class="sr"> (their turn)</span>' : ''}</span>
     <span class="seat-info">${extra}</span>
