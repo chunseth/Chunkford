@@ -534,7 +534,8 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 /* Level-up card pack: a glossy foil wrapper. Drag across the top strip to tear it; past 20% it keeps tearing on its own. */
 @property --gx{syntax:'<percentage>';inherits:true;initial-value:30%}
 .visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#pack-dialog .dialog-inner{text-align:center;justify-items:center;width:min(340px,92vw);overflow:visible}
+dialog#pack-dialog{width:min(360px,92vw)}
+#pack-dialog .dialog-inner{text-align:center;justify-items:center;overflow:visible}
 .pack-stage{position:relative;width:200px;height:280px;perspective:700px}
 #pack-dialog .dialog-inner{gap:4px}
 .pack{--pw:168px;--ph:248px;--sh:38px;position:absolute;left:16px;bottom:6px;width:var(--pw);height:var(--ph);z-index:2;transform-style:preserve-3d;transform:rotateY(var(--tilt,0deg));animation:gloss 4s ease-in-out infinite alternate;filter:drop-shadow(0 14px 18px #000a)}
