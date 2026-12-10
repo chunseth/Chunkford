@@ -753,11 +753,12 @@ const zigzag = (teeth = 21, depth = 6) => {
 $('.pack-body').style.clipPath = zigzag();
 strip.innerHTML = Array.from({ length: SLICES }, (_, i) => `<i style="background-position:${-i * 168 / SLICES}px 0"></i>`).join('');
 const slices = [...strip.children];
-slices.forEach((slice, i) => {
-  // Each slice has its own ragged bottom edge so the tear line isn't straight.
-  const a = 78 + ((i * 37) % 11), b = 80 + ((i * 53) % 13), c = 76 + ((i * 29) % 12);
-  slice.style.clipPath = `polygon(0 0,25% 5px,50% 0,75% 5px,100% 0,100% ${b}%,66% ${c}%,33% ${a}%,0 ${b}%)`;
+// Each slice gets its own ragged bottom edge once it's torn, so the tear line isn't straight.
+const ragged = slices.map((_, i) => {
+  const a = 78 + ((i * 37) % 11), b = 82 + ((i * 53) % 13), c = 76 + ((i * 29) % 12);
+  return `polygon(0 0,25% 5px,50% 0,75% 5px,100% 0,100% ${b}%,66% ${c}%,33% ${a}%,0 ${b}%)`;
 });
+const whole = 'polygon(0 0,25% 5px,50% 0,75% 5px,100% 0,100% 100%,0 100%)';
 const hand = document.createElement('span');
 hand.className = 'pack-hand';
 hand.textContent = '👆';
@@ -765,14 +766,31 @@ hand.setAttribute('aria-hidden', 'true');
 pack.append(hand);
 
 function drawTear(p, dir) {
+  // The torn part curls up as one flap: each slice hangs off the one nearer the tear, bent a little more.
   const n = p * SLICES;
-  slices.forEach((slice, i) => {
+  const w = pack.offsetWidth / SLICES;
+  let jx = 0, jy = 0, angle = 0, j = 0;
+  const order = dir > 0 ? [...slices.keys()].reverse() : [...slices.keys()];
+  for (const i of order) {
     const k = dir > 0 ? i : SLICES - 1 - i;
-    const lift = Math.max(0, Math.min(1, (n - k) / 5));
-    const torn = n > k;
-    slice.style.transform = torn ? `translateY(${-3 - lift * 22}px) rotate(${-dir * (2 + lift * 16)}deg) translateX(${-dir * lift * 6}px)` : '';
-    slice.style.opacity = p >= 1 ? '0' : '';
-  });
+    const slice = slices[i];
+    if (n <= k + 0.3) {
+      slice.style.transform = '';
+      slice.style.clipPath = whole;
+      continue;
+    }
+    if (!j) jx = (dir > 0 ? (i + 1) : i) * w;
+    const front = (dir > 0 ? i + 1 : i) * w;
+    angle = Math.min(60, 6 + j * 3.2);
+    slice.style.transformOrigin = dir > 0 ? '100% 100%' : '0 100%';
+    slice.style.transform = `translate(${jx - front}px, ${jy - 2}px) rotate(${dir * angle}deg)`;
+    slice.style.clipPath = ragged[i];
+    const rad = angle * Math.PI / 180;
+    jx -= dir * w * Math.cos(rad);
+    jy -= w * Math.sin(rad);
+    j++;
+  }
+  slices.forEach(slice => { slice.style.opacity = p >= 1 ? '0' : ''; });
   strip.classList.toggle('going', p > 0);
   fiber.style.width = `${p * 100}%`;
   fiber.style.left = dir > 0 ? '0' : `${(1 - p) * 100}%`;
@@ -781,7 +799,7 @@ function drawTear(p, dir) {
 function resetPack() {
   tearState = null;
   pack.classList.remove('live');
-  slices.forEach(slice => { slice.style.transform = ''; slice.style.opacity = ''; slice.style.transition = ''; });
+  slices.forEach(slice => { slice.style.transform = ''; slice.style.opacity = ''; slice.style.clipPath = whole; });
   strip.classList.remove('going');
   fiber.style.width = '0';
 }
@@ -808,7 +826,7 @@ function showPack() {
   $('#reward-text').textContent = '';
   $('#pack-next').hidden = true;
   packDialog.showModal();
-  tear.focus();
+  $("#pack-hint").focus();
 }
 
 function revealPack() {

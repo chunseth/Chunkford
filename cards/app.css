@@ -504,7 +504,7 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 .pack-body::after,.pack-strip i::after{content:"";position:absolute;left:0;right:0;height:15px;background:repeating-linear-gradient(90deg,#ffffff40 0 1.2px,#00000038 1.2px 3.6px);mix-blend-mode:overlay}
 .pack-body::after{bottom:0}.pack-strip i::after{top:0}
 .pack-strip{position:absolute;left:0;top:0;width:100%;height:var(--sh);display:flex;z-index:3}
-.pack-strip i{position:relative;flex:1;height:100%;transform-origin:50% 100%;transition:transform .08s linear,opacity .2s}
+.pack-strip i{position:relative;flex:1;height:100%;margin-right:-.6px;transition:opacity .25s}
 .pack-strip::after{content:"";position:absolute;left:4px;right:4px;bottom:1px;border-bottom:1.5px dashed #ffffff70;pointer-events:none}
 .pack-strip.going::after{display:none}
 .pack-fiber{position:absolute;top:calc(var(--sh) - 2px);height:5px;left:0;width:0;z-index:2;background:linear-gradient(#fffdf6,#e9dfcf);clip-path:polygon(0 40%,4% 0,9% 55%,14% 10%,19% 60%,25% 5%,31% 50%,37% 15%,43% 65%,49% 0,55% 45%,61% 10%,68% 60%,74% 20%,80% 55%,86% 5%,92% 50%,100% 15%,100% 100%,0 100%)}
@@ -550,3 +550,4 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
   .pack-stage.torn .reward-card{animation:none!important;transform:translateY(-22%) scale(1.14);z-index:3}
   .pack-stage.torn::before{animation:none!important;opacity:1;transform:none}
 }
+#pack-hint:focus{outline:none}
