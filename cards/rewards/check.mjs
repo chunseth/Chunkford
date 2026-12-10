@@ -45,12 +45,23 @@ p.lastDay = '2026-12-10';
 e = record(p, result('chunk', { humans: 1 }), 'me', noon);
 assert.equal(e.xp, 35);
 
-// Top half at a big table, second place of 8: 20 + 15 + 10.
+// Second place of 8 gets the 2nd place bonus: 20 + 15 + 10.
 p = load();
 p.lastDay = '2026-12-10';
 e = record(p, result('chunk', { won: false, players: 8, stats: { place: 2 } }), 'me', noon);
 assert.equal(e.xp, 45);
 assert.ok(e.badges.some(b => b.id === 'packed'));
+
+// Places 2 to 5 pay extra, last place doesn't: 4th of 5 gets 20 + 6 + 10, 3rd of 3 gets 20 + 10.
+p = load();
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('chunk', { won: false, players: 5, stats: { place: 4 } }), 'me', noon).xp, 36);
+p = load();
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('chunk', { won: false, players: 3, stats: { place: 3 } }), 'me', noon).xp, 30);
+p = load();
+p.lastDay = '2026-12-10';
+assert.equal(record(p, result('chunk', { won: false, players: 8, stats: { place: 6 } }), 'me', noon).xp, 30);
 
 // Unknown game ids pay as medium.
 p = load();
