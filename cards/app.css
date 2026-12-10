@@ -113,6 +113,7 @@ button.pile:not(:disabled) .card{box-shadow:0 0 0 3px #f9c869}
 .back-plaid{background:url(/cards/backs/back-plaid.svg) center/cover no-repeat,#b3242c!important}
 .back-camo{background:url(/cards/backs/back-camo.svg) center/cover no-repeat,#7f8a57!important}
 .back-checker{background:url(/cards/backs/back-checker.svg) center/cover no-repeat,#f4eedd!important}
+.back-marble{background:url(/cards/backs/back-marble.svg) center/cover no-repeat,#0d0d10!important}
 .back-denim{background:url(/cards/backs/back-denim.svg) center/cover no-repeat,#2c4a80!important}
 .back-holo{background:linear-gradient(115deg,transparent 30%,#ff3b5c55 38%,#ffe14a66 44%,#4be38a55 50%,#35b8ff66 56%,#b25bff55 62%,transparent 70%) 0 0/250% 250%,url(/cards/backs/back-holo.svg) center/cover no-repeat,#ffffff1a!important;backdrop-filter:blur(3px);animation:holo 5s ease-in-out infinite alternate}
 @keyframes holo{to{background-position:100% 100%,center,0 0}}
