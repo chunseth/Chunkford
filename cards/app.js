@@ -1,4 +1,4 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
@@ -77,20 +77,27 @@ async function connect() {
   await loadClient();
   socket = window.io(SERVER, { auth: { id: myId }, transports: ['websocket', 'polling'] });
   socket.on('room', next => {
+    if (profile.pendingBet && profile.pendingBet.code !== next.code) forfeitBet(profile);
     if (room?.code !== next.code) {
       seenResult = 0;
       results.clear();
       selectTab('play');
     }
     room = next;
+    if (next.myBetResults?.length) announceBet(settleBet(profile, next.myBetResults, next.code));
     render();
   });
   socket.on('result', result => {
+    announceBet(settleBet(profile, (result.bets || []).filter(b => b.id === myId), room?.code));
     results.set(result.gameNo, { result, earned: record(profile, result, myId) });
     renderProfile();
     if (room?.game?.view.over && room.game.gameNo === result.gameNo) render();
   });
   socket.on('emote', ({ from, emoji }) => showEmote(from, emoji));
+  socket.on('bet', ({ from, target, stake }) => {
+    const who = memberName(target)?.name || 'someone';
+    floatEmote(from, '🪙', `${from === room?.you ? 'You' : memberName(from)?.name || 'Someone'} bet ${stake} on ${who}`);
+  });
   socket.on('disconnect', () => { if (room) status('Connection lost. Reconnecting…', 'warn'); });
   socket.on('connect', () => {
     const code = sessionStorage.getItem('chunkford.cards.room');
@@ -119,6 +126,7 @@ const publicProfile = () => ({ name: profile.name, emoji: profile.emoji, back: p
 
 function goHome(error) {
   room = null;
+  forfeitBet(profile);
   sessionStorage.removeItem('chunkford.cards.room');
   history.replaceState(null, '', '/cards/');
   selectTab('play');
@@ -625,11 +633,15 @@ function cardHTML(card, { button = false, playable = true, small = false, index 
 }
 const backHTML = (back, count) => `<span class="card back back-${esc(back)}" aria-hidden="true">${count != null ? `<b>${count}</b>` : ''}</span>`;
 
+// The seat the table is drawn around: yours, or the player you follow as a spectator.
+const viewSeat = () => (room.game.seat >= 0 ? room.game.seat : room.game.watching ?? 0);
+
 function seatOrder() {
-  // Seats around the table, starting with the player after you.
-  const { seats, game } = room;
-  const me = Math.max(0, game.seat);
-  return seats.map((_, i) => (me + 1 + i) % seats.length).filter(i => i !== game.seat);
+  // Seats around the table, starting with the player after you (or after the player you watch).
+  // Dice games have no hand to follow, so spectators see every player up top.
+  if (room.game.seat < 0 && DICE_GAMES.has(room.game.id)) return room.seats.map((_, i) => i);
+  const me = viewSeat();
+  return room.seats.map((_, i) => (me + 1 + i) % room.seats.length).filter(i => i !== me);
 }
 
 function playerChip(seat, extra = '') {
@@ -656,7 +668,10 @@ function renderTable() {
     'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht };
   $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
   renderers[game.id](v, myTurn, watching);
+  renderWatchers();
   if (DICE_GAMES.has(game.id)) {
+    // Dice games show everyone's dice on the table, so spectators get the bet row but no hand to follow.
+    if (watching) renderSpectate({ follow: false });
     $('#hand').classList.toggle('my-turn', myTurn);
     const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
     if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
@@ -667,19 +682,30 @@ function renderTable() {
   if (handKey !== pickedFor) { picked.clear(); pickedFor = handKey; }
   if (PICK_GAMES.has(game.id)) {
     // President and BS: tap cards to pick a set, then press Play.
-    const can = game.id === 'bs' ? v.myTurn : myTurn && v.plays.length > 0;
-    $('#hand').innerHTML = v.hand ? v.hand.map((card, i) => cardHTML(card, { button: true, playable: can, index: i, picked: picked.has(i) })).join('') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
-    $('#hand').classList.toggle('my-turn', can);
+    const can = !watching && (game.id === 'bs' ? v.myTurn : myTurn && v.plays.length > 0);
+    $('#hand').innerHTML = (v.hand || []).map((card, i) => cardHTML(card, { button: !watching, playable: can, index: i, picked: picked.has(i) })).join('');
+    $('#hand').classList.toggle('my-turn', Boolean(can));
   } else {
     const draw = game.id === 'chunk' ? chunkHTML : cardHTML;
-    $('#hand').innerHTML = v.hand ? v.hand.map(card => draw(card, { button: true, playable: myTurn && v.playable.includes(card) })).join('') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
+    $('#hand').innerHTML = (v.hand || []).map(card => draw(card, { button: !watching, playable: myTurn && v.playable.includes(card) })).join('');
     $('#hand').classList.toggle('my-turn', myTurn);
   }
   $('#hand').style.setProperty('--n', Math.max(2, v.hand?.length || 0));
+  const watched = watching ? room.seats[viewSeat()] : null;
+  $('#hand').setAttribute('aria-label', watched ? `${watched.name}’s hand` : 'Your hand');
+  $('#hand').classList.toggle('watched', watching);
+  if (watching) renderSpectate();
   const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
-  if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
+  if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = watching ? `${turnName}’s turn.` : `Waiting for ${turnName}…`;
   delete $('#prompt').dataset.keep;
   maybeShowResult();
+}
+
+function renderWatchers() {
+  const watchers = room.watchers.filter(w => w.connected).length;
+  $('#table-watchers').hidden = !watchers;
+  $('#table-watchers').textContent = `👀 ${watchers}${room.betCount ? ` · 🪙 ${room.betCount}` : ''}`;
+  $('#table-watchers').title = `${watchers} watching${room.betCount ? `, ${room.betCount} ${room.betCount === 1 ? 'bet' : 'bets'} on this game` : ''}`;
 }
 
 function renderChunk(v, myTurn) {
@@ -722,7 +748,7 @@ function renderChunk(v, myTurn) {
 }
 
 function renderSpades(v, myTurn, watching) {
-  const me = Math.max(0, room.game.seat);
+  const me = viewSeat();
   const pos = seat => ['bottom', 'left', 'top', 'right'][(seat - me + 4) % 4];
   const bidText = seat => v.bids[seat] === null ? (v.phase === 'bid' ? 'bidding…' : '') : v.bids[seat] === 0 ? `Nil · took ${v.tricks[seat]}` : `Bid ${v.bids[seat]} · took ${v.tricks[seat]}`;
   $('#opponents').innerHTML = '';
@@ -755,7 +781,7 @@ function renderSpades(v, myTurn, watching) {
   $('#score-strip').innerHTML = `<p>Hand <b>${v.handNo}</b> · ${v.target} pts</p>
     ${[0, 1].map(t => {
       const mine = !watching && t === me % 2;
-      const label = watching ? `Team ${t + 1}` : mine ? 'Your team' : 'Opponents';
+      const label = watching ? (mine ? `${room.seats[me].name}’s team` : 'Opponents') : mine ? 'Your team' : 'Opponents';
       return `<p class="${mine ? 'mine' : ''}" title="${esc(teamName(t))}"><b>${label} ${v.scores[t]}</b> <small>${v.bags[t]} bag${v.bags[t] === 1 ? '' : 's'}</small></p>`;
     }).join('')}`;
 }
@@ -885,6 +911,100 @@ function renderBS(v, myTurn, watching) {
   }
   $('#actions').innerHTML = buttons.join('');
   $('#score-strip').innerHTML = `<p>Claims go A, 2, 3 … K, then back to A.${v.decks > 1 ? ' Two decks: up to 8 of each rank.' : ''}</p>`;
+}
+
+// Spectators pick whose hand to follow. It sits where a player's action buttons would go.
+function renderSpectate({ follow = true } = {}) {
+  const me = viewSeat();
+  if (!follow) {
+    $('#actions').insertAdjacentHTML('beforeend', `<div class="spectate">${betRow()}</div>`);
+    if ($('#bet-dialog').open && (room.myBet || !room.betsOpen)) $('#bet-dialog').close();
+    return;
+  }
+  $('#actions').insertAdjacentHTML('beforeend', `<div class="spectate" role="group" aria-label="Choose whose hand to watch">
+    <span class="spectate-label">Watching</span>
+    ${room.seats.map((p, seat) => `<button type="button" class="spectate-pick" data-follow="${esc(p.id)}" data-player="${esc(p.id)}" data-seat="${seat % 6}" aria-pressed="${seat === me}">
+      <span aria-hidden="true">${esc(p.emoji)}</span>${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</button>`).join('')}
+  </div>${betRow()}`);
+  if ($('#bet-dialog').open && (room.myBet || !room.betsOpen)) $('#bet-dialog').close();
+}
+
+/* ---------- Spectator bets ---------- */
+
+function betRow() {
+  const bet = room.myBet;
+  if (bet) return `<p class="bet-row"><span class="bet-chip">🪙 ${bet.stake}</span> on <b>${esc(memberName(bet.target)?.name || 'someone')}</b>. Win ${bet.stake * 2} back if they win.</p>`;
+  if (!room.betsOpen) return '<p class="bet-row">Bets are closed for this game.</p>';
+  const cap = betCap(profile);
+  if (cap < 1) return `<p class="bet-row">You need 4 chips to bet. You have ${profile.chips}.</p>`;
+  return `<p class="bet-row"><button type="button" class="button ghost bet-open" id="bet-open">🪙 Bet up to ${cap} chips</button></p>`;
+}
+
+function stakeError(value, cap) {
+  if (!/^\d+$/.test(value)) return 'Enter a whole number of chips.';
+  const stake = Number(value);
+  if (stake < 1) return 'Bet at least 1 chip.';
+  if (stake > cap) return `You can bet up to ${cap} chips.`;
+  return '';
+}
+
+function openBetDialog() {
+  const cap = betCap(profile);
+  const follow = viewSeat();
+  $('#bet-players').innerHTML = room.seats.map((p, seat) => `<label class="bet-player">
+    <input type="radio" name="bet-target" value="${esc(p.id)}" ${seat === follow ? 'checked' : ''}>
+    <span><span aria-hidden="true">${esc(p.emoji)}</span> ${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</span></label>`).join('');
+  const stake = $('#bet-stake');
+  stake.max = cap;
+  stake.value = Math.min(cap, Math.max(1, Math.floor(cap / 2)));
+  $('#bet-note').textContent = `Up to ${cap} chips: 25% of your ${profile.chips}, and never more than 25. Win and you get double back. Lose and the chips are gone.`;
+  fieldError('bet');
+  updateBetButton();
+  $('#bet-dialog').showModal();
+  $('#bet-players input:checked')?.focus();
+}
+
+function updateBetButton() {
+  const value = $('#bet-stake').value;
+  const stake = Number(value);
+  $('#bet-submit').textContent = /^\d+$/.test(value) && stake >= 1 ? `Bet ${stake} chip${stake === 1 ? '' : 's'}` : 'Place bet';
+}
+
+$('#actions').addEventListener('click', event => { if (event.target.closest('#bet-open')) openBetDialog(); });
+$('#bet-stake').addEventListener('input', () => { fieldError('bet'); updateBetButton(); });
+$('#bet-cancel').addEventListener('click', () => $('#bet-dialog').close());
+$('#bet-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (form.getAttribute('aria-busy') === 'true') return;
+  const cap = betCap(profile);
+  const value = $('#bet-stake').value.trim();
+  const problem = stakeError(value, cap);
+  if (problem) { fieldError('bet', problem); $('#bet-stake').focus(); return; }
+  const target = form.elements['bet-target'].value;
+  const stake = Number(value);
+  form.setAttribute('aria-busy', 'true');
+  $('#bet-submit').disabled = true;
+  try {
+    const { gameNo } = await call('bet:place', { target, stake });
+    placeBet(profile, { code: room.code, gameNo, target, stake });
+    renderProfile();
+    $('#bet-dialog').close();
+    if (room?.playing) renderTable();
+  } catch (error) {
+    fieldError('bet', error.message);
+  } finally {
+    form.removeAttribute('aria-busy');
+    $('#bet-submit').disabled = false;
+  }
+});
+
+function announceBet(settled) {
+  if (!settled) return;
+  const name = memberName(settled.target)?.name || 'Your pick';
+  renderProfile();
+  status(settled.won ? `${name} won! Your bet paid ${settled.stake * 2} chips.` : `${name} didn’t win. You lost ${settled.stake} chips.`, settled.won ? '' : 'warn');
+  floatEmote(room?.you, settled.won ? '🤑' : '💸', settled.won ? `+${settled.stake}` : `−${settled.stake}`);
 }
 
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
@@ -1148,6 +1268,11 @@ $('#opponents').addEventListener('click', event => {
   if (button) act({ type: 'catch', target: Number(button.dataset.catch) });
 });
 $('#actions').addEventListener('click', event => {
+  const follow = event.target.closest('[data-follow]');
+  if (follow && follow.getAttribute('aria-pressed') !== 'true') {
+    follow.parentElement.querySelectorAll('[data-follow]').forEach(b => b.setAttribute('aria-pressed', String(b === follow)));
+    call('room:follow', { target: follow.dataset.follow }).catch(error => status(error.message, 'error'));
+  }
   if (event.target.closest('#pass')) act({ type: 'pass' });
   if (event.target.closest('#take')) act({ type: 'take' });
   if (event.target.closest('#call')) act({ type: 'call' });
@@ -1184,15 +1309,47 @@ $('#emotes').addEventListener('click', event => {
   call('emote', { emoji: button.dataset.emote }).catch(error => status(error.message, 'error'));
 });
 
+// Emotes float up the screen for everyone in the room, players and spectators alike.
+// They start from the sender's seat when it's on screen, from your hand when you sent it, or from a random spot.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function emoteOrigin(from) {
+  const visible = el => el && el.getClientRects().length && !el.closest('[hidden]');
+  const seat = [...document.querySelectorAll(`[data-player="${CSS.escape(from)}"]`)].find(visible);
+  const mine = from === room?.you && room?.game?.seat >= 0 ? $('#hand') : null;
+  const box = (seat || (visible(mine) ? mine : null))?.getBoundingClientRect();
+  const width = innerWidth;
+  if (box) return { x: box.left + box.width / 2, y: box.top + Math.min(box.height / 2, 40) };
+  return { x: width * (0.2 + Math.random() * 0.6), y: innerHeight - 90 };
+}
+
+function floatEmote(from, emoji, label) {
+  const layer = $('#emote-layer');
+  if (layer.childElementCount > 24) layer.firstElementChild.remove();
+  const sender = memberName(from);
+  const { x, y } = emoteOrigin(from);
+  const el = document.createElement('div');
+  el.className = `float-emote${emoji.length > 2 && !/\p{Extended_Pictographic}/u.test(emoji) ? ' word' : ''}`;
+  const caption = label ?? sender?.name;
+  el.innerHTML = `<b>${esc(emoji)}</b>${caption ? `<small>${esc(caption)}</small>` : ''}`;
+  el.style.left = `${Math.min(Math.max(x, 32), innerWidth - 32)}px`;
+  el.style.top = `${y}px`;
+  layer.append(el);
+  const rise = Math.max(160, y - 40);
+  const sway = (Math.random() - 0.5) * 80;
+  const animation = reduceMotion.matches
+    ? el.animate({ opacity: [0, 1, 1, 0] }, { duration: 1800, easing: 'linear' })
+    : el.animate([
+      { transform: 'translate(-50%, 0) scale(.4)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${sway * -0.4}px), -${rise * 0.15}px) scale(1.15)`, opacity: 1, offset: 0.12 },
+      { transform: `translate(calc(-50% + ${sway}px), -${rise * 0.6}px) scale(1)`, opacity: 1, offset: 0.65 },
+      { transform: `translate(calc(-50% + ${sway * 0.3}px), -${rise}px) scale(.9)`, opacity: 0 }
+    ], { duration: 2800 + Math.random() * 600, easing: 'cubic-bezier(.2,.7,.4,1)' });
+  animation.onfinish = () => el.remove();
+}
+
 function showEmote(from, emoji) {
   const name = memberName(from)?.name || 'Someone';
-  const bubble = document.querySelector(`[data-player="${CSS.escape(from)}"] .bubble`);
-  if (bubble) {
-    bubble.textContent = emoji;
-    bubble.classList.remove('pop');
-    void bubble.offsetWidth;
-    bubble.classList.add('pop');
-  }
+  floatEmote(from, emoji);
   if (from !== room?.you) status(`${name}: ${emoji}`, 'emote');
 }
 
