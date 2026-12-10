@@ -3,9 +3,10 @@ import { games } from './games/index.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 for (const game of Object.values(games)) {
-  const rounds = game.id === 'president' || game.id === 'oh-hell' ? 150 : 400;
+  const rounds = game.id === 'president' || game.id === 'oh-hell' ? 150 : game.dice ? 120 : 400;
   for (let g = 0; g < rounds; g++) {
-    const n = game.minPlayers + (g % (game.maxPlayers - game.minPlayers + 1));
+    const raw = game.minPlayers + (g % (game.maxPlayers - game.minPlayers + 1));
+    const n = game.seatsFor ? Math.min(game.maxPlayers, game.seatsFor(raw)) : raw;
     const state = game.setup(n, {});
     let steps = 0;
     while (!state.over) {
@@ -20,7 +21,7 @@ for (const game of Object.values(games)) {
       const seat = state.turn;
       const action = game.botAction(state, seat);
       const legal = game.legalActions(state, seat);
-      const ok = Array.isArray(action.cards)
+      const ok = game.dice ? legal.some(a => same(a, action)) : Array.isArray(action.cards)
         ? legal.some(a => a.type === action.type) || legal.length === 0
         : legal.some(a => a.type === action.type && a.card === action.card && a.target === action.target && (a.bid === undefined || a.bid === action.bid));
       if (!ok) throw new Error(`${game.id}: bot chose illegal ${JSON.stringify(action)}`);

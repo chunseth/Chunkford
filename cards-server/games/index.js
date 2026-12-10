@@ -3,5 +3,10 @@ import spades from './spades.js';
 import president from './president.js';
 import ohHell from './oh-hell.js';
 import bs from './bs.js';
+import liarsDice from './liars-dice.js';
+import bunco from './bunco.js';
+import passTheChunk from './pass-the-chunk.js';
+import farkle from './farkle.js';
+import yacht from './yacht.js';
 
-export const games = Object.fromEntries([chunk, spades, president, ohHell, bs].map(game => [game.id, game]));
+export const games = Object.fromEntries([chunk, spades, president, ohHell, bs, liarsDice, bunco, passTheChunk, farkle, yacht].map(game => [game.id, game]));

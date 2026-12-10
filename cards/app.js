@@ -651,8 +651,17 @@ function renderTable() {
   $('#prompt').textContent = '';
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
-  const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS };
+  const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
+    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht };
+  $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
   renderers[game.id](v, myTurn, watching);
+  if (DICE_GAMES.has(game.id)) {
+    $('#hand').classList.toggle('my-turn', myTurn);
+    const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
+    if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
+    delete $('#prompt').dataset.keep;
+    return maybeShowResult();
+  }
   const handKey = `${game.gameNo}:${(v.hand || []).join()}`;
   if (handKey !== pickedFor) { picked.clear(); pickedFor = handKey; }
   if (PICK_GAMES.has(game.id)) {
@@ -878,6 +887,234 @@ function renderBS(v, myTurn, watching) {
 }
 
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
+
+/* ---------- Dice games ---------- */
+
+const DICE_GAMES = new Set(['liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht']);
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const FACE_WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+const facesWord = (count, face) => `${COUNT_WORD[count] || count} ${face}${count === 1 ? '' : 's'}`;
+const diceSkin = () => (profile.owned?.dice?.includes(profile.diceSkin) ? profile.diceSkin : 'ivory');
+const diceSel = new Set();
+let diceSelFor = '';
+
+// One die. With index it's a button you can tap to pick or hold it.
+function dieHTML(face, { index, on = false, disabled = false, small = false, hit = false, hidden = false } = {}) {
+  const pips = Array.from({ length: 9 }, (_, i) => `<i class="${!hidden && PIPS[face]?.includes(i) ? 'on' : ''}"></i>`).join('');
+  const cls = `die dv die-${diceSkin()} ${small ? 'small' : ''} ${on ? 'on' : ''} ${hit ? 'hit' : ''} ${hidden ? 'hidden' : ''}`;
+  const label = hidden ? 'Hidden die' : `Die showing ${face}`;
+  if (index === undefined) return `<span class="${cls}" role="img" aria-label="${label}">${pips}</span>`;
+  return `<button type="button" class="${cls}" data-die="${index}" aria-pressed="${on}" ${disabled ? 'aria-disabled="true"' : ''} aria-label="${label}">${pips}</button>`;
+}
+const diceRow = (dice, opts = {}) => `<div class="dice-row">${dice.map(d => dieHTML(d, typeof opts === 'function' ? opts(d) : opts)).join('')}</div>`;
+
+// Farkle scoring, the same as the server's, so the buttons can show what a pick is worth.
+function farkleScore(dice) {
+  if (!dice.length) return null;
+  const c = [0, 0, 0, 0, 0, 0, 0];
+  for (const d of dice) c[d] += 1;
+  if (dice.length === 6) {
+    if (c.includes(6)) return 3000;
+    if ([1, 2, 3, 4, 5, 6].every(f => c[f] === 1)) return 1500;
+    if (c.filter(n => n === 3).length === 2) return 2500;
+    if (c.filter(n => n === 2).length === 3 || (c.includes(4) && c.includes(2))) return 1500;
+  }
+  let score = 0;
+  for (let f = 1; f <= 6; f++) {
+    const n = c[f];
+    if (n >= 3) score += n === 5 ? 2000 : n === 4 ? 1000 : f === 1 ? 1000 : f * 100;
+    else if (f === 1) score += n * 100;
+    else if (f === 5) score += n * 50;
+    else if (n) return null;
+  }
+  return score;
+}
+
+function resetDiceSel(key) {
+  if (key !== diceSelFor) { diceSel.clear(); diceSelFor = key; }
+}
+
+function renderLiarsDice(v, myTurn, watching) {
+  const me = room.game.seat;
+  const lastBid = seat => [...v.bids].reverse().find(b => b.seat === seat);
+  $('#opponents').innerHTML = seatOrder().map(seat => {
+    const n = v.diceCounts[seat];
+    const b = lastBid(seat);
+    return playerChip(seat, n ? `${n} ${n === 1 ? 'die' : 'dice'}${b ? ` · bid ${b.count}×${b.face}` : ''}` : 'out');
+  }).join('');
+  const r = v.reveal;
+  if (r) {
+    const hit = d => d === r.face || d === 1;
+    $('#center').innerHTML = `<div class="reveal-grid">${v.diceCounts.map((_, seat) => r.dice[seat].length ? `<div class="reveal-row"><span>${esc(seatName(seat))}</span>${diceRow(r.dice[seat], d => ({ small: true, hit: hit(d) }))}</div>` : '').join('')}</div>
+      <p class="pile-note"><b>${r.actual}</b> ${r.actual === 1 ? 'die counts' : 'dice count'} as ${r.face}s (1s are wild). The bid was ${r.count}.</p>`;
+    const who = s => (s === me ? 'You' : seatName(s));
+    const loses = r.loser === null ? `${who(r.gainer)} ${r.gainer === me ? 'win' : 'wins'} a die back` : `${who(r.loser)} ${r.loser === me ? 'lose' : 'loses'} a die`;
+    setPrompt(`${who(r.caller)} called ${r.call === 'exact' ? 'spot on' : 'liar'}. ${loses}.`);
+  } else {
+    $('#center').innerHTML = `<div class="pile-row">${v.bid
+      ? `<p class="claim"><b>${esc(seatName(v.bid.seat))}</b> ${v.bid.seat === me ? 'bid' : 'bids'} ${facesWord(v.bid.count, v.bid.face)} ${dieHTML(v.bid.face, { small: true })}</p>`
+      : '<p class="claim">New round. Waiting for the first bid.</p>'}</div>`;
+  }
+  $('#hand').innerHTML = v.myDice ? (v.myDice.length ? diceRow(v.myDice, d => ({ hit: v.bid && (d === v.bid.face || d === 1) })) : '<p class="hint">You’re out of dice. Watch the rest play out.</p>') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
+  if (myTurn) {
+    const min = v.bid ? (v.bid.face < 6 ? v.bid.count : v.bid.count + 1) : 1;
+    const prevCount = Number($('#ld-count')?.value) || min;
+    const prevFace = Number($('#ld-face')?.value) || (v.bid && v.bid.face < 6 && prevCount === v.bid.count ? v.bid.face + 1 : 2);
+    setPrompt(v.bid ? `Raise the bid, or call it. There are ${v.totalDice} dice on the table.` : `You open. There are ${v.totalDice} dice on the table.`);
+    $('#actions').innerHTML = `<form id="ld-form" class="bids">
+        <label class="field"><span class="sr">How many</span><select id="ld-count">${Array.from({ length: v.totalDice - min + 1 }, (_, i) => min + i).map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
+        <label class="field"><span class="sr">Face</span><select id="ld-face">${[2, 3, 4, 5, 6].map(f => `<option value="${f}">${f}s</option>`).join('')}</select></label>
+        <button class="button primary" type="submit">Bid</button>
+      </form>${v.bid ? '<button type="button" class="button bs-call" id="ld-liar">Liar!</button><button type="button" class="button ghost" id="ld-exact">Spot on</button>' : ''}`;
+    $('#ld-count').value = String(Math.max(min, Math.min(prevCount, v.totalDice)));
+    $('#ld-face').value = String(Math.min(6, prevFace));
+  } else $('#actions').innerHTML = '';
+  $('#score-strip').innerHTML = `<p>Round <b>${v.round}</b> · ${v.totalDice} dice on the table · 1s are wild</p>`;
+}
+
+function renderPassTheChunk(v, myTurn) {
+  const chips = n => (n ? `${'●'.repeat(Math.min(n, 6))}${n > 6 ? ` ${n}` : ''}` : 'no chips');
+  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, chips(v.chips[seat]))).join('');
+  const l = v.last;
+  const OUT = d => (d <= 2 ? '← left' : d <= 4 ? 'right →' : d === 5 ? 'middle' : 'keep');
+  $('#center').innerHTML = `<div class="pile-row">
+      <div class="pot"><span class="pot-chips">${v.middle}</span><span>in the middle</span></div>
+      ${l ? `<div class="last-roll"><p class="pile-note">${esc(seatName(l.seat))} rolled</p><div class="dice-row">${l.dice.map(d => `<figure>${dieHTML(d, { small: true })}<figcaption>${OUT(d)}</figcaption></figure>`).join('')}</div></div>` : ''}
+    </div>`;
+  const me = room.game.seat;
+  $('#hand').innerHTML = me >= 0 ? `<p class="my-chips"><b>${v.chips[me]}</b> chip${v.chips[me] === 1 ? '' : 's'}</p>` : '';
+  if (myTurn) setPrompt(`Your turn: roll ${Math.min(3, v.chips[me])} ${Math.min(3, v.chips[me]) === 1 ? 'die' : 'dice'}.`);
+  $('#actions').innerHTML = myTurn ? '<button type="button" class="button primary" id="roll-dice">Roll</button>' : '';
+  $('#score-strip').innerHTML = '<p>1–2 left · 3–4 right · 5 middle · 6 keep</p>';
+}
+
+function renderFarkle(v, myTurn) {
+  const me = room.game.seat;
+  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`)).join('');
+  resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.roll.join()}:${v.turnPoints}`);
+  const live = myTurn && !v.paused;
+  const sel = [...diceSel].sort((a, b) => a - b);
+  const pick = farkleScore(sel.map(i => v.roll[i]));
+  const l = v.last;
+  const name = seatName(v.turn);
+  let note = '';
+  if (v.farkle) note = `Farkle! ${name} ${v.turn === me ? 'lose' : 'loses'} ${v.turnPoints ? v.turnPoints.toLocaleString('en-US') + ' points' : 'the turn'}.`;
+  else if (v.banked && l) note = `${seatName(l.seat)} banked ${l.points.toLocaleString('en-US')}.`;
+  else if (l?.type === 'hot' && l.seat === v.turn) note = 'Hot dice! All six roll again.';
+  $('#center').innerHTML = `<div class="farkle">
+      <p class="turn-points">${v.turn === me ? 'Your' : `${esc(name)}’s`} turn: <b>${v.turnPoints.toLocaleString('en-US')}</b></p>
+      ${v.kept.length ? `<div class="kept"><span class="pile-note">Kept</span>${diceRow(v.kept, { small: true })}</div>` : ''}
+      ${live ? '' : diceRow(v.roll, { hit: false })}
+      ${note ? `<p class="pile-note big">${note}</p>` : ''}
+    </div>`;
+  $('#hand').innerHTML = live ? `<div class="dice-row">${v.roll.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i) })).join('')}</div>` : '';
+  if (live) {
+    const left = v.roll.length - sel.length;
+    const total = v.turnPoints + (pick || 0);
+    const canBank = pick !== null && (v.scores[me] > 0 || total >= v.entry) && left > 0;
+    setPrompt(pick === null ? (sel.length ? 'Every die you keep has to score.' : 'Tap the scoring dice you want to keep.') : `Keep ${sel.length} for +${pick.toLocaleString('en-US')}.${!v.scores[me] && total < v.entry ? ` You need ${v.entry} to get on the board.` : ''}`);
+    $('#actions').innerHTML = `<button type="button" class="button primary" id="farkle-roll" ${pick === null ? 'disabled' : ''}>${left === 0 ? 'Roll all 6 (hot dice)' : `Roll ${left}`}</button>
+      <button type="button" class="button ghost" id="farkle-bank" ${canBank ? '' : 'disabled'}>Bank ${pick === null ? '' : total.toLocaleString('en-US')}</button>`;
+  } else {
+    $('#actions').innerHTML = '';
+    if (note) setPrompt(note);
+  }
+  const final = v.finalFrom !== null ? ` · Last round: ${esc(seatName(v.finalFrom))} reached ${v.goal.toLocaleString('en-US')}` : '';
+  $('#score-strip').innerHTML = `<p>${me >= 0 ? `You <b>${v.scores[me].toLocaleString('en-US')}</b> · ` : ''}to ${v.goal.toLocaleString('en-US')}${final}</p><p>${scoreLine(v.scores)}</p>`;
+}
+
+const YACHT_CATS = [['ones', 'Ones'], ['twos', 'Twos'], ['threes', 'Threes'], ['fours', 'Fours'], ['fives', 'Fives'], ['sixes', 'Sixes'],
+  ['choice', 'Choice'], ['fourKind', 'Four of a kind'], ['fullHouse', 'Full house'], ['smallStraight', 'Small straight'], ['bigStraight', 'Big straight'], ['yacht', 'Yacht']];
+
+function renderYacht(v, myTurn, watching) {
+  const me = room.game.seat;
+  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.totals[seat]} pts`)).join('');
+  resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.rollsLeft}`);
+  const shown = me >= 0 ? me : v.turn ?? 0;
+  const card = v.cards[shown];
+  const l = v.last;
+  const cell = ([cat, label]) => {
+    const has = card[cat] !== undefined;
+    const preview = v.preview?.[cat];
+    const inner = `<span>${label}</span><b>${has ? card[cat] : preview !== undefined ? preview : ''}</b>`;
+    if (!has && preview !== undefined) return `<button type="button" class="ycell open ${preview ? '' : 'zero'}" data-cat="${cat}" aria-label="Score ${preview} in ${label}">${inner}</button>`;
+    return `<div class="ycell ${has ? 'filled' : ''} ${l && l.seat === shown && l.cat === cat ? 'just' : ''}">${inner}</div>`;
+  };
+  const upper = v.uppers[shown];
+  $('#center').innerHTML = `<div class="ycard" aria-label="${esc(seatName(shown))} score card">
+      <div class="ycol">${YACHT_CATS.slice(0, 6).map(cell).join('')}<div class="ycell bonus"><span>Bonus (63+)</span><b>${upper >= 63 ? 35 : `${upper}/63`}</b></div></div>
+      <div class="ycol">${YACHT_CATS.slice(6).map(cell).join('')}<div class="ycell total"><span>Total</span><b>${v.totals[shown]}</b></div></div>
+    </div>
+    ${!myTurn && v.turn !== null && v.turn !== me ? `<div class="their-roll"><span class="pile-note">${esc(seatName(v.turn))}’s roll</span>${diceRow(v.dice, d => ({ small: true }))}</div>` : ''}`;
+  if (myTurn) {
+    $('#hand').innerHTML = `<div class="dice-row">${v.dice.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i), disabled: !v.rollsLeft })).join('')}</div>`;
+    setPrompt(v.rollsLeft ? `Tap dice to hold them, then roll (${v.rollsLeft} left). Or pick a box to score.` : 'Pick a box to score.');
+    $('#actions').innerHTML = v.rollsLeft ? `<button type="button" class="button primary" id="yacht-roll">Roll ${5 - diceSel.size}${diceSel.size ? `, hold ${diceSel.size}` : ''}</button>` : '';
+  } else {
+    $('#hand').innerHTML = '';
+    $('#actions').innerHTML = '';
+    if (l && v.turn === null) setPrompt(`${seatName(l.seat)} scored ${l.points} in ${YACHT_CATS.find(c => c[0] === l.cat)[1]}.`);
+  }
+  $('#score-strip').innerHTML = `<p>Turn <b>${v.round}</b> of 12</p><p>${scoreLine(v.totals)}</p>`;
+}
+
+function renderBunco(v, myTurn, watching) {
+  const me = room.game.seat;
+  const t = v.myTable >= 0 ? v.myTable : 0;
+  const table = v.tables[t];
+  const myPos = table.indexOf(me);
+  const pos = p => ['bottom', 'left', 'top', 'right'][(p - Math.max(0, myPos) + 4) % 4];
+  const [a, b] = v.teamPoints[t];
+  const l = v.last;
+  $('#opponents').innerHTML = '';
+  const others = v.tables.map((tbl, i) => (i === t ? '' : `<li>${i === 0 ? 'Head table' : `Table ${i + 1}`}: <b>${v.teamPoints[i][0]}–${v.teamPoints[i][1]}</b></li>`)).join('');
+  $('#center').innerHTML = `<div class="spades-table bunco">
+      ${table.map((seat, p) => `<div class="spot spot-${pos(p)}">${playerChip(seat, `${p % 2 === myPos % 2 && myPos >= 0 ? 'your team' : 'team ' + (p % 2 ? 'B' : 'A')} · ${v.wins[seat]} won`).replace('class="seat', seat === me ? 'class="seat you' : 'class="seat')}</div>`).join('')}
+      <div class="trick-note bunco-mid">
+        <p class="round-no">Round <b>${v.round}</b>: roll ${v.round}s</p>
+        <p class="bunco-score"><span>${p0Label(myPos)} <b>${myPos % 2 === 1 ? b : a}</b></span> <span>${p1Label(myPos)} <b>${myPos % 2 === 1 ? a : b}</b></span></p>
+        ${l && l.table === t ? `${diceRow(l.dice, d => ({ small: true, hit: d === v.round }))}<p class="pile-note">${l.bunco ? `<b>Bunco!</b> ${esc(seatName(l.seat))} +21` : l.points ? `${esc(seatName(l.seat))} +${l.points}` : `${esc(seatName(l.seat))} scored nothing`}</p>` : ''}
+      </div>
+    </div>
+    ${others ? `<ul class="other-tables">${others}</ul>` : ''}`;
+  $('#hand').innerHTML = '';
+  if (v.roundSummary) {
+    const mine = v.roundSummary[t];
+    setPrompt(`Round ${v.round} over. ${mine.winners.includes(me) ? 'Your team won' : `${mine.winners.map(seatName).join(' and ')} won`} ${t === 0 ? 'at the head table' : `table ${t + 1}`}${v.round < v.rounds ? '. Winners move up and partners switch.' : '.'}`);
+  } else if (myTurn) setPrompt(l && l.seat === me && l.points ? 'You scored. Roll again!' : `Your roll. Each ${v.round} is a point.`);
+  $('#actions').innerHTML = myTurn ? '<button type="button" class="button primary" id="roll-dice">Roll</button>' : '';
+  $('#score-strip').innerHTML = `<p>Round <b>${v.round}</b> of ${v.rounds} · ${t === 0 ? 'You’re at the head table' : `Table ${t + 1}`} · Head table to ${v.goal}</p><p>${scoreLine(v.wins)} rounds</p>`;
+}
+const p0Label = myPos => (myPos >= 0 ? 'You' : 'Team A');
+const p1Label = myPos => (myPos >= 0 ? 'Them' : 'Team B');
+
+$('#hand').addEventListener('click', event => {
+  const button = event.target.closest('button[data-die]');
+  if (!button) return;
+  if (button.getAttribute('aria-disabled')) { status('No rolls left. Pick a box to score.'); return; }
+  const i = Number(button.dataset.die);
+  if (diceSel.has(i)) diceSel.delete(i); else diceSel.add(i);
+  status('');
+  renderTable();
+});
+$('#center').addEventListener('click', event => {
+  const cell = event.target.closest('[data-cat]');
+  if (cell) act({ type: 'score', cat: cell.dataset.cat });
+});
+$('#actions').addEventListener('click', event => {
+  if (event.target.closest('#roll-dice')) act({ type: 'roll' });
+  if (event.target.closest('#ld-liar')) act({ type: 'liar' });
+  if (event.target.closest('#ld-exact')) act({ type: 'exact' });
+  const keep = [...diceSel].sort((a, b) => a - b);
+  if (event.target.closest('#farkle-roll')) act({ type: 'roll', keep });
+  if (event.target.closest('#farkle-bank')) act({ type: 'bank', keep });
+  if (event.target.closest('#yacht-roll')) act({ type: 'roll', hold: keep });
+});
+$('#actions').addEventListener('submit', event => {
+  if (event.target.id !== 'ld-form') return;
+  event.preventDefault();
+  act({ type: 'bid', count: Number($('#ld-count').value), face: Number($('#ld-face').value) });
+});
 
 $('#hand').addEventListener('click', event => {
   const button = event.target.closest('button[data-card]');
