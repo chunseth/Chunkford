@@ -557,11 +557,13 @@ function cardHTML(card, { button = false, playable = true, small = false, index 
 }
 const backHTML = (back, count) => `<span class="card back back-${esc(back)}" aria-hidden="true">${count != null ? `<b>${count}</b>` : ''}</span>`;
 
+// The seat the table is drawn around: yours, or the player you follow as a spectator.
+const viewSeat = () => (room.game.seat >= 0 ? room.game.seat : room.game.watching ?? 0);
+
 function seatOrder() {
-  // Seats around the table, starting with the player after you.
-  const { seats, game } = room;
-  const me = Math.max(0, game.seat);
-  return seats.map((_, i) => (me + 1 + i) % seats.length).filter(i => i !== game.seat);
+  // Seats around the table, starting with the player after you (or after the player you watch).
+  const me = viewSeat();
+  return room.seats.map((_, i) => (me + 1 + i) % room.seats.length).filter(i => i !== me);
 }
 
 function playerChip(seat, extra = '') {
@@ -590,17 +592,25 @@ function renderTable() {
   if (handKey !== pickedFor) { picked.clear(); pickedFor = handKey; }
   if (PICK_GAMES.has(game.id)) {
     // President and BS: tap cards to pick a set, then press Play.
-    const can = game.id === 'bs' ? v.myTurn : myTurn && v.plays.length > 0;
-    $('#hand').innerHTML = v.hand ? v.hand.map((card, i) => cardHTML(card, { button: true, playable: can, index: i, picked: picked.has(i) })).join('') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
-    $('#hand').classList.toggle('my-turn', can);
+    const can = !watching && (game.id === 'bs' ? v.myTurn : myTurn && v.plays.length > 0);
+    $('#hand').innerHTML = (v.hand || []).map((card, i) => cardHTML(card, { button: !watching, playable: can, index: i, picked: picked.has(i) })).join('');
+    $('#hand').classList.toggle('my-turn', Boolean(can));
   } else {
     const draw = game.id === 'chunk' ? chunkHTML : cardHTML;
-    $('#hand').innerHTML = v.hand ? v.hand.map(card => draw(card, { button: true, playable: myTurn && v.playable.includes(card) })).join('') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
+    $('#hand').innerHTML = (v.hand || []).map(card => draw(card, { button: !watching, playable: myTurn && v.playable.includes(card) })).join('');
     $('#hand').classList.toggle('my-turn', myTurn);
   }
   $('#hand').style.setProperty('--n', Math.max(2, v.hand?.length || 0));
+  const watched = watching ? room.seats[viewSeat()] : null;
+  $('#hand').setAttribute('aria-label', watched ? `${watched.name}’s hand` : 'Your hand');
+  $('#hand').classList.toggle('watched', watching);
+  if (watching) renderSpectate();
+  const watchers = room.watchers.filter(w => w.connected).length;
+  $('#table-watchers').hidden = !watchers;
+  $('#table-watchers').textContent = `👀 ${watchers}`;
+  $('#table-watchers').title = `${watchers} watching`;
   const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
-  if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
+  if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = watching ? `${turnName}’s turn.` : `Waiting for ${turnName}…`;
   delete $('#prompt').dataset.keep;
   maybeShowResult();
 }
@@ -645,7 +655,7 @@ function renderChunk(v, myTurn) {
 }
 
 function renderSpades(v, myTurn, watching) {
-  const me = Math.max(0, room.game.seat);
+  const me = viewSeat();
   const pos = seat => ['bottom', 'left', 'top', 'right'][(seat - me + 4) % 4];
   const bidText = seat => v.bids[seat] === null ? (v.phase === 'bid' ? 'bidding…' : '') : v.bids[seat] === 0 ? `Nil · took ${v.tricks[seat]}` : `Bid ${v.bids[seat]} · took ${v.tricks[seat]}`;
   $('#opponents').innerHTML = '';
@@ -678,7 +688,7 @@ function renderSpades(v, myTurn, watching) {
   $('#score-strip').innerHTML = `<p>Hand <b>${v.handNo}</b> · ${v.target} pts</p>
     ${[0, 1].map(t => {
       const mine = !watching && t === me % 2;
-      const label = watching ? `Team ${t + 1}` : mine ? 'Your team' : 'Opponents';
+      const label = watching ? (mine ? `${room.seats[me].name}’s team` : 'Opponents') : mine ? 'Your team' : 'Opponents';
       return `<p class="${mine ? 'mine' : ''}" title="${esc(teamName(t))}"><b>${label} ${v.scores[t]}</b> <small>${v.bags[t]} bag${v.bags[t] === 1 ? '' : 's'}</small></p>`;
     }).join('')}`;
 }
@@ -810,6 +820,16 @@ function renderBS(v, myTurn, watching) {
   $('#score-strip').innerHTML = `<p>Claims go A, 2, 3 … K, then back to A.${v.decks > 1 ? ' Two decks: up to 8 of each rank.' : ''}</p>`;
 }
 
+// Spectators pick whose hand to follow. It sits where a player's action buttons would go.
+function renderSpectate() {
+  const me = viewSeat();
+  $('#actions').insertAdjacentHTML('beforeend', `<div class="spectate" role="group" aria-label="Choose whose hand to watch">
+    <span class="spectate-label">Watching</span>
+    ${room.seats.map((p, seat) => `<button type="button" class="spectate-pick" data-follow="${esc(p.id)}" data-player="${esc(p.id)}" data-seat="${seat % 6}" aria-pressed="${seat === me}">
+      <span aria-hidden="true">${esc(p.emoji)}</span>${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</button>`).join('')}
+  </div>`);
+}
+
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
 
 $('#hand').addEventListener('click', event => {
@@ -843,6 +863,11 @@ $('#opponents').addEventListener('click', event => {
   if (button) act({ type: 'catch', target: Number(button.dataset.catch) });
 });
 $('#actions').addEventListener('click', event => {
+  const follow = event.target.closest('[data-follow]');
+  if (follow && follow.getAttribute('aria-pressed') !== 'true') {
+    follow.parentElement.querySelectorAll('[data-follow]').forEach(b => b.setAttribute('aria-pressed', String(b === follow)));
+    call('room:follow', { target: follow.dataset.follow }).catch(error => status(error.message, 'error'));
+  }
   if (event.target.closest('#pass')) act({ type: 'pass' });
   if (event.target.closest('#take')) act({ type: 'take' });
   if (event.target.closest('#call')) act({ type: 'call' });
@@ -879,15 +904,46 @@ $('#emotes').addEventListener('click', event => {
   call('emote', { emoji: button.dataset.emote }).catch(error => status(error.message, 'error'));
 });
 
+// Emotes float up the screen for everyone in the room, players and spectators alike.
+// They start from the sender's seat when it's on screen, from your hand when you sent it, or from a random spot.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function emoteOrigin(from) {
+  const visible = el => el && el.getClientRects().length && !el.closest('[hidden]');
+  const seat = [...document.querySelectorAll(`[data-player="${CSS.escape(from)}"]`)].find(visible);
+  const mine = from === room?.you && room?.game?.seat >= 0 ? $('#hand') : null;
+  const box = (seat || (visible(mine) ? mine : null))?.getBoundingClientRect();
+  const width = innerWidth;
+  if (box) return { x: box.left + box.width / 2, y: box.top + Math.min(box.height / 2, 40) };
+  return { x: width * (0.2 + Math.random() * 0.6), y: innerHeight - 90 };
+}
+
+function floatEmote(from, emoji) {
+  const layer = $('#emote-layer');
+  if (layer.childElementCount > 24) layer.firstElementChild.remove();
+  const sender = memberName(from);
+  const { x, y } = emoteOrigin(from);
+  const el = document.createElement('div');
+  el.className = `float-emote${emoji.length > 2 && !/\p{Extended_Pictographic}/u.test(emoji) ? ' word' : ''}`;
+  el.innerHTML = `<b>${esc(emoji)}</b>${sender ? `<small>${esc(sender.name)}</small>` : ''}`;
+  el.style.left = `${Math.min(Math.max(x, 32), innerWidth - 32)}px`;
+  el.style.top = `${y}px`;
+  layer.append(el);
+  const rise = Math.max(160, y - 40);
+  const sway = (Math.random() - 0.5) * 80;
+  const animation = reduceMotion.matches
+    ? el.animate({ opacity: [0, 1, 1, 0] }, { duration: 1800, easing: 'linear' })
+    : el.animate([
+      { transform: 'translate(-50%, 0) scale(.4)', opacity: 0 },
+      { transform: `translate(calc(-50% + ${sway * -0.4}px), -${rise * 0.15}px) scale(1.15)`, opacity: 1, offset: 0.12 },
+      { transform: `translate(calc(-50% + ${sway}px), -${rise * 0.6}px) scale(1)`, opacity: 1, offset: 0.65 },
+      { transform: `translate(calc(-50% + ${sway * 0.3}px), -${rise}px) scale(.9)`, opacity: 0 }
+    ], { duration: 2800 + Math.random() * 600, easing: 'cubic-bezier(.2,.7,.4,1)' });
+  animation.onfinish = () => el.remove();
+}
+
 function showEmote(from, emoji) {
   const name = memberName(from)?.name || 'Someone';
-  const bubble = document.querySelector(`[data-player="${CSS.escape(from)}"] .bubble`);
-  if (bubble) {
-    bubble.textContent = emoji;
-    bubble.classList.remove('pop');
-    void bubble.offsetWidth;
-    bubble.classList.add('pop');
-  }
+  floatEmote(from, emoji);
   if (from !== room?.you) status(`${name}: ${emoji}`, 'emote');
 }
 

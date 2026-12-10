@@ -597,3 +597,20 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
   .pack-stage.torn::before{animation:none!important;opacity:1;transform:none}
 }
 #pack-dialog:focus{outline:none}
+
+/* Spectators: pick whose hand to follow, and the followed hand is read-only. */
+.spectate{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:2px 4px}
+.spectate-label{font:800 .66rem var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.75;flex:0 0 auto}
+.spectate-pick{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px 0 8px;border-radius:999px;border:2px solid #ffffff22;background:#0a1f1ccc;color:inherit;font:700 .82rem inherit;cursor:pointer}
+.spectate-pick span{font-size:1.15rem}.spectate-pick small{font-weight:500;opacity:.7}
+.spectate-pick:hover{border-color:#ffffff55}
+.spectate-pick[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f44;cursor:default}
+.hand.watched .card{filter:saturate(.85)}
+.table-watchers{font:600 .74rem var(--mono);opacity:.8}
+
+/* Emotes float up over the whole screen. */
+.emote-layer{position:fixed;inset:0;z-index:50;pointer-events:none;overflow:hidden}
+.float-emote{position:absolute;display:grid;justify-items:center;gap:2px;transform:translate(-50%,0);opacity:0;will-change:transform,opacity}
+.float-emote b{font-size:2.4rem;line-height:1;filter:drop-shadow(0 4px 8px #0008)}
+.float-emote.word b{font:900 1.3rem var(--mono);padding:4px 12px;border-radius:14px;background:#fff;color:#1d1b2b;box-shadow:0 6px 16px #0007}
+.float-emote small{font:700 .66rem var(--mono);padding:1px 7px;border-radius:999px;background:#0b0918cc;color:#f4f8f6;white-space:nowrap}

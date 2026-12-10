@@ -192,6 +192,24 @@ export class Room {
     this.state = playing;
   }
 
+  // A spectator picks which seated player to follow. Their hand is shown read-only.
+  follow(id, target) {
+    if (!this.playing) throw new Error('No game is running.');
+    if (this.seats.includes(id)) throw new Error("You're playing in this game.");
+    const member = this.members.get(id);
+    if (!member || !this.seats.includes(target)) throw new Error('Pick a player at the table.');
+    member.follow = target;
+    this.broadcast();
+  }
+
+  // The seat a spectator follows: their pick if it's still seated, else the first person, else seat 0.
+  followSeat(member) {
+    const picked = this.seats.indexOf(member.follow);
+    if (picked >= 0) return picked;
+    const person = this.seats.findIndex(p => !this.members.get(p)?.bot);
+    return Math.max(0, person);
+  }
+
   act(id, action) {
     if (!this.playing) throw new Error('No game is running.');
     const seat = this.seats.indexOf(id);
@@ -298,13 +316,19 @@ export class Room {
       if (member.bot || !member.connected) continue;
       const socket = this.io.sockets.sockets.get(member.socketId);
       if (!socket) continue;
-      const seat = this.seats ? this.seats.indexOf(member.id) : -1;
-      socket.emit('room', {
-        ...lobby,
-        you: member.id,
-        game: this.state ? { id: this.liveId, gameNo: this.gameNo, seat, view: this.live.view(this.state, seat) } : null
-      });
+      socket.emit('room', { ...lobby, you: member.id, game: this.state ? this.gameFor(member) : null });
     }
+  }
+
+  gameFor(member) {
+    const seat = this.seats.indexOf(member.id);
+    const game = { id: this.liveId, gameNo: this.gameNo, seat };
+    if (seat >= 0) return { ...game, view: this.live.view(this.state, seat) };
+    // Spectators see the game through the player they follow, with nothing they can act on.
+    // The table comes from the no-seat view, so no game's turn or call options leak in; only the hand is theirs.
+    const watching = this.followSeat(member);
+    const view = this.live.view(this.state, -1);
+    return { ...game, watching, view: { ...view, hand: this.live.view(this.state, watching).hand ?? null } };
   }
 
   emote(id, emoji) {

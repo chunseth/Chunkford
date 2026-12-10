@@ -30,9 +30,36 @@ await call(alice, 'room:game', { gameId: 'spades' }).then(() => { throw new Erro
 for (const p of six.players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
 try { await call(bob, 'room:start'); throw new Error('non-host started'); } catch (e) { if (e.message === 'non-host started') throw e; }
 
+// Someone who joins mid-game watches: they follow a player's hand, can switch, can't act, and see emotes.
+async function checkSpectator() {
+  const dave = connect('dave-0000000000000000000');
+  let seen = null;
+  const emotes = [];
+  dave.on('room', room => { seen = room; });
+  for (const s of [dave, alice]) s.on('emote', e => emotes.push(e));
+  await call(dave, 'room:join', { code, profile: { name: 'Dave' } });
+  await new Promise(r => setTimeout(r, 60));
+  const g = seen.game;
+  if (!g || g.seat !== -1 || g.watching !== 0 || !Array.isArray(g.view.hand)) throw new Error('late joiner should watch seat 0');
+  if (seen.players.some(p => p.id === 'dave-0000000000000000000')) throw new Error('late joiner was seated');
+  await call(dave, 'room:follow', { target: 'bob-00000000000000000000' });
+  await new Promise(r => setTimeout(r, 60));
+  if (seen.game.watching !== 1 || seen.game.view.handSizes[1] !== seen.game.view.hand.length) throw new Error('follow did not switch to Bob');
+  if (seen.game.view.playable.length || seen.game.view.canCall) throw new Error('spectator view should have no actions');
+  await call(dave, 'game:act', { action: { type: 'draw' } }).then(() => { throw new Error('spectator acted'); }, e => { if (!/watching/.test(e.message)) throw e; });
+  await call(alice, 'room:follow', { target: 'bob-00000000000000000000' }).then(() => { throw new Error('player followed'); }, e => { if (!/playing/.test(e.message)) throw e; });
+  await call(dave, 'emote', { emoji: '🔥' });
+  await new Promise(r => setTimeout(r, 60));
+  if (emotes.filter(e => e.from === 'dave-0000000000000000000').length !== 2) throw new Error('spectator emote should reach players and spectators');
+  await call(dave, 'room:leave');
+  dave.close();
+  console.log('spectator ok');
+}
+
 async function playOut(gameId) {
   await call(alice, 'room:game', { gameId, options: { target: 200 } });
   await call(alice, 'room:start');
+  if (gameId === 'chunk') await checkSpectator();
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 40));
