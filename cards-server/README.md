@@ -1,8 +1,12 @@
 # Card room server
 
-Socket.io server for the Card Room page at `/cards/`. It holds the tables in memory (up to 16 players each), deals and checks every move, and runs the bots.
+Socket.io server for the Card Room page at `/cards/`. It holds the rooms in memory (up to 20 people each; when a game seats fewer, the first ones in the lobby play and the rest watch), deals and checks every move, and runs the bots.
 
 Games live in `games/`: Chunk, Spades, President, Oh Hell and BS, plus the dice games Liar’s Dice, Bunco, Pass the Chunk, Farkle and Yacht (shared helpers in `dice.js`). Each one exports `setup`, `legalActions`, `apply`, `botAction` and `view`. A game can also export `advance`, for pauses between tricks and hands; `botCall`, for BS’s call window; `seatsFor(n)`, to fill the table to a size it needs (Bunco seats tables of four); and `botDelay(state, peopleSeats)`, to speed up bots nobody is watching.
+
+A game can also split a big room into tables that play at the same time: set `roomMax` (people per room) above `maxPlayers` (people per table) and export `tableSizes(n)`, which returns the size of each table. Spades plays tables of four and Oh Hell splits at 8 or more. The room keeps a separate state and bot timer per table, spectators switch tables with `room:table`, and the game ends when every table is done, with each table's winners winning.
+
+Anyone can sit out the next game (`room:sit-out`) to free their seat, and anyone can ask to host (`host:request`), which the host answers with `host:answer`.
 
 ## Run it locally
 

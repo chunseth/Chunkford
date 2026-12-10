@@ -78,6 +78,10 @@ export default {
   name: 'Spades',
   minPlayers: 4,
   maxPlayers: 4,
+  // A big room plays at several tables of four at once. Bots fill the last table.
+  roomMax: 20,
+  seatsFor: n => Math.max(4, Math.ceil(n / 4) * 4),
+  tableSizes: n => Array(Math.ceil(n / 4)).fill(4),
   options: { target: [300, 200, 500] },
 
   setup(n, options = {}) {

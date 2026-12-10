@@ -605,7 +605,7 @@ function renderLobby() {
   $('#game-options').innerHTML = room.games.map(game => {
     const checked = game.id === room.gameId;
     const locked = host && !unlocked.has(game.id) && !checked;
-    const seats = game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`;
+    const seats = (game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`) + (game.tableMax ? `, up to ${game.tableMax} a table` : '');
     const label = locked ? 'Level up to unlock' : game.available ? seats : `Seats ${game.max}. Too many at the table.`;
     return `<label class="game-option ${checked ? 'on' : ''} ${locked ? 'locked' : ''} ${game.available ? '' : 'off'}" data-game="${game.id}" title="${label}">
       <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available || locked ? 'disabled' : ''}>
@@ -619,10 +619,16 @@ function renderLobby() {
   }
   const bots = Math.max(0, current.min - room.players.length);
   const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
+  // More people than seats: bots step aside first, then the first ones in the list play and the rest watch.
+  const over = Math.max(0, room.players.filter(p => !p.bot).length - current.max);
+  const overflow = over ? `${current.name} seats ${current.max}, so the last ${over === 1 ? 'person' : `${over} people`} in the list will watch.` : '';
   const lockedCount = host ? room.games.filter(game => !unlocked.has(game.id)).length : 0;
-  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
+  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : '', fill, overflow, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
+  $('#ask-host').hidden = host;
+  $('#ask-host').disabled = room.hostRequest?.id === room.you;
+  $('#ask-host').textContent = room.hostRequest?.id === room.you ? 'Asked to host' : 'Ask to host';
   if ($('#lobby-details').open) renderLobbyDetails();
   if ($('#seat-dialog').open) renderSeatActions();
 }
@@ -728,7 +734,8 @@ function playerChip(seat, extra = '') {
 function renderTable() {
   const { game } = room;
   const v = game.view;
-  $('#table-game').textContent = room.games.find(g => g.id === game.id)?.name || '';
+  const gameName = room.games.find(g => g.id === game.id)?.name || '';
+  $('#table-game').textContent = game.tables ? `${gameName} · Table ${game.table + 1} of ${game.tables.length}` : gameName;
   $('#table-code').textContent = room.code;
   $('#prompt').textContent = '';
   const watching = game.seat < 0;
@@ -764,6 +771,7 @@ function renderTable() {
   const watched = watching ? room.seats[viewSeat()] : null;
   $('#hand').setAttribute('aria-label', watched ? `${watched.name}’s hand` : 'Your hand');
   $('#hand').classList.toggle('watched', watching);
+  renderTablePicker();
   if (watching) renderSpectate();
   const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
   if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = watching ? `${turnName}’s turn.` : `Waiting for ${turnName}…`;
@@ -981,6 +989,28 @@ function renderBS(v, myTurn, watching) {
   }
   $('#actions').innerHTML = buttons.join('');
   $('#score-strip').innerHTML = `<p>Claims go A, 2, 3 … K, then back to A.${v.decks > 1 ? ' Two decks: up to 8 of each rank.' : ''}</p>`;
+}
+
+// A big room plays at several tables at once. Spectators, and players whose table has finished,
+// switch between tables here; a player can always come back to their own table.
+function renderTablePicker() {
+  const { game } = room;
+  if (!game.tables || game.over) return;
+  const mine = game.seat >= 0 ? game.table : game.myTable ?? -1;
+  if (mine >= 0 && !game.tables[mine].over) return;
+  if (mine === game.table && !$('#prompt').dataset.keep) {
+    $('#prompt').textContent = 'Your table is done. Watch the other tables while they finish.';
+    $('#prompt').dataset.keep = '1';
+  }
+  $('#actions').insertAdjacentHTML('beforeend', `<div class="spectate" role="group" aria-label="Choose a table to watch">
+    <span class="spectate-label">Table</span>
+    ${game.tables.map((table, t) => {
+      const people = table.players.filter(p => !p.bot).map(p => p.name);
+      const who = people.length ? people.join(', ') : 'Bots';
+      return `<button type="button" class="spectate-pick table-pick" data-table="${t}" aria-pressed="${t === game.table}" title="${esc(who)}">
+        ${t === mine ? 'Yours' : `Table ${t + 1}`}<small>${table.over ? 'done' : esc(who)}</small></button>`;
+    }).join('')}
+  </div>`);
 }
 
 // Spectators pick whose hand to follow. It sits where a player's action buttons would go.
@@ -1489,6 +1519,11 @@ $('#opponents').addEventListener('click', event => {
   if (button) act({ type: 'catch', target: Number(button.dataset.catch) });
 });
 $('#actions').addEventListener('click', event => {
+  const table = event.target.closest('[data-table]');
+  if (table && table.getAttribute('aria-pressed') !== 'true') {
+    table.parentElement.querySelectorAll('[data-table]').forEach(b => b.setAttribute('aria-pressed', String(b === table)));
+    call('room:table', { table: Number(table.dataset.table) }).catch(error => status(error.message, 'error'));
+  }
   const follow = event.target.closest('[data-follow]');
   if (follow && follow.getAttribute('aria-pressed') !== 'true') {
     follow.parentElement.querySelectorAll('[data-follow]').forEach(b => b.setAttribute('aria-pressed', String(b === follow)));
@@ -2008,8 +2043,30 @@ function closeWaitingForGame() {
   $('#table-waiting').hidden = !(game && game.seat < 0);
 }
 
+// Sitting out frees your seat for the next game; you watch until you sit back in.
+const sittingOut = () => Boolean(memberName(room?.you)?.sitOut);
+function renderSeatControls() {
+  const out = sittingOut();
+  for (const [id, label] of [['#sit-out', out ? 'Play next game' : 'Sit out next game'], ['#table-sit-out', out ? 'Play next' : 'Sit out next']]) {
+    $(id).textContent = label;
+    $(id).setAttribute('aria-pressed', String(out));
+  }
+  // Someone asked the host to hand over hosting. Only the host sees the prompt.
+  const request = isHost() ? room.hostRequest : null;
+  $('#host-request').hidden = !request;
+  if (request) $('#host-request-text').textContent = `${request.name} wants to host. Hand it over?`;
+}
+for (const id of ['#sit-out', '#table-sit-out']) {
+  $(id).addEventListener('click', () => call('room:sit-out', { on: !sittingOut() }).catch(error => status(error.message, 'error')));
+}
+$('#ask-host').addEventListener('click', () => call('host:request').then(() => status('Asked the host to hand over hosting.')).catch(error => status(error.message, 'error')));
+$('#host-yes').addEventListener('click', () => call('host:answer', { accept: true }).catch(error => status(error.message, 'error')));
+$('#host-no').addEventListener('click', () => call('host:answer', { accept: false }).catch(error => status(error.message, 'error')));
+
 function render() {
   closeWaitingForGame();
+  if (room) renderSeatControls();
+  else $('#host-request').hidden = true;
   const game = room?.game;
   const pendingResult = game?.view.over && results.has(game.gameNo) && seenResult !== game.gameNo;
   const atTable = Boolean(room?.playing || pendingResult);

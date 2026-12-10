@@ -108,6 +108,8 @@
               <p class="seat-row"><span id="seat-note" class="hint"></span><button class="quiet" id="lobby-rules" type="button" aria-haspopup="dialog">How to play</button><button class="quiet" id="lobby-waiting" type="button" aria-haspopup="dialog">Play while you wait</button></p>
               <div class="lobby-actions">
                 <button class="button ghost" id="add-bot" type="button">Add bot</button>
+                <button class="button ghost" id="sit-out" type="button" aria-pressed="false">Sit out next game</button>
+                <button class="quiet" id="ask-host" type="button">Ask to host</button>
                 <button class="button primary" id="start" type="button">Start game</button>
                 <p id="wait-note" class="hint" hidden>Waiting for the host to start.</p>
               </div>
@@ -133,6 +135,11 @@
     </div>
 
     <div id="emote-layer" class="emote-layer" aria-hidden="true"></div>
+    <div id="host-request" class="host-request" role="status" hidden>
+      <p id="host-request-text"></p>
+      <button class="button primary" id="host-yes" type="button">Make host</button>
+      <button class="button ghost" id="host-no" type="button">Keep hosting</button>
+    </div>
     <section id="table" class="cr-table" hidden aria-label="Card table">
       <div class="table-bar wrap">
         <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span> <span class="table-watchers" id="table-watchers" hidden></span></p>
@@ -140,6 +147,7 @@
           <button class="quiet" id="table-help" type="button" aria-haspopup="dialog">How to play</button>
           <button class="quiet" id="table-waiting" type="button" aria-haspopup="dialog" hidden>Solo games</button>
           <button class="quiet" id="show-reactions" type="button" aria-haspopup="dialog">React</button>
+          <button class="quiet" id="table-sit-out" type="button" aria-pressed="false">Sit out next</button>
           <button class="quiet" id="leave-table" type="button">Leave</button>
         </div>
       </div>

@@ -46,6 +46,7 @@ await new Promise(r => bankServer.once('listening', r));
 const port = 3999;
 const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02',
   CHIPS_SECRET: 'smoke-secret', SUPABASE_URL: `http://localhost:${bankServer.address().port}` }, stdio: 'inherit' });
+process.on('exit', () => server.kill());
 await new Promise(r => setTimeout(r, 600));
 const url = `http://localhost:${port}`;
 const connect = id => io(url, { auth: { id }, transports: ['websocket'] });
@@ -69,8 +70,8 @@ carol.close();
 for (let i = 0; i < 4; i++) await call(alice, 'room:bot');
 await new Promise(r => setTimeout(r, 100));
 const six = latest.get('alice');
-if (six.players.length !== 6 || six.games.find(g => g.id === 'spades').available) throw new Error('spades should be closed at 6');
-await call(alice, 'room:game', { gameId: 'spades' }).then(() => { throw new Error('spades allowed at 6'); }, e => { if (!/seats 4/.test(e.message)) throw e; });
+if (six.players.length !== 6 || six.games.find(g => g.id === 'oh-hell').max !== 20 || six.games.find(g => g.id === 'spades').tableMax !== 4) throw new Error('spades and oh hell should split into tables');
+if (!six.games.find(g => g.id === 'spades').available || six.games.find(g => g.id === 'farkle').max !== 8) throw new Error('spades should open at 6, farkle stays one table');
 for (const p of six.players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
 try { await call(bob, 'room:start'); throw new Error('non-host started'); } catch (e) { if (e.message === 'non-host started') throw e; }
 
@@ -114,10 +115,11 @@ async function checkSpectator() {
 }
 
 let spectator = null;
-async function playOut(gameId) {
+async function playOut(gameId, onStart) {
   await call(alice, 'room:game', { gameId, options: { target: 200 } });
   await call(alice, 'room:start');
   if (gameId === 'chunk') spectator = await checkSpectator();
+  if (onStart) await onStart();
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 40));
@@ -170,15 +172,97 @@ await playOut('chunk');
 for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'bunco']) await playOut(id);
 // Bunco filled the table to four with bots.
 if (latest.get('alice').seats.length !== 4) throw new Error('bunco should seat 4');
+
+// Big rooms: Spades splits 7 into two tables of four (a bot fills the second), and they play at the same time.
+// Oh Hell keeps 7 at one table and splits 8 into two tables of four. A spectator switches between tables.
+for (const p of latest.get('alice').players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
+for (let i = 0; i < 5; i++) await call(alice, 'room:bot');
+let erin = null;
+await playOut('spades', async () => {
+  await new Promise(r => setTimeout(r, 60));
+  const a = latest.get('alice');
+  if (a.game.tables?.length !== 2 || a.seats.length !== 4 || a.game.table !== 0) throw new Error('spades at 7 should split into 2 tables of 4');
+  if (!a.game.tables.every(t => t.players.length === 4)) throw new Error('each spades table seats 4');
+  erin = connect('erin-0000000000000000000');
+  let seen = null;
+  erin.on('room', room => { seen = room; });
+  await call(erin, 'room:join', { code, profile: { name: 'Erin' } });
+  await new Promise(r => setTimeout(r, 60));
+  if (seen.game.seat !== -1 || seen.game.table !== 0) throw new Error('spectator should start at the table with people');
+  await call(erin, 'room:table', { table: 1 });
+  await new Promise(r => setTimeout(r, 60));
+  const second = a.game.tables[1].players.map(p => p.id);
+  if (seen.game.table !== 1 || seen.seats.map(p => p.id).join() !== second.join() || !Array.isArray(seen.game.view.hand)) throw new Error('spectator should see table 2');
+  await call(erin, 'room:follow', { target: second[2] });
+  await new Promise(r => setTimeout(r, 60));
+  if (seen.game.table !== 1 || seen.game.watching !== 2) throw new Error('follow should pick a seat at table 2');
+  await call(erin, 'room:follow', { target: 'bob-00000000000000000000' });
+  await new Promise(r => setTimeout(r, 60));
+  if (seen.game.table !== 0 || seen.game.watching !== 1) throw new Error('following Bob should move to his table');
+  await call(erin, 'room:table', { table: 5 }).then(() => { throw new Error('bad table allowed'); }, e => { if (!/Pick a table/.test(e.message)) throw e; });
+  await call(alice, 'room:table', { table: 1 }).then(() => { throw new Error('player switched tables'); }, e => { if (!/playing/.test(e.message)) throw e; });
+  await call(erin, 'bet:place', { target: second[0], stake: 5 });
+  console.log('multi-table spectator ok');
+  await call(erin, 'room:leave');
+  erin.close();
+});
+{
+  const r = results.at(-1);
+  if (latest.get('alice').history[0].game !== 'Spades' || !r || r[1] !== 'Spades' || r[2] !== 'won their tables') throw new Error('multi-table spades should end with one result');
+}
+// Spades added a bot to fill its second table, so 8 are left for Oh Hell.
+await playOut('oh-hell', async () => {
+  await new Promise(r => setTimeout(r, 60));
+  const g = latest.get('alice').game;
+  if (g.tables?.length !== 2 || g.tables.some(t => t.players.length !== 4)) throw new Error('oh hell at 8 should split into 2 tables of 4');
+});
+await call(alice, 'room:remove', { target: latest.get('alice').players.findLast(p => p.bot).id });
+await playOut('oh-hell', async () => {
+  await new Promise(r => setTimeout(r, 60));
+  if (latest.get('alice').game.tables) throw new Error('oh hell at 7 should be one table');
+});
+
+// A room takes 20. When more people are in the lobby than a game seats, the first ones play and the rest watch.
+// Anyone can sit out the next game, and anyone can ask the host to hand over hosting.
+{
+  const people = Array.from({ length: 10 }, (_, i) => connect(`crowd-${i}-0000000000000000`));
+  const views = new Map();
+  people.forEach((s, i) => s.on('room', room => views.set(i, room)));
+  const { code: crowd } = await call(people[0], 'room:create', { profile: { name: 'P0' } });
+  for (let i = 1; i < 10; i++) await call(people[i], 'room:join', { code: crowd, profile: { name: `P${i}` } });
+  await call(people[3], 'room:sit-out', { on: true });
+  await new Promise(r => setTimeout(r, 60));
+  const lobby = views.get(0);
+  if (lobby.players.length !== 9 || !lobby.watchers.find(w => w.name === 'P3')?.sitOut) throw new Error('sitting out should free the seat');
+  await call(people[0], 'room:game', { gameId: 'yacht' });
+  await call(people[0], 'room:start');
+  await new Promise(r => setTimeout(r, 60));
+  const seated = views.get(0).seats.map(p => p.name);
+  if (seated.join() !== 'P0,P1,P2,P4,P5,P6,P7,P8') throw new Error(`first 8 should play yacht, got ${seated}`);
+  if (views.get(9).game.seat !== -1 || views.get(3).game.seat !== -1) throw new Error('the 9th person and the sitter should watch');
+  await call(people[0], 'host:request').then(() => { throw new Error('host asked for host'); }, e => { if (!/already/.test(e.message)) throw e; });
+  await call(people[5], 'host:request');
+  await new Promise(r => setTimeout(r, 60));
+  if (views.get(0).hostRequest?.name !== 'P5') throw new Error('host should see the request');
+  await call(people[5], 'host:answer', { accept: true }).then(() => { throw new Error('non-host answered'); }, e => { if (!/Only the host/.test(e.message)) throw e; });
+  await call(people[0], 'host:answer', { accept: true });
+  await new Promise(r => setTimeout(r, 60));
+  if (views.get(0).hostId !== 'crowd-5-0000000000000000' || views.get(0).hostRequest) throw new Error('host should hand over');
+  await call(people[3], 'room:sit-out', { on: false });
+  await new Promise(r => setTimeout(r, 60));
+  if (views.get(3).players.at(-1).name !== 'P3') throw new Error('P3 should be back in the lobby list');
+  console.log('crowd, sit out and host request ok');
+  people.forEach(s => s.close());
+}
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 20) throw new Error(`expected 20 result events, got ${results.length}`);
+if (results.length !== 26) throw new Error(`expected 26 result events, got ${results.length}`);
 
 // Chips: every game paid places into the bank once, and each person heard their own balance.
 const paid = bank.calls.filter(c => c.fn === 'card_srv_pay').flatMap(c => c.p_items);
 if (new Set(paid.map(i => i.ref)).size !== paid.length) throw new Error('a payout was sent twice');
-if (paid.some(i => !['Alice', 'Bob', 'Dave'].includes(i.name))) throw new Error('only people get paid');
+if (paid.some(i => !['Alice', 'Bob', 'Dave', 'Erin'].includes(i.name))) throw new Error('only people get paid');
 if (!paid.filter(i => i.ref.startsWith('game:')).length) throw new Error('games should pay places');
 const lastAlice = chipEvents.filter(([n]) => n === 'alice').pop()?.[1];
 if (lastAlice !== balance('alice')) throw new Error(`Alice was told ${lastAlice}, the bank has ${balance('alice')}`);
