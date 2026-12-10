@@ -1,6 +1,6 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
-import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars } from '../progress.js';
+import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS } from '../progress.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
 import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './catalog.js';
@@ -78,9 +78,11 @@ assert.throws(() => buy(p, 'emotes', 'faces'), /already/);
 assert.throws(() => buy(p, 'backs', 'gold'), /more chips/);
 assert.throws(() => buy(p, 'games', 'bs'), /isn’t for sale/);
 assert.equal(p.chips, 60);
-p.chips = 300;
+p.chips = 400;
 assert.equal(buy(p, 'backs', 'holo'), 100, 'Holo costs 100');
-assert.equal(buy(p, 'backs', 'plaid'), 50);
+assert.equal(buy(p, 'backs', 'plaid'), 30);
+assert.equal(buy(p, 'backs', 'circuit'), 50);
+assert.equal(buy(p, 'backs', 'koi'), 65);
 assert.equal(buy(p, 'backs', 'marble'), 65);
 assert.throws(() => buy(p, 'backs', 'red'), /isn’t for sale/, 'starter backs are free');
 
@@ -140,5 +142,20 @@ for (const pack of EMOTE_PACKS) {
   for (const e of pack.emotes) assert.equal([...seg.segment(e)].length, 1, `${pack.id} ${e}`);
   if (pack !== STARTER_EMOTE_PACK) assert.ok(pack.price > 0, pack.id);
 }
+
+// Every badge has a tier, and claiming pays it once.
+for (const b of BADGES) assert.ok(TIERS[b.tier], `${b.id} has a tier`);
+p = load();
+p.badges['sp-boston'] = 1;
+assert.deepEqual(unclaimed(p).map(b => b.id), ['sp-boston']);
+let c = claimBadge(p, 'sp-boston', noon);
+assert.equal(c.chips, 100);
+assert.equal(c.xp, 200);
+assert.equal(p.chips, 100);
+assert.equal(c.levelUp, true, '200 XP from 0 is level 2');
+assert.equal(c.rewards.length, 1);
+assert.equal(claimBadge(p, 'sp-boston', noon), null, 'claim once');
+assert.equal(claimBadge(p, 'ch-big', noon), null, 'not earned yet');
+assert.equal(unclaimed(p).length, 0);
 
 console.log(`ok: ${BADGES.length} badges, XP, chips, store and reward pool pass`);

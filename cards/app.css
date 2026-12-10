@@ -199,6 +199,10 @@ html:has(body.cr){overflow:hidden;overscroll-behavior:none}
 .badges li.earned{background:linear-gradient(135deg,#ffd23f26,#ff7a451a);border-color:#ffd23f80;color:var(--soft)}
 .badges li.earned::before{content:"★";background:radial-gradient(circle at 35% 30%,#fff3b0,var(--gold) 55%,#c48a00);color:#4a3200;font-size:.9rem;filter:none;opacity:1;box-shadow:0 0 14px #ffd23f88}
 .badges li.earned b{color:var(--gold)}
+.badges .tier{font-size:.72rem;color:var(--muted)}
+.badges .claim{justify-self:start;margin-top:4px;padding:4px 10px;border-radius:999px;border:1px solid #ffd23f80;background:var(--gold);color:#3a2600;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer}
+.badges .claim:hover{filter:brightness(1.08)}
+.badges .claim:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* ---------- Lobby ---------- */
 .cr-lobby{display:grid;gap:12px}
@@ -312,6 +316,11 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 .back-checker{background:url(/cards/backs/back-checker.svg) center/cover no-repeat,#f4eedd!important}
 .back-marble{background:url(/cards/backs/back-marble.svg) center/cover no-repeat,#0d0d10!important}
 .back-denim{background:url(/cards/backs/back-denim.svg) center/cover no-repeat,#2c4a80!important}
+.back-stained{background:url(/cards/backs/back-stained.svg) center/cover no-repeat,#151214!important}
+.back-botanical{background:url(/cards/backs/back-botanical.svg) center/cover no-repeat,#f2e8d2!important}
+.back-circuit{background:url(/cards/backs/back-circuit.svg) center/cover no-repeat,#0b2a1f!important}
+.back-koi{background:url(/cards/backs/back-koi.svg) center/cover no-repeat,#166a80!important}
+.back-mosaic{background:url(/cards/backs/back-mosaic.svg) center/cover no-repeat,#1d3557!important}
 .back-holo{background:linear-gradient(115deg,transparent 30%,#ff3b5c55 38%,#ffe14a66 44%,#4be38a55 50%,#35b8ff66 56%,#b25bff55 62%,transparent 70%) 0 0/250% 250%,url(/cards/backs/back-holo.svg) center/cover no-repeat,#ffffff1a!important;backdrop-filter:blur(3px);animation:holo 5s ease-in-out infinite alternate}
 @keyframes holo{to{background-position:100% 100%,center,0 0}}
 @media(prefers-reduced-motion:reduce){.back-holo{animation:none}}
