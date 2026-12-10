@@ -1,4 +1,5 @@
-import { EMOJIS, BACKS, BADGES, levelOf, levelStart, load, save, record } from './progress.js';
+import { EMOJIS, BADGES, levelOf, levelStart, load, save, record } from './progress.js';
+import { CARD_BACKS, EMOTE_PACKS, STARTER_BACKS } from './rewards/catalog.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -6,7 +7,7 @@ const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;',
 const SUIT = { S: { sym: '♠', name: 'spades' }, H: { sym: '♥', name: 'hearts' }, D: { sym: '♦', name: 'diamonds' }, C: { sym: '♣', name: 'clubs' } };
 const RANK = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 const RANK_NAME = { 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' };
-const EMOTES = ['👍', '😂', '😮', '😤', '🔥', '👏', 'GG', '🙈'];
+const STARTER_EMOTES = { id: 'starter', name: 'Starter', emotes: ['👍', '😂', '😮', '😤', '🔥', '👏', 'GG', '🙈'] };
 const rankOf = card => Number(card.slice(1));
 const suitOf = card => card[0];
 const cardLabel = card => `${RANK_NAME[rankOf(card)] || rankOf(card)} of ${SUIT[suitOf(card)].name}`;
@@ -42,6 +43,7 @@ let socket = null;
 let room = null;
 let seenResult = 0;
 let pendingWild = null;
+let profileUpdatePending = false;
 const results = new Map();
 
 const status = (text, kind = '') => { const el = $('#status'); el.textContent = text; el.dataset.kind = kind; };
@@ -63,10 +65,15 @@ async function connect() {
   if (socket) return socket;
   await loadClient();
   socket = window.io(SERVER, { auth: { id: myId }, transports: ['websocket', 'polling'] });
-  socket.on('room', next => { room = next; render(); });
+  socket.on('room', next => {
+    if (room?.code !== next.code) selectTab('play');
+    room = next;
+    render();
+  });
   socket.on('result', result => {
     results.set(result.gameNo, { result, earned: record(profile, result, myId) });
     renderProfile();
+    if (room?.game?.view.over && room.game.gameNo === result.gameNo) render();
   });
   socket.on('emote', ({ from, emoji }) => showEmote(from, emoji));
   socket.on('disconnect', () => { if (room) status('Connection lost. Reconnecting…', 'warn'); });
@@ -99,57 +106,166 @@ function goHome(error) {
   room = null;
   sessionStorage.removeItem('chunkford.cards.room');
   history.replaceState(null, '', '/cards/');
+  selectTab('menu');
   render();
-  if (error) status(error.message, 'error');
+  status(error?.message || '', error ? 'error' : '');
 }
 
-/* ---------- Home: profile and joining ---------- */
+/* ---------- Player and collection ---------- */
+
+const ownedPacks = () => EMOTE_PACKS.filter(pack => profile.owned.emotes.includes(pack.id));
+const ownedBacks = () => [...STARTER_BACKS, ...CARD_BACKS.filter(back => profile.owned.backs.includes(back.id))];
+const emoteSets = () => [STARTER_EMOTES, ...ownedPacks()];
+const selectedEmoteSet = () => emoteSets().find(set => set.id === profile.emoteSet) || STARTER_EMOTES;
+const ownedAvatars = () => [...new Set([...EMOJIS, ...ownedPacks().flatMap(pack => pack.emotes)])];
 
 function renderProfile() {
   const level = levelOf(profile.xp);
-  $('#emoji-options').innerHTML = EMOJIS.map(e => `<label class="chip"><input type="radio" name="emoji" value="${e}" ${e === profile.emoji ? 'checked' : ''}><span>${e}</span></label>`).join('');
-  $('#back-options').innerHTML = BACKS.map(b => {
-    const locked = level < b.level;
-    return `<label class="chip back-chip ${locked ? 'locked' : ''}"><input type="radio" name="back" value="${b.id}" ${b.id === profile.back ? 'checked' : ''} ${locked ? 'disabled' : ''}>
-      <span class="mini-back back-${b.id}" aria-hidden="true"></span><span class="chip-text">${b.name}${locked ? ` · level ${b.level}` : ''}</span></label>`;
-  }).join('');
-  const start = levelStart(level), next = levelStart(level + 1);
-  $('#level').innerHTML = `<div class="level-row"><b>Level ${level}</b><span>${profile.xp - start} / ${next - start} XP</span></div>
-    <div class="meter" role="progressbar" aria-label="Progress to level ${level + 1}" aria-valuemin="0" aria-valuemax="${next - start}" aria-valuenow="${profile.xp - start}"><i style="width:${((profile.xp - start) / (next - start)) * 100}%"></i></div>
-    <p class="hint">${profile.games} games · ${profile.wins} wins${profile.streak > 1 ? ` · ${profile.streak} win streak` : ''}</p>`;
+  const start = levelStart(level);
+  const earned = profile.xp - start;
+  const needed = levelStart(level + 1) - start;
+  const meter = $('#player-meter');
+  $('#edit-avatar').textContent = profile.emoji;
+  $('#player-name').textContent = profile.name || 'Choose name';
+  $('#player-level').textContent = `Level ${level}`;
+  $('#player-xp').textContent = `${earned} / ${needed} XP`;
+  $('#player-chips').textContent = profile.chips.toLocaleString();
+  meter.setAttribute('aria-label', `Experience to level ${level + 1}`);
+  meter.setAttribute('aria-valuenow', earned);
+  meter.setAttribute('aria-valuemax', needed);
+  meter.firstElementChild.style.width = `${earned / needed * 100}%`;
+  $('#profile-stats').textContent = `${profile.xp.toLocaleString()} total XP · ${profile.games} ${profile.games === 1 ? 'game' : 'games'} · ${profile.wins} ${profile.wins === 1 ? 'win' : 'wins'}${profile.streak > 1 ? ` · ${profile.streak} win streak` : ''}`;
+
+  const backs = ownedBacks();
+  const activeBack = backs.find(back => back.id === profile.back) || backs[0];
+  $('#back-options').innerHTML = backs.map(back => `<label class="back-choice">
+    <input type="radio" name="back" value="${back.id}" ${back === activeBack ? 'checked' : ''}>
+    <span class="back-preview back-${back.id}" aria-hidden="true"></span><b>${esc(back.name)}</b></label>`).join('');
+  const activeSet = selectedEmoteSet();
+  $('#emote-sets').innerHTML = emoteSets().map(set => `<label class="emote-choice">
+    <input type="radio" name="emote-set" value="${set.id}" ${set.id === activeSet.id ? 'checked' : ''}>
+    <b>${esc(set.name)}</b><span>${set.emotes.map(esc).join(' ')}</span></label>`).join('');
+
   const have = BADGES.filter(b => profile.badges[b.id]).length;
-  $('#badge-count').textContent = `${have} of ${BADGES.length}`;
-  $('#badges').innerHTML = BADGES.map(b => `<li class="${profile.badges[b.id] ? 'earned' : ''}"><b>${b.name}</b><span>${b.text}</span></li>`).join('');
+  $('#badge-count').textContent = `${have} / ${BADGES.length} earned`;
+  $('#badges').innerHTML = BADGES.map(b => `<li class="${profile.badges[b.id] ? 'earned' : ''}"><b>${esc(b.name)}</b><span>${esc(b.text)}</span></li>`).join('');
 }
 
-function readProfile() {
-  const form = $('#profile-form');
-  profile.name = $('#name').value.replace(/\s+/g, ' ').trim().slice(0, 20);
-  profile.emoji = form.elements.emoji.value || profile.emoji;
-  profile.back = form.elements.back.value || profile.back;
+async function updatePlayer(changes) {
+  if (profileUpdatePending) throw new Error('Already saving your profile.');
+  if (room) {
+    profileUpdatePending = true;
+    try {
+      await call('room:join', { code: room.code, profile: { ...publicProfile(), ...changes } });
+    } finally {
+      profileUpdatePending = false;
+    }
+  }
+  Object.assign(profile, changes);
   save(profile);
+  renderProfile();
 }
 
-function nameError(text) {
-  const el = $('#name-error');
-  el.hidden = !text;
-  el.textContent = text || '';
-  $('#name').setAttribute('aria-invalid', text ? 'true' : 'false');
-  if (text) { $('#name').setAttribute('aria-describedby', 'name-error'); $('#name').focus(); }
+function fieldError(id, text = '') {
+  const message = $(`#${id}-error`);
+  message.hidden = !text;
+  message.textContent = text;
+  if (id === 'name') $('#name').setAttribute('aria-invalid', String(Boolean(text)));
 }
 
-$('#profile-form').addEventListener('change', () => { readProfile(); renderProfile(); });
+function openNameDialog(error) {
+  $('#name-title').textContent = profile.name ? 'Change your player name' : 'Choose your player name';
+  $('#name').value = profile.name;
+  $('#name-cancel').hidden = !profile.name;
+  fieldError('name', error);
+  if (!$('#name-dialog').open) $('#name-dialog').showModal();
+  $('#name').select();
+}
+
+function bindPlayerDialog(id, update) {
+  const form = $(`#${id}-form`);
+  const dialog = $(`#${id}-dialog`);
+  $(`#${id}-cancel`).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => {
+    if (!profile.name || form.getAttribute('aria-busy') === 'true') event.preventDefault();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (form.getAttribute('aria-busy') === 'true') return;
+    fieldError(id);
+    form.setAttribute('aria-busy', 'true');
+    const buttons = form.querySelectorAll('button');
+    buttons.forEach(button => { button.disabled = true; });
+    try {
+      await update();
+      dialog.close();
+    } catch (error) {
+      fieldError(id, error.message);
+      if (id === 'name') $('#name').focus();
+    } finally {
+      form.removeAttribute('aria-busy');
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  });
+}
+
+$('#edit-name').addEventListener('click', () => openNameDialog());
+$('#name').addEventListener('input', () => fieldError('name'));
+bindPlayerDialog('name', async () => {
+  const name = $('#name').value.replace(/\s+/g, ' ').trim().slice(0, 20);
+  if (!name) throw new Error('Enter the name your friends will see.');
+  if (name !== profile.name) await updatePlayer({ name });
+});
+
+$('#edit-avatar').addEventListener('click', () => {
+  const avatars = ownedAvatars();
+  const active = avatars.includes(profile.emoji) ? profile.emoji : avatars[0];
+  $('#emoji-options').innerHTML = avatars.map(emoji => `<label class="emoji-choice">
+    <input type="radio" name="emoji" value="${esc(emoji)}" ${emoji === active ? 'checked' : ''}><span>${esc(emoji)}</span></label>`).join('');
+  fieldError('avatar');
+  $('#avatar-dialog').showModal();
+  $('#emoji-options input:checked').focus();
+});
+bindPlayerDialog('avatar', async () => {
+  const emoji = $('#avatar-form').elements.emoji.value;
+  if (emoji !== profile.emoji && ownedAvatars().includes(emoji)) await updatePlayer({ emoji });
+});
+
+$('#back-options').addEventListener('change', async event => {
+  const back = event.target.value;
+  if (!ownedBacks().some(item => item.id === back)) return;
+  const options = [...$('#back-options').querySelectorAll('input')];
+  options.forEach(input => { input.disabled = true; });
+  try { await updatePlayer({ back }); }
+  catch (error) { renderProfile(); status(error.message, 'error'); }
+  $('#back-options input:checked')?.focus();
+});
+$('#emote-sets').addEventListener('change', event => {
+  const emoteSet = event.target.value;
+  if (emoteSets().some(set => set.id === emoteSet)) {
+    profile.emoteSet = emoteSet;
+    save(profile);
+  }
+});
+
+/* ---------- Hosting and joining ---------- */
+
 $('#code').addEventListener('input', event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z]/g, ''); });
-$('#profile-form').addEventListener('submit', async event => {
+$('#code').addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing) return;
   event.preventDefault();
+  $('#room-form').requestSubmit($('#join'));
+});
+$('#room-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (event.currentTarget.getAttribute('aria-busy') === 'true') return;
   const intent = event.submitter?.value || ($('#code').value ? 'join' : 'host');
-  readProfile();
-  nameError('');
-  if (!profile.name) return nameError('Pick a name so friends know who you are.');
+  if (!profile.name) return openNameDialog();
   const code = $('#code').value;
   if (intent === 'join' && code.length !== 4) { status('Enter the 4-letter table code.', 'error'); return $('#code').focus(); }
-  const button = event.submitter || $('#host');
-  button.disabled = true;
+  const form = event.currentTarget;
+  form.setAttribute('aria-busy', 'true');
+  $('#host').disabled = $('#join').disabled = true;
   status(intent === 'host' ? 'Setting up your table…' : 'Joining…');
   try {
     await connect();
@@ -157,11 +273,13 @@ $('#profile-form').addEventListener('submit', async event => {
     sessionStorage.setItem('chunkford.cards.room', res.code);
     history.replaceState(null, '', `/cards/r/${res.code}`);
     status('');
+    if (!$('#play-page').hidden) $('#play-page').focus();
   } catch (error) {
-    if (error.code === 'name-taken') { status(''); nameError(error.message); }
+    if (error.code === 'name-taken') { status(''); openNameDialog(error.message); }
     else status(error.message, 'error');
   } finally {
-    button.disabled = false;
+    form.removeAttribute('aria-busy');
+    $('#host').disabled = $('#join').disabled = false;
   }
 });
 
@@ -277,7 +395,7 @@ function renderTable() {
   const v = game.view;
   $('#table-game').textContent = game.id === 'spades' ? 'Spades' : 'Chunk';
   $('#table-code').textContent = room.code;
-  $('#emotes').innerHTML = EMOTES.map(e => `<button type="button" data-emote="${e}" aria-label="Send ${e}">${e}</button>`).join('');
+  $('#emotes').innerHTML = selectedEmoteSet().emotes.map(e => `<button type="button" data-emote="${esc(e)}" aria-label="Send ${esc(e)}">${esc(e)}</button>`).join('');
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
   if (game.id === 'spades') renderSpades(v, myTurn, watching);
@@ -440,20 +558,98 @@ $('#result-dialog').addEventListener('close', render);
 
 /* ---------- View switching ---------- */
 
-function render() {
-  const view = !room ? 'home' : room.playing || (room.game?.view.over && seenResult !== room.game.gameNo) ? 'table' : 'lobby';
-  for (const id of ['home', 'lobby', 'table']) $(`#${id}`).hidden = id !== view;
-  document.body.dataset.view = view;
-  if (view === 'home') renderProfile();
-  if (view === 'lobby') renderLobby();
-  if (view === 'table') renderTable();
+const tabs = [...$('#game-dock').querySelectorAll('[role="tab"]')];
+let activeTab = tabs.findIndex(tab => tab.id === 'tab-menu');
+
+function selectTab(name, focus = false) {
+  const next = tabs.findIndex(tab => tab.id === `tab-${name}`);
+  if (next !== activeTab) {
+    activeTab = next;
+    tabs.forEach((tab, index) => {
+      const selected = index === activeTab;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+    });
+    window.scrollTo(0, 0);
+  }
+  if (focus) tabs[activeTab].focus();
 }
 
-$('#name').value = profile.name;
-const linked = location.pathname.match(/^\/cards\/r\/([A-Za-z]{4})/)?.[1] || params.get('r');
-if (linked) {
-  $('#code').value = linked.toUpperCase();
-  status(`You’re joining table ${linked.toUpperCase()}. Pick a name, then press Join.`);
+function selectTabAt(index, focus) {
+  selectTab(tabs[index].id.slice(4), focus);
 }
+
+$('#game-dock').addEventListener('click', event => {
+  const tab = event.target.closest('[role="tab"]');
+  if (tab) selectTab(tab.id.slice(4));
+});
+$('#game-dock').addEventListener('keydown', event => {
+  if (!event.target.matches('[role="tab"]')) return;
+  const last = tabs.length - 1;
+  const next = { ArrowLeft: activeTab === 0 ? last : activeTab - 1,
+    ArrowRight: activeTab === last ? 0 : activeTab + 1, Home: 0, End: last }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  selectTabAt(next, true);
+});
+
+const menuPages = $('#menu-pages');
+let swipe = null;
+menuPages.addEventListener('touchstart', event => {
+  swipe = null;
+  if (event.touches.length !== 1 || event.target.closest('input, select, button, a, label')) return;
+  const { identifier, clientX, clientY } = event.touches[0];
+  swipe = { identifier, clientX, clientY };
+}, { passive: true });
+menuPages.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+menuPages.addEventListener('touchend', event => {
+  if (!swipe) return;
+  const start = swipe;
+  swipe = null;
+  const end = [...event.changedTouches].find(touch => touch.identifier === start.identifier);
+  if (!end) return;
+  const dx = end.clientX - start.clientX;
+  const dy = end.clientY - start.clientY;
+  if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+  const next = activeTab - Math.sign(dx);
+  if (next < 0 || next >= tabs.length) return;
+  selectTabAt(next);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const page = document.getElementById(tabs[next].getAttribute('aria-controls'));
+    page.animate({ transform: [`translateX(${-Math.sign(dx) * 20}px)`, 'none'] }, { duration: 150, easing: 'ease-out' });
+  }
+}, { passive: true });
+
+$('#go-to-menu').addEventListener('click', () => selectTab('menu', true));
+$('#return-to-play').addEventListener('click', () => selectTab('play', true));
+
+function render() {
+  const game = room?.game;
+  const pendingResult = game?.view.over && results.has(game.gameNo) && seenResult !== game.gameNo;
+  const atTable = Boolean(room?.playing || pendingResult);
+  if (atTable) selectTab('play');
+  menuPages.hidden = $('#game-dock').hidden = atTable;
+  $('#table').hidden = !atTable;
+  $('#lobby').hidden = !room;
+  $('#return-to-play').hidden = !room;
+  $('#empty-lobby').hidden = Boolean(room);
+  $('#room-form').hidden = Boolean(room);
+  document.body.dataset.view = atTable ? 'table' : 'menu';
+  if (atTable) renderTable();
+  else if (room) renderLobby();
+}
+
+const invite = location.pathname.match(/^\/cards\/r\/([A-Za-z]{4})\/?$/)?.[1] || params.get('r');
+const linked = /^[A-Za-z]{4}$/.test(invite || '') ? invite.toUpperCase() : '';
+if (linked) {
+  $('#code').value = linked;
+  status(`Invitation to table ${linked}`);
+}
+renderProfile();
+$('.player-header').hidden = false;
 render();
-if (linked && profile.name) $('#join').focus();
+if (!profile.name) {
+  if (linked) $('#name-dialog').addEventListener('close', () => $('#join').focus(), { once: true });
+  openNameDialog();
+} else if (linked) $('#join').focus();

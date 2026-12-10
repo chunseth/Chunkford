@@ -23,7 +23,7 @@ const PHASE1_BACKS = { green: 2, orange: 3, night: 5, gold: 8 };
 // fields, so no XP or badges are lost, and backs Phase 1 unlocked by level become owned.
 const noneOwned = () => Object.fromEntries(Object.keys(KINDS).map(kind => [kind, []]));
 const fresh = () => ({ v: 3, name: '', emoji: EMOJIS[0], back: 'red', xp: 0, games: 0, wins: 0, streak: 0, lastDay: '',
-  chips: 0, allowanceDay: '', levelsSinceGame: 0, title: '', owned: noneOwned(), badges: {}, byGame: {} });
+  chips: 0, allowanceDay: '', levelsSinceGame: 0, title: '', emoteSet: 'starter', owned: noneOwned(), badges: {}, byGame: {} });
 
 export function load() {
   let saved = {};

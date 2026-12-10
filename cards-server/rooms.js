@@ -20,8 +20,13 @@ function makeCode() {
 }
 
 const clean = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const emojiSegments = new Intl.Segmenter();
+const isEmoji = value => typeof value === 'string' && value.length <= 32
+  && /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u.test(value)
+  && [...emojiSegments.segment(value)].length === 1;
+
 function cleanProfile(profile = {}) {
-  return { name: clean(profile.name, 20) || 'Player', emoji: clean(profile.emoji, 8) || '🙂', back: clean(profile.back, 20) || 'red' };
+  return { name: clean(profile.name, 20) || 'Player', emoji: isEmoji(profile.emoji) ? profile.emoji : '🙂', back: clean(profile.back, 20) || 'red' };
 }
 
 export class Room {
@@ -282,8 +287,7 @@ export class Room {
   }
 
   emote(id, emoji) {
-    const allowed = ['👍', '😂', '😮', '😤', '🔥', '👏', 'GG', '🙈'];
-    if (!allowed.includes(emoji)) return;
+    if (emoji !== 'GG' && !isEmoji(emoji)) return;
     const now = Date.now();
     const member = this.members.get(id);
     if (!member || now - (member.lastEmote || 0) < 1500) return;

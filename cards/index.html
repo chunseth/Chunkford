@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Card Room — Chunkford</title>
   <meta name="description" content="Host a card table and play Chunk or Spades with friends, with bots filling any empty seats.">
   <meta name="cards-server" content="https://chunkford-cards.onrender.com">
@@ -10,100 +10,122 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap">
   <meta name="theme-color" content="#110e22">
   <link rel="stylesheet" href="/cards/app.css">
-  <script src="/assets/nav.js" defer></script>
   <script type="module" src="/cards/app.js"></script>
 </head>
 <body class="cr">
   <a class="skip" href="#main">Skip to content</a>
-  <header class="mast"><div class="wrap bar">
-    <a class="brand" href="/" aria-label="Chunkford home"><img src="/assets/mark.svg" alt="">Chunkford</a>
-    <button class="nav-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Main menu"><span aria-hidden="true"></span></button>
-    <nav id="main-nav" aria-label="Main navigation">
-      <a href="/#projects">Apps</a>
-      <a href="/shops/">Shops</a>
-    </nav>
-  </div></header>
+  <header class="player-header" hidden>
+    <div class="player-header-inner">
+      <button id="edit-avatar" class="player-avatar" type="button" aria-label="Change your avatar emoji" aria-haspopup="dialog">🙂</button>
+      <button id="edit-name" class="player-name" type="button" aria-haspopup="dialog">
+        <span id="player-name" dir="auto">Choose name</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg>
+        <span class="sr">, change name</span>
+      </button>
+      <div class="player-xp">
+        <div class="player-xp-label"><b id="player-level">Level 1</b><span id="player-xp">0 / 100 XP</span></div>
+        <div class="meter" id="player-meter" role="progressbar" aria-label="Experience to level 2" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      </div>
+      <p class="player-chips"><b id="player-chips">0</b> chips</p>
+    </div>
+  </header>
+  <div class="game-dock" id="game-dock">
+    <div class="game-tabs" role="tablist" aria-label="Card Room">
+      <button type="button" id="tab-badges" role="tab" aria-selected="false" aria-controls="badges-page" tabindex="-1">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m9 17-4 10 5-1 3 4 3-10m7-3 4 10-5-1-3 4-3-10"/><circle cx="16" cy="12" r="9"/><path d="m16 7 1.5 3 3.5.5-2.5 2.5.5 3.5-3-1.7-3 1.7.5-3.5-2.5-2.5 3.5-.5Z"/></svg>
+        <span>Badges</span>
+      </button>
+      <button type="button" id="tab-profile" role="tab" aria-selected="false" aria-controls="profile-page" tabindex="-1">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="5" width="24" height="22" rx="5"/><circle cx="16" cy="13" r="3"/><path d="M10 22v-1a6 6 0 0 1 12 0v1"/></svg>
+        <span>Profile</span>
+      </button>
+      <button type="button" id="tab-menu" role="tab" aria-selected="true" aria-controls="menu-page" tabindex="0">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13 16 4l12 9M7 11v13a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3V11M13 27v-8a3 3 0 0 1 6 0v8"/></svg>
+        <span>Menu</span>
+      </button>
+      <button type="button" id="tab-play" role="tab" aria-selected="false" aria-controls="play-page" tabindex="-1">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="5" width="24" height="22" rx="7"/><path d="m13 11 8 5-8 5Z"/></svg>
+        <span>Play</span>
+      </button>
+    </div>
+  </div>
   <main id="main">
     <p id="status" class="cr-status wrap" role="status" aria-live="polite"></p>
 
-    <section id="home" class="cr-home wrap" aria-labelledby="home-title">
-      <div class="cr-intro">
-        <div>
-          <p class="byline">Card games <span>/</span> Play with friends <span class="live">Online</span></p>
-          <h1 id="home-title">Card <em>room.</em></h1>
-          <p class="intro">Host a table, send friends the code, and play Chunk or Spades. Bots fill any empty seats.</p>
-        </div>
-        <div class="cr-fan" aria-hidden="true">
-          <span class="card chunk c-teal"><span class="corner">7</span><span class="face"><b>7</b></span></span>
-          <span class="card chunk wild"><span class="corner">+4</span><span class="face"><i class="wheel"></i><b>+4</b></span></span>
-          <span class="card red"><span class="corner">A<br>♥</span><span class="pip">♥</span></span>
-        </div>
-      </div>
-      <form id="profile-form" class="cr-panel player-card" novalidate>
-        <h2>Your player</h2>
-        <label class="field">Your name
-          <input id="name" name="name" maxlength="20" autocomplete="nickname" required placeholder="What friends call you">
-        </label>
-        <p id="name-error" class="field-error" hidden></p>
-        <fieldset class="picker"><legend>Your emoji</legend><div id="emoji-options" class="chips"></div></fieldset>
-        <fieldset class="picker"><legend>Card back</legend><div id="back-options" class="chips"></div></fieldset>
-        <div class="level" id="level"></div>
-        <div class="cr-actions">
-          <button class="button primary" id="host" type="submit" name="intent" value="host">Host a table</button>
-          <span class="or">or</span>
-          <label class="code-field"><span class="sr">Table code</span>
-            <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" inputmode="text">
-          </label>
-          <button class="button ghost" id="join" type="submit" name="intent" value="join">Join</button>
-        </div>
-      </form>
-      <section class="cr-panel badges-panel" aria-labelledby="badges-title">
-        <h2 id="badges-title">Badges <span id="badge-count"></span></h2>
+    <div id="menu-pages">
+      <section id="badges-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-badges" tabindex="0" hidden>
+        <header class="page-heading"><h1>Badges</h1><p id="badge-count"></p></header>
         <ul id="badges" class="badges"></ul>
       </section>
-    </section>
 
-    <section id="lobby" class="cr-lobby wrap" hidden aria-labelledby="lobby-title">
-      <div class="lobby-head">
-        <div>
-          <p class="byline">Table <span>/</span> <b id="lobby-code"></b></p>
-          <h1 id="lobby-title">Lobby<em>.</em></h1>
+      <section id="profile-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-profile" tabindex="0" hidden>
+        <header class="page-heading"><h1>Profile</h1><p id="profile-stats"></p></header>
+        <fieldset class="picker profile-picker"><legend>Card back</legend><div id="back-options" class="back-options"></div></fieldset>
+        <fieldset class="picker profile-picker"><legend>Emoji set</legend><div id="emote-sets" class="emote-sets"></div></fieldset>
+        <a class="exit-link" href="/">Back to Chunkford</a>
+      </section>
+
+      <section id="menu-page" class="game-page game-menu" role="tabpanel" aria-labelledby="tab-menu" tabindex="0">
+        <form id="room-form" class="room-form" novalidate>
+          <button class="button primary host-button" id="host" type="submit" name="intent" value="host">Host a table</button>
+          <div class="room-join">
+            <label class="field" for="code">Table code</label>
+            <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" inputmode="text">
+            <button class="button ghost" id="join" type="submit" name="intent" value="join">Join</button>
+          </div>
+        </form>
+        <button class="button primary" id="return-to-play" type="button" hidden>Return to lobby</button>
+      </section>
+
+      <section id="play-page" class="game-page game-play" role="tabpanel" aria-labelledby="tab-play" tabindex="0" hidden>
+        <div id="empty-lobby" class="empty-lobby">
+          <h1>Lobby</h1>
+          <p>Host or join a table to play with friends.</p>
+          <button class="button primary" id="go-to-menu" type="button">Go to Menu</button>
         </div>
-        <div class="lobby-tools">
-          <button class="button ghost" id="copy-link" type="button">Copy invite link</button>
-          <button class="quiet" id="leave-lobby" type="button">Leave table</button>
+        <div id="lobby" class="cr-lobby" hidden>
+          <div class="lobby-head">
+            <div>
+              <p class="byline">Table <span>/</span> <b id="lobby-code"></b></p>
+              <h1 id="lobby-title">Lobby<em>.</em></h1>
+            </div>
+            <div class="lobby-tools">
+              <button class="button ghost" id="copy-link" type="button">Copy invite link</button>
+              <button class="quiet" id="leave-lobby" type="button">Leave table</button>
+            </div>
+          </div>
+          <div class="lobby-grid">
+            <section class="cr-panel" aria-labelledby="players-title">
+              <h2 id="players-title">At the table <span id="player-count"></span></h2>
+              <ol id="players" class="players"></ol>
+              <p id="watchers" class="hint" hidden></p>
+              <button class="button ghost" id="add-bot" type="button">Add a bot</button>
+            </section>
+            <section class="cr-panel" aria-labelledby="game-title">
+              <h2 id="game-title">Game</h2>
+              <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="game-title"></div>
+              <label class="field" id="target-field" hidden>Play to
+                <select id="target"></select>
+              </label>
+              <p id="seat-note" class="hint"></p>
+              <button class="button primary" id="start" type="button">Start game</button>
+              <p id="wait-note" class="hint" hidden>Waiting for the host to start.</p>
+            </section>
+            <section class="cr-panel" aria-labelledby="score-title">
+              <h2 id="score-title">Scoreboard</h2>
+              <div id="tally"></div>
+              <ul id="history" class="history"></ul>
+            </section>
+          </div>
         </div>
-      </div>
-      <div class="lobby-grid">
-        <section class="cr-panel" aria-labelledby="players-title">
-          <h2 id="players-title">At the table <span id="player-count"></span></h2>
-          <ol id="players" class="players"></ol>
-          <p id="watchers" class="hint" hidden></p>
-          <button class="button ghost" id="add-bot" type="button">Add a bot</button>
-        </section>
-        <section class="cr-panel" aria-labelledby="game-title">
-          <h2 id="game-title">Game</h2>
-          <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="game-title"></div>
-          <label class="field" id="target-field" hidden>Play to
-            <select id="target"></select>
-          </label>
-          <p id="seat-note" class="hint"></p>
-          <button class="button primary" id="start" type="button">Start game</button>
-          <p id="wait-note" class="hint" hidden>Waiting for the host to start.</p>
-        </section>
-        <section class="cr-panel" aria-labelledby="score-title">
-          <h2 id="score-title">Tonight’s scoreboard</h2>
-          <div id="tally"></div>
-          <ul id="history" class="history"></ul>
-        </section>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <section id="table" class="cr-table" hidden aria-label="Card table">
       <div class="table-bar wrap">
         <p><b id="table-game"></b> <span class="muted">· Table <span id="table-code"></span></span></p>
-        <div class="emotes" id="emotes" aria-label="Send a reaction"></div>
         <button class="quiet" id="leave-table" type="button">Leave</button>
+        <div class="emotes" id="emotes" aria-label="Send a reaction"></div>
       </div>
       <div class="felt">
         <div id="opponents" class="opponents"></div>
@@ -115,6 +137,32 @@
       <div id="score-strip" class="score-strip wrap"></div>
     </section>
   </main>
+
+  <dialog id="name-dialog" class="player-dialog" aria-labelledby="name-title">
+    <form id="name-form" class="dialog-inner" novalidate>
+      <h2 id="name-title">Choose your player name</h2>
+      <label class="field">Name
+        <input id="name" name="name" maxlength="20" autocomplete="nickname" required autofocus aria-describedby="name-error">
+      </label>
+      <p id="name-error" class="field-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button class="button ghost" id="name-cancel" type="button">Cancel</button>
+        <button class="button primary" type="submit">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="avatar-dialog" class="player-dialog" aria-labelledby="avatar-title">
+    <form id="avatar-form" class="dialog-inner">
+      <h2 id="avatar-title">Avatar emoji</h2>
+      <div id="emoji-options" class="emoji-grid" role="radiogroup" aria-labelledby="avatar-title"></div>
+      <p id="avatar-error" class="field-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button class="button ghost" id="avatar-cancel" type="button">Cancel</button>
+        <button class="button primary" type="submit">Done</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="suit-dialog" aria-labelledby="suit-title">
     <div class="dialog-inner">
