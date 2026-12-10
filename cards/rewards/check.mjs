@@ -61,7 +61,9 @@ assert.equal(record(p, result('mystery', { won: false }), 'me', noon).xp, 30);
 
 // Chips for places 1 to 5, none for last, half with bots.
 assert.deepEqual([1, 2, 3, 4, 5, 6].map(pl => placeChips(pl, 8, 3)), [25, 15, 10, 6, 3, 0]);
-assert.equal(placeChips(4, 4, 4), 0, 'last place earns nothing');
+assert.equal(placeChips(4, 4, 4), 6, 'last place still pays in the top 5');
+assert.equal(placeChips(2, 2, 2), 15, 'second of two pays');
+assert.equal(placeChips(6, 8, 2), 0, 'sixth place earns nothing');
 // The room server pays places from its own copy of the table. Keep the two the same.
 for (let players = 2; players <= 16; players++)
   for (let place = 0; place <= players; place++)
