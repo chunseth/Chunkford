@@ -4,8 +4,8 @@ export default {
   name: 'Chunk',
   length: 'medium',
   badges: [
-    { id: 'ch-wild', name: 'Wild finish', text: 'Go out on a wild card in Chunk.', check: ({ s }) => s.wildFinish },
-    { id: 'ch-big', name: 'Big haul', text: 'Win Chunk with 100 or more points.', check: ({ s }) => s.bigWin },
+    { id: 'ch-wild', name: 'Born to be wild', text: 'Go out on a wild card in Chunk.', check: ({ s }) => s.wildFinish },
+    { id: 'ch-big', name: 'Chunky', text: 'Win Chunk with 100 or more points.', check: ({ s }) => s.bigWin },
     { id: 'ch-called', name: 'Called it', text: 'Call Chunk! and win the game.', check: ({ s }) => s.called },
     { id: 'ch-catch', name: 'Gotcha', text: 'Catch someone who forgot to call Chunk!.', check: ({ s }) => s.caught > 0 }
   ]
