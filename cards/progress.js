@@ -2,7 +2,7 @@
 // The XP rules live in rewards/xp.js and each game's badges in rewards/<game>.js.
 import { levelOf, levelStart, xpFor } from './rewards/xp.js';
 import { BADGES, GAMES } from './rewards/index.js';
-import { KINDS, FREE_GAMES } from './rewards/catalog.js';
+import { KINDS, FREE_GAMES, STARTER_BACKS } from './rewards/catalog.js';
 import { rollReward } from './rewards/pool.js';
 import { placeChips, claimAllowance, buy as buyItem } from './rewards/chips.js';
 
@@ -11,18 +11,16 @@ export { levelOf, levelStart, BADGES, GAMES };
 const KEY = 'chunkford.cards.profile.v1';
 
 export const EMOJIS = ['🙂', '😎', '🦊', '🐸', '🐙', '🦄', '🐻', '👾'];
-export const BACKS = [
-  { id: 'red', name: 'Red', level: 1 },
-  { id: 'blue', name: 'Blue', level: 1 },
-  { id: 'green', name: 'Felt', level: 2 },
-  { id: 'orange', name: 'Chunkford', level: 3 },
-  { id: 'night', name: 'Midnight', level: 5 },
-  { id: 'gold', name: 'Gold', level: 8 }
-];
+// Backs everyone can pick. Other backs are owned (profile.owned.backs) through the store or level-ups.
+// level stays on each entry because the page's back picker still reads it.
+export const BACKS = STARTER_BACKS.map(b => ({ ...b, level: 1 }));
+
+// Phase 1 unlocked these backs by level. Players who reached those levels keep them.
+const PHASE1_BACKS = { green: 2, orange: 3, night: 5, gold: 8 };
 
 // v2 added lastDay (the local date of your last game). v3 adds chips, the allowance day,
 // owned rewards and the pity counter. Older profiles load as they are and pick up the new
-// fields, so no XP, badges or Phase 1 card backs are lost.
+// fields, so no XP or badges are lost, and backs Phase 1 unlocked by level become owned.
 const noneOwned = () => Object.fromEntries(Object.keys(KINDS).map(kind => [kind, []]));
 const fresh = () => ({ v: 3, name: '', emoji: EMOJIS[0], back: 'red', xp: 0, games: 0, wins: 0, streak: 0, lastDay: '',
   chips: 0, allowanceDay: '', levelsSinceGame: 0, title: '', owned: noneOwned(), badges: {}, byGame: {} });
@@ -32,6 +30,10 @@ export function load() {
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* Start fresh. */ }
   const profile = { ...fresh(), ...saved, v: 3 };
   profile.owned = { ...noneOwned(), ...saved.owned };
+  if (!saved.owned) {
+    const level = levelOf(profile.xp);
+    for (const [id, needed] of Object.entries(PHASE1_BACKS)) if (level >= needed) profile.owned.backs.push(id);
+  }
   return profile;
 }
 

@@ -71,12 +71,14 @@ assert.equal(p.chips, 100);
 // Store.
 assert.equal(buy(p, 'emotes', 'faces'), 40);
 assert.throws(() => buy(p, 'emotes', 'faces'), /already/);
-assert.throws(() => buy(p, 'backs', 'holo'), /more chips/);
+assert.throws(() => buy(p, 'backs', 'gold'), /more chips/);
 assert.throws(() => buy(p, 'games', 'bs'), /isn’t for sale/);
 assert.equal(p.chips, 60);
-p.chips = 200;
-assert.equal(buy(p, 'backs', 'holo'), 125, 'Holo costs 125');
-assert.equal(buy(p, 'backs', 'plaid'), 75);
+p.chips = 300;
+assert.equal(buy(p, 'backs', 'holo'), 100, 'Holo costs 100');
+assert.equal(buy(p, 'backs', 'plaid'), 50);
+assert.equal(buy(p, 'backs', 'marble'), 65);
+assert.throws(() => buy(p, 'backs', 'red'), /isn’t for sale/, 'starter backs are free');
 
 // Pity: a run of non-game rolls ends with a game on the 8th level-up.
 p = load();
@@ -104,6 +106,14 @@ p = load();
 p.xp = 290;
 p.lastDay = '2026-12-10';
 assert.equal(record(p, result('spades'), 'me', noon).rewards.length, 1);
+
+// A Phase 1 player at level 5 keeps Felt, Chunkford and Midnight, but not Gold.
+{
+  const store = { 'chunkford.cards.profile.v1': JSON.stringify({ xp: 1000, badges: {} }) };
+  globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+  assert.deepEqual(load().owned.backs.sort(), ['green', 'night', 'orange']);
+  delete globalThis.localStorage;
+}
 
 // Old profiles get empty owned lists and 0 chips without losing anything.
 const oldSaved = load();

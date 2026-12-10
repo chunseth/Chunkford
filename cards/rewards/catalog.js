@@ -30,14 +30,26 @@ export const EMOTE_PACKS = [
   { id: 'square', name: 'Square', price: 20, emotes: ["🆘", "🆗", "🆓", "🈁", "🆖", "🔟"] }
 ];
 
-// The six Phase 1 backs stay in progress.js; these are new ones for the store and the pool.
-// Each id needs a .back-<id> rule in app.css; holo, knit, wreath and the four florals have one.
+// Red and Blue are free for everyone (STARTER_BACKS). Every other back is bought in the store or rolled on level-up.
+// Each id needs a .back-<id> rule in app.css and an image in cards/backs/.
+export const STARTER_BACKS = [{ id: 'red', name: 'Red' }, { id: 'blue', name: 'Blue' }];
 export const CARD_BACKS = [
-  { id: 'plaid', name: 'Plaid' }, { id: 'camo', name: 'Camo' }, { id: 'holo', name: 'Holo', price: 125 },
-  { id: 'checker', name: 'Checkerboard' }, { id: 'marble', name: 'Black Marble' }, { id: 'denim', name: 'Denim' },
-  { id: 'knit', name: 'Fair Isle' }, { id: 'wreath', name: 'Midwinter Wreath' },
-  { id: 'sakura', name: 'Cherry Blossom' }, { id: 'meadow', name: 'Wildflower Meadow' },
-  { id: 'iris', name: 'Art Nouveau Iris' }, { id: 'garden', name: 'Night Garden' }
+  { id: 'green', name: 'Felt', price: 50 },
+  { id: 'plaid', name: 'Plaid', price: 50 },
+  { id: 'camo', name: 'Camo', price: 50 },
+  { id: 'denim', name: 'Denim', price: 50 },
+  { id: 'wreath', name: 'Midwinter Wreath', price: 50 },
+  { id: 'checker', name: 'Checkerboard', price: 65 },
+  { id: 'marble', name: 'Black Marble', price: 65 },
+  { id: 'orange', name: 'Chunkford', price: 65 },
+  { id: 'night', name: 'Midnight', price: 65 },
+  { id: 'knit', name: 'Fair Isle', price: 65 },
+  { id: 'gold', name: 'Gold', price: 80 },
+  { id: 'sakura', name: 'Cherry Blossom', price: 80 },
+  { id: 'meadow', name: 'Wildflower Meadow', price: 80 },
+  { id: 'iris', name: 'Art Nouveau Iris', price: 80 },
+  { id: 'garden', name: 'Night Garden', price: 80 },
+  { id: 'holo', name: 'Holo', price: 100 }
 ];
 
 export const DICE_SKINS = [
