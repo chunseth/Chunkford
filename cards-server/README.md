@@ -1,0 +1,29 @@
+# Card room server
+
+Socket.io server for the Card Room page at `/cards/`. It holds the tables in memory, deals and checks every move, and runs the bots.
+
+## Run it locally
+
+```sh
+cd cards-server
+npm install
+npm start          # listens on :3002
+```
+
+Then serve the site from the repo root on `localhost` (for example `npx http-server -p 8080`) and open `http://localhost:8080/cards/`. On localhost the page talks to `http://localhost:3002`. Add `?server=<url>` to point it at any other server.
+
+`npm test` plays a few hundred bot-only games of each game, then runs two clients through Crazy Eights and Spades against a real server.
+
+## Deploy on Render
+
+New Web Service from this repo:
+
+- Root directory: `cards-server`
+- Build command: `npm install`
+- Start command: `npm start`
+- Health check path: `/health`
+- Optional env: `ALLOWED_ORIGINS` (comma separated, defaults to chunkford.us and localhost)
+
+Then put the service URL in the `cards-server` meta tag in `cards/index.html`.
+
+Tables live in memory, so a restart or deploy ends any games in progress. On Render's free plan the service sleeps when idle and takes about a minute to wake up on the first visit.

@@ -1,0 +1,15 @@
+{
+  "name": "chunkford-cards-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Room server for the Chunkford card games page",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node sim.mjs && node smoke.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "socket.io": "^4.8.1" },
+  "devDependencies": { "socket.io-client": "^4.8.1" }
+}

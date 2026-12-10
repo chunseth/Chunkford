@@ -1,5 +1,12 @@
 {
   "rewrites": [
-    { "source": "/poker/r/:room", "destination": "/poker/index.html" }
+    {
+      "source": "/poker/r/:room",
+      "destination": "/poker/index.html"
+    },
+    {
+      "source": "/cards/r/:room",
+      "destination": "/cards/index.html"
+    }
   ]
 }

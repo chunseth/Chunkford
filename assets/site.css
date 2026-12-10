@@ -109,3 +109,8 @@ dialog::backdrop{background:#16141265}body:has(dialog[open]){overflow:hidden}
 .store-list h2{font-size:clamp(1.25rem,2.4vw,2.1rem)}
 .store-list p{color:var(--muted);margin-top:5px}
 .store-list a:is(:hover,:focus-visible) h2{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+
+.cards-cover{background:radial-gradient(ellipse at top,#3f6f88,#223f52)}
+.cards-cover span{display:grid;place-items:center;width:72px;height:102px;border-radius:7px;font:800 1.9rem "Helvetica Neue",Arial,sans-serif;box-shadow:0 4px 9px #0f222d55}
+.cards-cover .cc-a{background:#13857f;color:#fff;box-shadow:inset 0 0 0 4px #fffaf0,0 4px 9px #0f222d55;transform:rotate(-12deg)}
+.cards-cover .cc-b{margin-left:-18px;background:#fffaf0;color:#272923;border:1px solid #d6d1c1;font-family:Georgia,serif;font-weight:bold;transform:rotate(9deg)}
