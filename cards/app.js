@@ -1,4 +1,4 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, refresh, sync } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, refresh, sync, setChips } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
@@ -95,6 +95,8 @@ async function connect() {
   });
   socket.on('emote', ({ from, emoji }) => showEmote(from, emoji));
   socket.on('tip', showTip);
+  // The chip bank's balance after a payout, bet or tip.
+  socket.on('chips', ({ chips }) => { setChips(profile, chips); renderProfile(); });
   socket.on('bet', ({ from, target, stake }) => {
     const who = memberName(target)?.name || 'someone';
     floatEmote(from, '🪙', `${from === room?.you ? 'You' : memberName(from)?.name || 'Someone'} bet ${stake} on ${who}`);
@@ -188,7 +190,8 @@ let shopKind = 'backs';
 
 function renderDailyChips() {
   const button = $('#daily-chips');
-  button.disabled = profile.allowanceDay === localDay(Date.now());
+  // The chip bank's day runs on Texas time.
+  button.disabled = profile.allowanceDay === new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
   button.textContent = button.disabled ? 'Claimed today' : `Claim ${ALLOWANCE} chips`;
 }
 
@@ -223,10 +226,19 @@ $('#shop-switch').addEventListener('click', event => {
   renderShop(true);
 });
 
-$('#daily-chips').addEventListener('click', () => {
-  const chips = claimDaily(profile);
-  renderProfile();
-  $('#shop-feedback').textContent = chips ? `Claimed ${chips} chips.` : 'Daily chips already claimed.';
+$('#daily-chips').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  if (button.getAttribute('aria-busy') === 'true') return;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const chips = await claimDaily(profile);
+    renderProfile();
+    $('#shop-feedback').textContent = chips ? `Claimed ${chips} chips.` : 'Daily chips already claimed today.';
+  } catch (error) {
+    $('#shop-feedback').textContent = error.message;
+  } finally {
+    button.removeAttribute('aria-busy');
+  }
   $('#shop-page').focus({ preventScroll: true });
 });
 window.addEventListener('focus', renderDailyChips);
@@ -269,18 +281,25 @@ $('#buy-owned').addEventListener('click', () => {
   $(`#profile-switch [aria-controls="${target}"]`)?.click();
 });
 
-$('#buy-confirm').addEventListener('click', () => {
-  if (!buying) return;
+$('#buy-confirm').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  if (!buying || button.getAttribute('aria-busy') === 'true') return;
   const { kind, item } = buying;
   if (priceOf(kind, item.id) > profile.chips) return;
-  const art = $('#buy-art').firstElementChild;
-  const from = art.getBoundingClientRect();
+  button.setAttribute('aria-busy', 'true');
+  $('#buy-note').textContent = 'Buying…';
   try {
-    buy(profile, kind, item.id);
+    await buy(profile, kind, item.id);
   } catch (error) {
     $('#buy-note').textContent = error.message;
+    renderProfile();
     return;
+  } finally {
+    button.removeAttribute('aria-busy');
   }
+  if (!$('#buy-dialog').open) { renderProfile(); return; }
+  const art = $('#buy-art').firstElementChild;
+  const from = art.getBoundingClientRect();
   const flyer = art.cloneNode(true);
   flyer.style.fontSize = getComputedStyle(art).fontSize;
   $('#buy-dialog').close();
@@ -361,13 +380,16 @@ function renderProfile() {
   renderShop();
 }
 
-$('#badges').addEventListener('click', event => {
+$('#badges').addEventListener('click', async event => {
   const button = event.target.closest('[data-claim]');
-  if (!button) return;
-  const paid = claimBadge(profile, button.dataset.claim);
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  let paid;
+  try { paid = await claimBadge(profile, button.dataset.claim); }
+  catch (error) { button.disabled = false; return status(error.message, 'error'); }
   if (!paid) return;
   renderProfile();
-  status(`Claimed ${paid.chips} chips and ${paid.xp} XP.${paid.levelUp ? ` You reached level ${paid.level}!` : ''}`);
+  status(paid.chips ? `Claimed ${paid.chips} chips and ${paid.xp} XP.${paid.levelUp ? ` You reached level ${paid.level}!` : ''}` : 'Already claimed on another device.');
   if (paid.levelUp) showPack();
 });
 
@@ -1034,8 +1056,8 @@ $('#bet-form').addEventListener('submit', async event => {
   form.setAttribute('aria-busy', 'true');
   $('#bet-submit').disabled = true;
   try {
-    const { gameNo } = await call('bet:place', { target, stake });
-    placeBet(profile, { code: room.code, gameNo, target, stake });
+    const { gameNo, chips } = await call('bet:place', { target, stake });
+    placeBet(profile, { code: room.code, gameNo, target, stake }, chips);
     renderProfile();
     $('#bet-dialog').close();
     if (room?.playing) renderTable();
@@ -1504,7 +1526,7 @@ $('#show-reactions').addEventListener('click', () => {
 });
 
 // Tipping: a player in the current game sends another player chips for a bad beat or a good play.
-// The server checks it's allowed and tells the table; each browser moves its own chips.
+// The server checks it's allowed, moves the chips in the chip bank, and sends both people their new balance.
 const TIP_REASONS = { 'bad-beat': 'bad beat', 'good-play': 'good play' };
 let tipTo = null;
 let tipAmount = 10;
@@ -1533,26 +1555,15 @@ $('#tip-box').addEventListener('click', async event => {
   if (!reason) return renderTipBox();
   if (!tipTo || profile.chips < tipAmount) return;
   const sent = { to: tipTo, amount: tipAmount, reason: reason.dataset.tipReason };
-  profile.chips -= sent.amount;
-  save(profile);
-  renderProfile();
   $('#reaction-dialog').close();
   try {
     await call('tip', sent);
   } catch (error) {
-    profile.chips += sent.amount;
-    save(profile);
-    renderProfile();
     status(error.message, 'error');
   }
 });
 
 function showTip({ from, to, amount, reason }) {
-  if (to === room?.you) {
-    profile.chips += amount;
-    save(profile);
-    renderProfile();
-  }
   const giver = from === room?.you ? 'You' : memberName(from)?.name || 'Someone';
   const taker = to === room?.you ? 'you' : memberName(to)?.name || 'someone';
   floatEmote(from, '💸', `${giver} tipped ${taker} ${amount}`);

@@ -9,10 +9,10 @@ const q = text => `'${String(text).replace(/'/g, "''")}'`;
 const prices = Object.keys(KINDS).flatMap(kind => KINDS[kind].map(id => [kind, id, priceOf(kind, id)])).filter(([, , price]) => price);
 const badges = BADGES.map(b => [b.id, tierOf(b).chips]);
 console.log(`begin;
-delete from public.card_prices;
 insert into public.card_prices (kind, id, price) values
-${prices.map(([kind, id, price]) => `  (${q(kind)}, ${q(id)}, ${price})`).join(',\n')};
-delete from public.card_badge_chips;
+${prices.map(([kind, id, price]) => `  (${q(kind)}, ${q(id)}, ${price})`).join(',\n')}
+on conflict (kind, id) do update set price = excluded.price;
 insert into public.card_badge_chips (id, chips) values
-${badges.map(([id, chips]) => `  (${q(id)}, ${chips})`).join(',\n')};
+${badges.map(([id, chips]) => `  (${q(id)}, ${chips})`).join(',\n')}
+on conflict (id) do update set chips = excluded.chips;
 commit;`);

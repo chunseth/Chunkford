@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { games } from './games/index.js';
+import * as chips from './chips.js';
 
 const MAX_PLAYERS = 16;
 export const TIP_AMOUNTS = [5, 10, 25];
@@ -31,8 +32,8 @@ function cleanProfile(profile = {}) {
   return { name: clean(profile.name, 20) || 'Player', emoji: isEmoji(profile.emoji) ? profile.emoji : '🙂', back: clean(profile.back, 20) || 'red' };
 }
 
-// Spectator bets: even money on who wins the game, in whole chips. Chips live on each player's
-// device, so the page caps a stake at 25% of the stack; the server holds the hard cap.
+// Spectator bets: even money on who wins the game, in whole chips, up to 25 and at most a quarter
+// of your chips. The chip bank in the database takes the stake and holds both caps.
 export const MAX_BET = 25;
 // Bets close once a game is nearly decided, so nobody bets on a sure thing.
 const BETS_OPEN = {
@@ -202,6 +203,8 @@ export class Room {
     this.liveId = this.gameId;
     this.state = engine.setup(this.seats.length, this.options);
     this.gameNo = (this.gameNo || 0) + 1;
+    // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.
+    this.gameKey = `${this.code}:${Date.now().toString(36)}:${this.gameNo}`;
     this.bets = new Map();
     this.broadcast();
     this.schedule();
@@ -237,7 +240,7 @@ export class Room {
     return this.playing && (BETS_OPEN[this.liveId]?.(this.state) ?? true);
   }
 
-  bet(id, target, stake) {
+  async bet(id, target, stake) {
     if (!this.playing) throw new Error('No game is running.');
     if (this.seats.includes(id)) throw new Error('Players can’t bet on their own game.');
     if (!this.seats.includes(target)) throw new Error('Pick a player at the table.');
@@ -246,10 +249,21 @@ export class Room {
     if (!Number.isInteger(stake) || stake < 1 || stake > MAX_BET) throw new Error(`Bet between 1 and ${MAX_BET} chips.`);
     const member = this.members.get(id);
     if (!member) throw new Error('Join the table first.');
-    this.bets.set(id, { target, stake });
+    // Hold the spot while the chip bank takes the stake, so a second tap can't bet twice.
+    const placed = { target, stake, paid: false };
+    const gameKey = this.gameKey;
+    this.bets.set(id, placed);
+    let balance;
+    try {
+      if (chips.enabled()) balance = await chips.bet(member.name, stake, `bet:${gameKey}:${id}`);
+    } catch (error) {
+      if (this.bets.get(id) === placed) this.bets.delete(id);
+      throw error;
+    }
+    placed.paid = true;
     this.io.to(this.code).emit('bet', { from: id, target, stake });
     this.broadcast();
-    return { gameNo: this.gameNo };
+    return { gameNo: this.gameNo, chips: balance };
   }
 
   act(id, action) {
@@ -281,10 +295,42 @@ export class Room {
       row.points += this.liveId === 'chunk' ? player.points : 0;
     }
     const humans = entry.players.filter(p => !this.members.get(p.id)?.bot).length;
-    const bets = [...this.bets].map(([id, bet]) => ({ id, gameNo: this.gameNo, target: bet.target, stake: bet.stake, won: entry.winners.includes(bet.target) }));
+    const bets = [...this.bets].filter(([, bet]) => bet.paid).map(([id, bet]) => ({ id, gameNo: this.gameNo, target: bet.target, stake: bet.stake, won: entry.winners.includes(bet.target) }));
     // Kept briefly so someone who drops and reconnects before the next game still gets paid.
     this.betLog = [...bets, ...this.betLog].slice(0, 40);
     this.io.to(this.code).emit('result', { ...entry, humans, bets });
+    this.payOut(entry, humans, bets);
+  }
+
+  // Pays places and winning bets into the chip bank, then tells each person their new balance.
+  async payOut(entry, humans, bets) {
+    if (!chips.enabled()) return;
+    const key = this.gameKey;
+    const items = [];
+    for (const player of entry.players) {
+      const member = this.members.get(player.id);
+      if (!member || member.bot) continue;
+      const place = player.stats?.place || (player.won ? 1 : 0);
+      const amount = chips.placeChips(place, entry.players.length, humans);
+      if (amount) items.push({ name: member.name, amount, reason: `${entry.game}, place ${place}`, ref: `game:${key}:${player.id}` });
+    }
+    for (const bet of bets) {
+      const member = this.members.get(bet.id);
+      if (member && bet.won) items.push({ name: member.name, amount: bet.stake * 2, reason: 'bet won', ref: `betwon:${key}:${bet.id}` });
+    }
+    try {
+      this.sendBalances(await chips.pay(items));
+    } catch (error) {
+      console.error('Paying out failed', key, error.message);
+    }
+  }
+
+  // balances: { [lower-cased name]: chips }. Each person at the table hears only their own.
+  sendBalances(balances) {
+    for (const member of this.members.values()) {
+      const balance = balances[chips.nameKey(member.name)];
+      if (!member.bot && balance !== undefined && member.socketId) this.io.to(member.socketId).emit('chips', { chips: balance });
+    }
   }
 
   // Runs bots, players who stepped away, and pauses between tricks and hands.
@@ -393,9 +439,8 @@ export class Room {
     this.io.to(this.code).emit('emote', { from: id, emoji });
   }
 
-  // A player in this game tips another for a bad beat or a good play. Chips live in each
-  // browser, so the server only checks the tip and passes it on; the browsers move the chips.
-  tip(id, { to, amount, reason }) {
+  // A player in this game tips another for a bad beat or a good play. The chip bank moves the chips.
+  async tip(id, { to, amount, reason }) {
     if (!this.seats?.includes(id)) throw new Error('Only players in this game can tip.');
     if (to === id) throw new Error('You can’t tip yourself.');
     const target = this.members.get(to);
@@ -406,6 +451,10 @@ export class Room {
     const now = Date.now();
     if (now - (member.lastTip || 0) < 3000) throw new Error('Wait a moment before tipping again.');
     member.lastTip = now;
+    if (chips.enabled()) {
+      const moved = await chips.tip(member.name, target.name, amount, `tip:${this.gameKey}:${id}:${now}`);
+      this.sendBalances({ [chips.nameKey(member.name)]: moved.from, [chips.nameKey(target.name)]: moved.to });
+    }
     this.io.to(this.code).emit('tip', { from: id, to, amount, reason });
   }
 }

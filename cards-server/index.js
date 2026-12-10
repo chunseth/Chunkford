@@ -21,9 +21,10 @@ io.on('connection', socket => {
   if (id.length < 16) return socket.disconnect(true);
   let room = null;
 
-  const handle = (event, fn) => socket.on(event, (payload, reply) => {
+  // Handlers can return a value or a promise (bets and tips wait on the chip bank).
+  const handle = (event, fn) => socket.on(event, async (payload, reply) => {
     const respond = typeof reply === 'function' ? reply : () => {};
-    try { respond({ ok: true, ...(fn(payload || {}) || {}) }); }
+    try { respond({ ok: true, ...((await fn(payload || {})) || {}) }); }
     catch (error) {
       if (!(error instanceof Error) || process.env.DEBUG) console.error(error);
       respond({ ok: false, error: error.message, code: error.code });
