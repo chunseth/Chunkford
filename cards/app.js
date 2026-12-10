@@ -1,5 +1,5 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars } from './progress.js';
-import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf } from './rewards/catalog.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, openPack } from './progress.js';
+import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 
 const $ = selector => document.querySelector(selector);
@@ -720,7 +720,7 @@ function maybeShowResult() {
   $('#result-title').textContent = won ? 'You won!' : 'Game over';
   $('#result-summary').textContent = `${names} ${result.summary} in ${result.game}.`;
   $('#result-xp').innerHTML = earned ? `<p class="xp-line"><b>+${earned.xp} XP</b> ${earned.gained.map(g => `<span>${g.label} +${g.xp}</span>`).join('')}</p>
-    ${earned.levelUp ? `<p class="level-up">Level ${earned.level}!${earned.unlocked.length ? ` New card back: ${earned.unlocked.map(b => b.name).join(', ')}.` : ''}</p>` : ''}` : '';
+    ${earned.levelUp ? `<p class="level-up">Level ${earned.level}! ${earned.rewards.length === 1 ? 'You got a card pack.' : `You got ${earned.rewards.length} card packs.`}</p>` : ''}` : '';
   $('#result-badges').innerHTML = (earned?.badges || []).map(b => `<p class="new-badge"><b>New badge: ${esc(b.name)}</b> ${esc(b.text)}</p>`).join('');
   pageResultBadges({ reset: true });
   $('#again').hidden = !isHost();
@@ -729,7 +729,85 @@ function maybeShowResult() {
 }
 $('#again').addEventListener('click', () => { $('#result-dialog').close(); call('room:start').catch(error => status(error.message, 'error')); });
 $('#to-lobby').addEventListener('click', () => { $('#result-dialog').close(); render(); });
-$('#result-dialog').addEventListener('close', render);
+$('#result-dialog').addEventListener('close', () => { render(); showPack(); });
+
+/* ---------- Level-up card packs ---------- */
+
+// Every level-up leaves a pack on the profile. Swipe across its top to tear it open and the reward slides out.
+const packDialog = $('#pack-dialog');
+const pack = $('#pack');
+const tear = $('#pack-tear');
+let packSwipe = null;
+
+function rewardFace(reward) {
+  const r = describeReward(reward);
+  const art = r.kind === 'backs' ? `<span class="back-preview back-${r.id}"></span>`
+    : r.kind === 'emotes' ? `<span class="re">${r.emotes.map(e => `<span>${esc(e)}</span>`).join('')}</span>`
+    : r.kind === 'dice' ? `<span class="die die-${r.id}">${'<i></i>'.repeat(9)}</span>`
+    : r.kind === 'titles' ? `<span class="rt">“${esc(r.name)}”</span>`
+    : '<span class="rg">🎲</span>';
+  return { r, html: `<span class="rk">${esc(r.label)}</span>${art}${r.kind === 'titles' ? '' : `<span class="rn">${esc(r.name)}</span>`}` };
+}
+
+function rewardLine(r) {
+  if (r.kind === 'games') return `${r.name} is unlocked. You can host it now.`;
+  if (r.kind === 'titles') return `New name title: ${r.name}.`;
+  return `${r.name} ${r.label.toLowerCase()} added to your profile.`;
+}
+
+function showPack() {
+  const next = profile.packs[0];
+  if (!next || document.querySelector('dialog[open]')) return;
+  $('#pack-stage').classList.remove('torn');
+  pack.style.setProperty('--tear', 0);
+  $('#reward-card').innerHTML = rewardFace(next).html;
+  $('#pack-title').textContent = `Level ${next.level} reward`;
+  $('#pack-level').textContent = `Level ${next.level}`;
+  $('#pack-hint').style.visibility = '';
+  $('#reward-text').textContent = '';
+  $('#pack-next').hidden = true;
+  tear.hidden = false;
+  packDialog.showModal();
+  tear.focus();
+}
+
+function tearOpen() {
+  if ($('#pack-stage').classList.contains('torn')) return;
+  const reward = openPack(profile);
+  if (!reward) { packDialog.close(); return; }
+  const { r } = rewardFace(reward);
+  pack.style.setProperty('--tear', 1);
+  $('#pack-stage').classList.add('torn');
+  $('#pack-hint').style.visibility = 'hidden';
+  renderProfile();
+  setTimeout(() => {
+    $('#reward-text').textContent = rewardLine(r);
+    const left = profile.packs.length;
+    $('#pack-next').textContent = left ? `Open next pack (${left} left)` : 'Done';
+    $('#pack-next').hidden = false;
+    $('#pack-next').focus();
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400);
+}
+
+tear.addEventListener('pointerdown', event => {
+  packSwipe = { x: event.clientX, width: pack.offsetWidth };
+  tear.setPointerCapture(event.pointerId);
+});
+tear.addEventListener('pointermove', event => {
+  if (!packSwipe) return;
+  pack.style.setProperty('--tear', Math.min(1, Math.abs(event.clientX - packSwipe.x) / packSwipe.width));
+});
+const endSwipe = () => {
+  if (!packSwipe) return;
+  packSwipe = null;
+  if (Number(pack.style.getPropertyValue('--tear')) >= 0.6) tearOpen();
+  else pack.style.setProperty('--tear', 0);
+};
+tear.addEventListener('pointerup', endSwipe);
+tear.addEventListener('pointercancel', endSwipe);
+// Keyboard users open it with Enter or Space; a mouse or finger has to swipe.
+tear.addEventListener('click', event => { if (event.detail === 0) tearOpen(); });
+$('#pack-next').addEventListener('click', () => { packDialog.close(); showPack(); });
 
 /* ---------- View switching ---------- */
 
@@ -829,3 +907,5 @@ if (!profile.name) {
   if (linked) $('#name-dialog').addEventListener('close', () => $('#join').focus(), { once: true });
   openNameDialog();
 } else if (linked) $('#join').focus();
+if (profile.name) showPack();
+else $('#name-dialog').addEventListener('close', showPack, { once: true });

@@ -84,3 +84,14 @@ export const priceOf = (kind, id) => {
   const item = ITEMS[kind]?.find(i => i.id === id);
   return item ? item.price ?? PRICES[kind] : undefined;
 };
+
+const GAME_NAMES = { president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk', farkle: 'Farkle', yacht: 'Yacht' };
+const KIND_NAMES = { games: 'New game', titles: 'Name title', emotes: 'Emote pack', backs: 'Card back', dice: 'Dice skin', waiting: 'Waiting game' };
+
+// What a level-up reward is called, for the card pack reveal.
+export function describeReward({ kind, id }) {
+  const item = kind === 'games' ? { name: GAME_NAMES[id] || id }
+    : kind === 'titles' ? { name: id }
+    : (ITEMS[kind]?.find(i => i.id === id) || { name: id });
+  return { kind, id, label: KIND_NAMES[kind] || kind, ...item };
+}

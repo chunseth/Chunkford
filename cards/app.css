@@ -479,3 +479,45 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
   .seat.turn::after,.dir,.chunk-call,.catch,button.pile .card{animation:none!important}
   .cr dialog[open],.played .card{animation:none!important}
 }
+
+/* Level-up card pack: swipe the top to tear it, then the reward slides out. */
+#pack-dialog .dialog-inner{text-align:center;justify-items:center;width:min(340px,92vw)}
+.pack-stage{position:relative;width:180px;height:320px}
+.pack{position:absolute;left:15px;bottom:0;width:150px;height:212px;z-index:2;--tear:0;touch-action:none}
+.pack-top,.pack-body{position:absolute;left:0;right:0;border:0;color:#fff7e8;background:linear-gradient(135deg,#ff9566 0%,#ff6b8f 38%,#a78bfa 70%,#5cc8ff 100%);background-size:150px 212px}
+.pack-top{top:0;height:40px;padding:0;border-radius:6px 6px 0 0;cursor:grab;background-position:0 0;transform-origin:0 100%;transform:rotate(calc(var(--tear) * -7deg));transition:transform .2s;
+  -webkit-mask:conic-gradient(from -45deg at 50% 0,#000 90deg,#0000 0) 0 0/10px 100%;mask:linear-gradient(#000,#000) 0 5px/100% 100% no-repeat,conic-gradient(from 135deg at 50% 6px,#000 90deg,#0000 0) 0 0/10px 6px repeat-x}
+.pack-top:active{cursor:grabbing}
+.pack-top:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.pack-top::after{content:"";position:absolute;left:6px;right:6px;bottom:4px;border-bottom:2px dashed #fff8}
+.pack-rip{position:absolute;left:0;bottom:3px;height:4px;width:calc(var(--tear) * 100%);background:#fffbe9;border-radius:2px;box-shadow:0 0 10px #fff}
+.pack-body{top:40px;bottom:0;display:grid;place-content:center;gap:6px;border-radius:0 0 6px 6px;background-position:0 -40px;box-shadow:0 10px 24px #0008,inset 0 0 0 2px #fff3;
+  -webkit-mask:linear-gradient(#000,#000) 0 0/100% calc(100% - 5px) no-repeat,conic-gradient(from -45deg at 50% calc(100% - 6px),#000 90deg,#0000 0) 0 100%/10px 6px repeat-x;mask:linear-gradient(#000,#000) 0 0/100% calc(100% - 5px) no-repeat,conic-gradient(from -45deg at 50% calc(100% - 6px),#000 90deg,#0000 0) 0 100%/10px 6px repeat-x}
+.pack-body::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,#fff6 45%,transparent 55%);background-size:250% 100%;animation:sheen 2.4s ease-in-out infinite}
+@keyframes sheen{from{background-position:120% 0}to{background-position:-20% 0}}
+.pack-body b{font-size:1.45rem;font-weight:900;letter-spacing:-.01em;text-shadow:0 2px 0 #0004;transform:rotate(-8deg)}
+.pack-body span{font-weight:800;font-size:.9rem;opacity:.9}
+.reward-card{position:absolute;left:25px;bottom:14px;width:130px;aspect-ratio:5/7;z-index:1;border-radius:10px;background:#fffaf0;color:#24222e;box-shadow:0 8px 20px #0008;display:grid;align-content:center;justify-items:center;gap:8px;padding:10px;visibility:hidden}
+.reward-card .rk{font-size:.72rem;font-weight:800;color:#6b6580}
+.reward-card .rn{font-size:1.05rem;font-weight:900;line-height:1.15}
+.reward-card .back-preview{width:76px;border-color:#24222e22}
+.reward-card .re{font-size:1.5rem;line-height:1.3;display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.reward-card .rt{font-size:1.2rem;font-weight:900;font-style:italic;color:#b9461d}
+.reward-card .rg{font-size:2.4rem}
+.die{width:56px;aspect-ratio:1;border-radius:12px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:8px;gap:2px;box-shadow:inset 0 -4px 0 #0003,0 4px 10px #0005}
+.die i{border-radius:50%;background:var(--pip)}
+.die i:nth-child(2),.die i:nth-child(4),.die i:nth-child(6),.die i:nth-child(8){visibility:hidden}
+.die-ivory{background:#f4ecd8;--pip:#2a2420}.die-felt{background:#1f6b45;--pip:#f4ecd8}.die-gold{background:linear-gradient(135deg,#ffe07a,#b8860b);--pip:#3b2a06}
+.die-glow{background:#c9ff9e;--pip:#1b3a12;box-shadow:0 0 18px #b6ff7a,inset 0 -4px 0 #0002}.die-fuzzy{background:radial-gradient(#ff9fc8 30%,#e66aa8 31%) 0 0/5px 5px;--pip:#3d0c23}
+.die-marble{background:linear-gradient(120deg,#fff 0 30%,#d8d8de 34%,#fff 38% 62%,#c8c8d0 66%,#f6f6f8 70%);--pip:#222}
+.pack-stage.torn .pack-top{transition:transform .5s ease-in,opacity .5s;transform:translate(60px,-130px) rotate(28deg);opacity:0;pointer-events:none}
+.pack-stage.torn .reward-card{visibility:visible;animation:card-out 1.3s .3s cubic-bezier(.3,.7,.3,1) both}
+.pack-stage.torn .pack-body{animation:pack-away .5s 1s ease-in forwards;pointer-events:none}
+@keyframes card-out{0%{transform:translateY(0);z-index:1}45%{transform:translateY(-62%) rotate(-3deg);z-index:1}46%{z-index:3}100%{transform:translateY(-14%) scale(1.12);z-index:3}}
+@keyframes pack-away{to{transform:translateY(70%);opacity:0}}
+.reward-text{min-height:2.6em;font-weight:700}
+@media(prefers-reduced-motion:reduce){
+  .pack-body::before{animation:none!important}
+  .pack-stage.torn .pack-top,.pack-stage.torn .pack-body{display:none}
+  .pack-stage.torn .reward-card{animation:none!important;transform:translateY(-14%) scale(1.12);z-index:3}
+}
