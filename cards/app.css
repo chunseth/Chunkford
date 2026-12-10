@@ -480,44 +480,68 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
   .cr dialog[open],.played .card{animation:none!important}
 }
 
-/* Level-up card pack: swipe the top to tear it, then the reward slides out. */
-#pack-dialog .dialog-inner{text-align:center;justify-items:center;width:min(340px,92vw)}
-.pack-stage{position:relative;width:180px;height:320px}
-.pack{position:absolute;left:15px;bottom:0;width:150px;height:212px;z-index:2;--tear:0;touch-action:none}
-.pack-top,.pack-body{position:absolute;left:0;right:0;border:0;color:#fff7e8;background:linear-gradient(135deg,#ff9566 0%,#ff6b8f 38%,#a78bfa 70%,#5cc8ff 100%);background-size:150px 212px}
-.pack-top{top:0;height:40px;padding:0;border-radius:6px 6px 0 0;cursor:grab;background-position:0 0;transform-origin:0 100%;transform:rotate(calc(var(--tear) * -7deg));transition:transform .2s;
-  -webkit-mask:conic-gradient(from -45deg at 50% 0,#000 90deg,#0000 0) 0 0/10px 100%;mask:linear-gradient(#000,#000) 0 5px/100% 100% no-repeat,conic-gradient(from 135deg at 50% 6px,#000 90deg,#0000 0) 0 0/10px 6px repeat-x}
-.pack-top:active{cursor:grabbing}
-.pack-top:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
-.pack-top::after{content:"";position:absolute;left:6px;right:6px;bottom:4px;border-bottom:2px dashed #fff8}
-.pack-rip{position:absolute;left:0;bottom:3px;height:4px;width:calc(var(--tear) * 100%);background:#fffbe9;border-radius:2px;box-shadow:0 0 10px #fff}
-.pack-body{top:40px;bottom:0;display:grid;place-content:center;gap:6px;border-radius:0 0 6px 6px;background-position:0 -40px;box-shadow:0 10px 24px #0008,inset 0 0 0 2px #fff3;
-  -webkit-mask:linear-gradient(#000,#000) 0 0/100% calc(100% - 5px) no-repeat,conic-gradient(from -45deg at 50% calc(100% - 6px),#000 90deg,#0000 0) 0 100%/10px 6px repeat-x;mask:linear-gradient(#000,#000) 0 0/100% calc(100% - 5px) no-repeat,conic-gradient(from -45deg at 50% calc(100% - 6px),#000 90deg,#0000 0) 0 100%/10px 6px repeat-x}
-.pack-body::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,#fff6 45%,transparent 55%);background-size:250% 100%;animation:sheen 2.4s ease-in-out infinite}
-@keyframes sheen{from{background-position:120% 0}to{background-position:-20% 0}}
-.pack-body b{font-size:1.45rem;font-weight:900;letter-spacing:-.01em;text-shadow:0 2px 0 #0004;transform:rotate(-8deg)}
-.pack-body span{font-weight:800;font-size:.9rem;opacity:.9}
-.reward-card{position:absolute;left:25px;bottom:14px;width:130px;aspect-ratio:5/7;z-index:1;border-radius:10px;background:#fffaf0;color:#24222e;box-shadow:0 8px 20px #0008;display:grid;align-content:center;justify-items:center;gap:8px;padding:10px;visibility:hidden}
+/* Level-up card pack: a glossy foil wrapper. Drag across the top strip to tear it; past 20% it keeps tearing on its own. */
+@property --gx{syntax:'<percentage>';inherits:true;initial-value:30%}
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#pack-dialog .dialog-inner{text-align:center;justify-items:center;width:min(340px,92vw);overflow:visible}
+.pack-stage{position:relative;width:200px;height:350px;perspective:700px}
+.pack{--pw:168px;--ph:248px;--sh:38px;position:absolute;left:16px;bottom:6px;width:var(--pw);height:var(--ph);z-index:2;transform-style:preserve-3d;transform:rotateY(var(--tilt,0deg));animation:gloss 4s ease-in-out infinite alternate;filter:drop-shadow(0 14px 18px #000a)}
+@keyframes gloss{from{--gx:15%}to{--gx:85%}}
+.pack.live{animation:none}
+.foil,.pack-strip i{background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='248'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .22 0'/%3E%3C/filter%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .05' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.9 .45'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
+  linear-gradient(102deg,#fff0 calc(var(--gx) - 24%),#ffffff26 calc(var(--gx) - 8%),#fffffff0 var(--gx),#ffffff26 calc(var(--gx) + 6%),#fff0 calc(var(--gx) + 22%)),
+  linear-gradient(90deg,#ffffff55 0,#fff0 7%,#fff0 84%,#00000066 100%),
+  linear-gradient(180deg,#fff0 0 70%,#00000040 100%),
+  radial-gradient(130% 75% at 28% 18%,#ffb36b 0,#ff5a5f 26%,#d42a6a 48%,#6c1f9a 78%,#2a0f55 100%);
+  background-size:var(--pw) var(--ph);background-blend-mode:normal,screen,normal,multiply,normal}
+.pack-body{position:absolute;left:0;right:0;top:var(--sh);bottom:0;background-position:0 calc(var(--sh) * -1)!important;border-radius:0 0 3px 3px}
+.pack-body::after,.pack-strip i::after{content:"";position:absolute;left:0;right:0;height:15px;background:repeating-linear-gradient(90deg,#ffffff40 0 1.2px,#00000038 1.2px 3.6px);mix-blend-mode:overlay}
+.pack-body::after{bottom:0}.pack-strip i::after{top:0}
+.pack-strip{position:absolute;left:0;top:0;width:100%;height:var(--sh);display:flex;z-index:3}
+.pack-strip i{position:relative;flex:1;height:100%;transform-origin:50% 100%;transition:transform .08s linear,opacity .2s}
+.pack-strip::after{content:"";position:absolute;left:4px;right:4px;bottom:1px;border-bottom:1.5px dashed #ffffff70;pointer-events:none}
+.pack-strip.going::after{display:none}
+.pack-fiber{position:absolute;top:calc(var(--sh) - 2px);height:5px;left:0;width:0;z-index:2;background:linear-gradient(#fffdf6,#e9dfcf);clip-path:polygon(0 40%,4% 0,9% 55%,14% 10%,19% 60%,25% 5%,31% 50%,37% 15%,43% 65%,49% 0,55% 45%,61% 10%,68% 60%,74% 20%,80% 55%,86% 5%,92% 50%,100% 15%,100% 100%,0 100%)}
+.pack-label{position:absolute;left:14px;right:14px;top:44px;height:104px;display:grid;place-content:center;gap:2px;border-radius:10px;background:radial-gradient(circle at 50% 40%,#2b1550,#140a2a);box-shadow:inset 0 0 0 2px #ffd23f,inset 0 0 0 4px #140a2a,inset 0 0 0 5px #ffd23f88,0 4px 10px #0007;overflow:hidden}
+.pack-burst{position:absolute;inset:-40%;background:repeating-conic-gradient(from 0deg,#ffd23f22 0 7deg,#fff0 7deg 16deg);animation:spin 18s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.pack-label b{position:relative;font-size:1.55rem;font-weight:900;letter-spacing:-.02em;background:linear-gradient(180deg,#fff6c4,#ffd23f 45%,#d68a10);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #5a2a00);transform:rotate(-6deg)}
+.pack-label small{position:relative;color:#f5e9ff;font-weight:800;font-size:.78rem;opacity:.85}
+.pack-level{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);padding:3px 12px;border-radius:99px;background:#140a2acc;color:#ffd23f;font-weight:900;font-size:.85rem;box-shadow:0 0 0 1.5px #ffd23f88}
+.pack-grip{position:absolute;left:-12px;right:-12px;top:-14px;height:calc(var(--sh) + 30px);z-index:5;background:none;border:0;padding:0;cursor:grab;touch-action:none}
+.pack-grip:focus-visible{outline:3px solid var(--gold);outline-offset:-6px;border-radius:8px}
+.pack-grip:active{cursor:grabbing}
+.pack-hand{position:absolute;top:2px;left:8px;font-size:1.6rem;z-index:4;pointer-events:none;animation:hand 1.8s ease-in-out infinite;filter:drop-shadow(0 2px 3px #0008)}
+@keyframes hand{0%,15%{transform:translateX(0);opacity:0}25%{opacity:1}75%{transform:translateX(120px);opacity:1}90%,100%{transform:translateX(130px);opacity:0}}
+.pack.live .pack-hand{display:none}
+.reward-card{position:absolute;left:31px;bottom:24px;width:138px;aspect-ratio:5/7;z-index:1;border-radius:11px;color:#24222e;box-shadow:0 10px 24px #0009,inset 0 0 0 1px #0001;display:grid;align-content:center;justify-items:center;gap:6px;padding:10px;visibility:hidden;
+  background:linear-gradient(115deg,#fff0 30%,#ffffffb0 45%,#fff0 60%) 0 0/250% 100%,linear-gradient(#fffdf6,#f3ead6)}
 .reward-card .rk{font-size:.72rem;font-weight:800;color:#6b6580}
 .reward-card .rn{font-size:1.05rem;font-weight:900;line-height:1.15}
-.reward-card .back-preview{width:76px;border-color:#24222e22}
-.reward-card .re{font-size:1.5rem;line-height:1.3;display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.reward-card .ru{font-size:.7rem;font-weight:900;color:#fff;background:linear-gradient(#22b07d,#13855c);padding:2px 9px;border-radius:99px;box-shadow:0 2px 0 #0b5c3f}
+.reward-card .back-preview{width:72px;border-color:#24222e22}
+.reward-card .re{font-size:1.45rem;line-height:1.3;display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
 .reward-card .rt{font-size:1.2rem;font-weight:900;font-style:italic;color:#b9461d}
-.reward-card .rg{font-size:2.4rem}
+.reward-card .rg{width:76px;aspect-ratio:1;display:grid;place-items:center;font-size:2.6rem;border-radius:16px;background:radial-gradient(circle at 50% 35%,#3a2470,#140a2a);box-shadow:inset 0 0 0 2px #ffd23f,0 4px 10px #0005}
 .die{width:56px;aspect-ratio:1;border-radius:12px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:8px;gap:2px;box-shadow:inset 0 -4px 0 #0003,0 4px 10px #0005}
 .die i{border-radius:50%;background:var(--pip)}
 .die i:nth-child(2),.die i:nth-child(4),.die i:nth-child(6),.die i:nth-child(8){visibility:hidden}
 .die-ivory{background:#f4ecd8;--pip:#2a2420}.die-felt{background:#1f6b45;--pip:#f4ecd8}.die-gold{background:linear-gradient(135deg,#ffe07a,#b8860b);--pip:#3b2a06}
 .die-glow{background:#c9ff9e;--pip:#1b3a12;box-shadow:0 0 18px #b6ff7a,inset 0 -4px 0 #0002}.die-fuzzy{background:radial-gradient(#ff9fc8 30%,#e66aa8 31%) 0 0/5px 5px;--pip:#3d0c23}
 .die-marble{background:linear-gradient(120deg,#fff 0 30%,#d8d8de 34%,#fff 38% 62%,#c8c8d0 66%,#f6f6f8 70%);--pip:#222}
-.pack-stage.torn .pack-top{transition:transform .5s ease-in,opacity .5s;transform:translate(60px,-130px) rotate(28deg);opacity:0;pointer-events:none}
-.pack-stage.torn .reward-card{visibility:visible;animation:card-out 1.3s .3s cubic-bezier(.3,.7,.3,1) both}
-.pack-stage.torn .pack-body{animation:pack-away .5s 1s ease-in forwards;pointer-events:none}
-@keyframes card-out{0%{transform:translateY(0);z-index:1}45%{transform:translateY(-62%) rotate(-3deg);z-index:1}46%{z-index:3}100%{transform:translateY(-14%) scale(1.12);z-index:3}}
-@keyframes pack-away{to{transform:translateY(70%);opacity:0}}
-.reward-text{min-height:2.6em;font-weight:700}
+.pack-stage::before{content:"";position:absolute;left:50%;top:38%;width:340px;height:340px;margin:-170px;border-radius:50%;background:repeating-conic-gradient(from 0deg,#ffd23f2e 0 9deg,#fff0 9deg 22deg);-webkit-mask:radial-gradient(#000 20%,#0000 68%);mask:radial-gradient(#000 20%,#0000 68%);opacity:0;transform:scale(.4);pointer-events:none}
+.pack-stage.torn::before{animation:rays .8s 1s ease-out forwards,spin 20s 1s linear infinite}
+@keyframes rays{to{opacity:1;transform:scale(1)}}
+.pack-stage.torn .reward-card{visibility:visible;animation:card-out 1.3s .15s cubic-bezier(.3,.7,.3,1) both,shine 1.2s 1.5s ease-out both}
+.pack-stage.torn .pack-body,.pack-stage.torn .pack-fiber{animation:pack-away .55s .85s ease-in forwards;pointer-events:none}
+.pack-stage.torn .pack-grip{display:none}
+@keyframes card-out{0%{transform:translateY(0);z-index:1}45%{transform:translateY(-66%) rotate(-3deg);z-index:1}46%{z-index:3}100%{transform:translateY(-22%) scale(1.14);z-index:3}}
+@keyframes shine{from{background-position:120% 0,0 0}to{background-position:-30% 0,0 0}}
+@keyframes pack-away{to{transform:translateY(80%) rotate(6deg);opacity:0}}
 @media(prefers-reduced-motion:reduce){
-  .pack-body::before{animation:none!important}
-  .pack-stage.torn .pack-top,.pack-stage.torn .pack-body{display:none}
-  .pack-stage.torn .reward-card{animation:none!important;transform:translateY(-14%) scale(1.12);z-index:3}
+  .pack,.pack-burst,.pack-hand{animation:none!important}.pack-hand{display:none}
+  .pack-stage.torn .pack-body,.pack-stage.torn .pack-fiber,.pack-stage.torn .pack-strip{display:none}
+  .pack-stage.torn .reward-card{animation:none!important;transform:translateY(-22%) scale(1.14);z-index:3}
+  .pack-stage.torn::before{animation:none!important;opacity:1;transform:none}
 }

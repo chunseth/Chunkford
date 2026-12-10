@@ -733,11 +733,58 @@ $('#result-dialog').addEventListener('close', () => { render(); showPack(); });
 
 /* ---------- Level-up card packs ---------- */
 
-// Every level-up leaves a pack on the profile. Swipe across its top to tear it open and the reward slides out.
+// Every level-up leaves a pack on the profile. Drag across its top strip to tear it open and the reward slides out.
+// Once the tear passes 20% it finishes on its own, whatever the finger does next.
 const packDialog = $('#pack-dialog');
 const pack = $('#pack');
+const strip = $('#pack-strip');
+const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
-let packSwipe = null;
+const SLICES = 16;
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵' };
+let tearState = null;
+
+// Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.
+const zigzag = (teeth = 21, depth = 6) => {
+  const pts = [];
+  for (let i = teeth * 2; i >= 0; i--) pts.push(`${(i / (teeth * 2)) * 100}% calc(100% - ${i % 2 ? depth : 0}px)`);
+  return `polygon(0 0,100% 0,${pts.join(',')})`;
+};
+$('.pack-body').style.clipPath = zigzag();
+strip.innerHTML = Array.from({ length: SLICES }, (_, i) => `<i style="background-position:${-i * 168 / SLICES}px 0"></i>`).join('');
+const slices = [...strip.children];
+slices.forEach((slice, i) => {
+  // Each slice has its own ragged bottom edge so the tear line isn't straight.
+  const a = 78 + ((i * 37) % 11), b = 80 + ((i * 53) % 13), c = 76 + ((i * 29) % 12);
+  slice.style.clipPath = `polygon(0 0,25% 5px,50% 0,75% 5px,100% 0,100% ${b}%,66% ${c}%,33% ${a}%,0 ${b}%)`;
+});
+const hand = document.createElement('span');
+hand.className = 'pack-hand';
+hand.textContent = '👆';
+hand.setAttribute('aria-hidden', 'true');
+pack.append(hand);
+
+function drawTear(p, dir) {
+  const n = p * SLICES;
+  slices.forEach((slice, i) => {
+    const k = dir > 0 ? i : SLICES - 1 - i;
+    const lift = Math.max(0, Math.min(1, (n - k) / 5));
+    const torn = n > k;
+    slice.style.transform = torn ? `translateY(${-3 - lift * 22}px) rotate(${-dir * (2 + lift * 16)}deg) translateX(${-dir * lift * 6}px)` : '';
+    slice.style.opacity = p >= 1 ? '0' : '';
+  });
+  strip.classList.toggle('going', p > 0);
+  fiber.style.width = `${p * 100}%`;
+  fiber.style.left = dir > 0 ? '0' : `${(1 - p) * 100}%`;
+}
+
+function resetPack() {
+  tearState = null;
+  pack.classList.remove('live');
+  slices.forEach(slice => { slice.style.transform = ''; slice.style.opacity = ''; slice.style.transition = ''; });
+  strip.classList.remove('going');
+  fiber.style.width = '0';
+}
 
 function rewardFace(reward) {
   const r = describeReward(reward);
@@ -745,68 +792,95 @@ function rewardFace(reward) {
     : r.kind === 'emotes' ? `<span class="re">${r.emotes.map(e => `<span>${esc(e)}</span>`).join('')}</span>`
     : r.kind === 'dice' ? `<span class="die die-${r.id}">${'<i></i>'.repeat(9)}</span>`
     : r.kind === 'titles' ? `<span class="rt">“${esc(r.name)}”</span>`
-    : '<span class="rg">🎲</span>';
-  return { r, html: `<span class="rk">${esc(r.label)}</span>${art}${r.kind === 'titles' ? '' : `<span class="rn">${esc(r.name)}</span>`}` };
-}
-
-function rewardLine(r) {
-  if (r.kind === 'games') return `${r.name} is unlocked. You can host it now.`;
-  if (r.kind === 'titles') return `New name title: ${r.name}.`;
-  return `${r.name} ${r.label.toLowerCase()} added to your profile.`;
+    : `<span class="rg">${GAME_ICONS[r.id] || '🃏'}</span>`;
+  return { r, html: `<span class="rk">${esc(r.label)}</span>${art}${r.kind === 'titles' ? '' : `<span class="rn">${esc(r.name)}</span>`}<span class="ru">Unlocked</span>` };
 }
 
 function showPack() {
   const next = profile.packs[0];
   if (!next || document.querySelector('dialog[open]')) return;
+  resetPack();
   $('#pack-stage').classList.remove('torn');
-  pack.style.setProperty('--tear', 0);
   $('#reward-card').innerHTML = rewardFace(next).html;
   $('#pack-title').textContent = `Level ${next.level} reward`;
   $('#pack-level').textContent = `Level ${next.level}`;
   $('#pack-hint').style.visibility = '';
   $('#reward-text').textContent = '';
   $('#pack-next').hidden = true;
-  tear.hidden = false;
   packDialog.showModal();
   tear.focus();
 }
 
-function tearOpen() {
+function revealPack() {
   if ($('#pack-stage').classList.contains('torn')) return;
   const reward = openPack(profile);
   if (!reward) { packDialog.close(); return; }
   const { r } = rewardFace(reward);
-  pack.style.setProperty('--tear', 1);
   $('#pack-stage').classList.add('torn');
   $('#pack-hint').style.visibility = 'hidden';
+  navigator.vibrate?.(12);
   renderProfile();
   setTimeout(() => {
-    $('#reward-text').textContent = rewardLine(r);
+    $('#reward-text').textContent = `${r.label}: ${r.name}. Unlocked.`;
     const left = profile.packs.length;
     $('#pack-next').textContent = left ? `Open next pack (${left} left)` : 'Done';
     $('#pack-next').hidden = false;
     $('#pack-next').focus();
-  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1400);
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1500);
+}
+
+// Past 20% the tear runs itself to the end, at least this fast, so stopping or turning back doesn't matter.
+function autoTear() {
+  const state = tearState;
+  if (!state || state.auto) return;
+  state.auto = true;
+  let last = performance.now();
+  const step = now => {
+    if (tearState !== state) return;
+    state.p = Math.min(1, state.p + (now - last) / 650);
+    last = now;
+    drawTear(state.p, state.dir);
+    if (state.p < 1) requestAnimationFrame(step);
+    else setTimeout(revealPack, 120);
+  };
+  requestAnimationFrame(step);
 }
 
 tear.addEventListener('pointerdown', event => {
-  packSwipe = { x: event.clientX, width: pack.offsetWidth };
+  if (tearState?.auto) return;
+  tearState = { x: event.clientX, dir: 0, p: 0, width: pack.offsetWidth };
+  pack.classList.add('live');
   tear.setPointerCapture(event.pointerId);
 });
 tear.addEventListener('pointermove', event => {
-  if (!packSwipe) return;
-  pack.style.setProperty('--tear', Math.min(1, Math.abs(event.clientX - packSwipe.x) / packSwipe.width));
+  const rect = pack.getBoundingClientRect();
+  const gx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  pack.style.setProperty('--gx', `${Math.round(gx * 100)}%`);
+  pack.style.setProperty('--tilt', `${(gx - 0.5) * 14}deg`);
+  const state = tearState;
+  if (!state || state.auto) return;
+  const dx = event.clientX - state.x;
+  if (!state.dir) {
+    if (Math.abs(dx) < 4) return;
+    state.dir = Math.sign(dx);
+  }
+  state.p = Math.max(state.p, Math.min(1, (dx * state.dir) / state.width));
+  drawTear(state.p, state.dir);
+  if (state.p >= 0.2) autoTear();
 });
-const endSwipe = () => {
-  if (!packSwipe) return;
-  packSwipe = null;
-  if (Number(pack.style.getPropertyValue('--tear')) >= 0.6) tearOpen();
-  else pack.style.setProperty('--tear', 0);
+const endTear = () => {
+  if (!tearState || tearState.auto) return;
+  resetPack();
 };
-tear.addEventListener('pointerup', endSwipe);
-tear.addEventListener('pointercancel', endSwipe);
-// Keyboard users open it with Enter or Space; a mouse or finger has to swipe.
-tear.addEventListener('click', event => { if (event.detail === 0) tearOpen(); });
+tear.addEventListener('pointerup', endTear);
+tear.addEventListener('pointercancel', endTear);
+// Keyboard users tear it with Enter or Space; a mouse or finger has to drag.
+tear.addEventListener('click', event => {
+  if (event.detail !== 0 || tearState?.auto) return;
+  tearState = { dir: 1, p: 0.2, width: pack.offsetWidth };
+  pack.classList.add('live');
+  autoTear();
+});
 $('#pack-next').addEventListener('click', () => { packDialog.close(); showPack(); });
 
 /* ---------- View switching ---------- */

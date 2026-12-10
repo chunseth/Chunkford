@@ -233,15 +233,20 @@
   <dialog id="pack-dialog" aria-labelledby="pack-title">
     <div class="dialog-inner">
       <h2 id="pack-title">Level up!</h2>
-      <p id="pack-hint">Swipe across the top of the pack to tear it open.</p>
+      <p id="pack-hint">Drag your finger across the top to tear it open.</p>
       <div class="pack-stage" id="pack-stage">
         <div class="reward-card" id="reward-card" aria-hidden="true"></div>
         <div class="pack" id="pack">
-          <button class="pack-top" id="pack-tear" type="button" aria-label="Tear open the card pack"><span class="pack-rip"></span></button>
-          <div class="pack-body" aria-hidden="true"><b>Chunkford</b><span id="pack-level"></span></div>
+          <div class="pack-strip" id="pack-strip" aria-hidden="true"></div>
+          <div class="pack-fiber" aria-hidden="true"></div>
+          <div class="pack-body foil" aria-hidden="true">
+            <div class="pack-label"><span class="pack-burst"></span><b>Chunkford</b><small>Card pack</small></div>
+            <span class="pack-level" id="pack-level"></span>
+          </div>
+          <button class="pack-grip" id="pack-tear" type="button" aria-label="Tear open the card pack"></button>
         </div>
       </div>
-      <p id="reward-text" class="reward-text" aria-live="polite"></p>
+      <p id="reward-text" class="visually-hidden" aria-live="polite"></p>
       <div class="cr-actions"><button class="button primary" id="pack-next" type="button" hidden>Done</button></div>
     </div>
   </dialog>
