@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap">
   <meta name="theme-color" content="#110e22">
   <link rel="stylesheet" href="/cards/app.css">
+  <link rel="stylesheet" href="/cards/waiting/waiting.css">
   <script type="module" src="/cards/app.js"></script>
 </head>
 <body class="cr">
@@ -104,7 +105,7 @@
                 <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="game-title"></div>
                 <label class="field" id="target-field" hidden><span class="sr">Play to</span><select id="target"></select></label>
               </div>
-              <p class="seat-row"><span id="seat-note" class="hint"></span><button class="quiet" id="lobby-rules" type="button" aria-haspopup="dialog">How to play</button></p>
+              <p class="seat-row"><span id="seat-note" class="hint"></span><button class="quiet" id="lobby-rules" type="button" aria-haspopup="dialog">How to play</button><button class="quiet" id="lobby-waiting" type="button" aria-haspopup="dialog">Play while you wait</button></p>
               <div class="lobby-actions">
                 <button class="button ghost" id="add-bot" type="button">Add bot</button>
                 <button class="button primary" id="start" type="button">Start game</button>
@@ -137,6 +138,7 @@
         <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span> <span class="table-watchers" id="table-watchers" hidden></span></p>
         <div class="table-tools">
           <button class="quiet" id="table-help" type="button" aria-haspopup="dialog">How to play</button>
+          <button class="quiet" id="table-waiting" type="button" aria-haspopup="dialog" hidden>Solo games</button>
           <button class="quiet" id="show-reactions" type="button" aria-haspopup="dialog">React</button>
           <button class="quiet" id="leave-table" type="button">Leave</button>
         </div>
@@ -192,6 +194,20 @@
     <div class="dialog-inner">
       <h2 id="reaction-title">Send a reaction</h2>
       <div class="emoji-grid" id="emotes"></div>
+      <section class="tip-box" id="tip-box" aria-labelledby="tip-title" hidden>
+        <h3 id="tip-title">Tip a player</h3>
+        <div class="tip-people" id="tip-people" role="group" aria-label="Who to tip"></div>
+        <div class="tip-amounts" id="tip-amounts" role="group" aria-label="How many chips">
+          <button type="button" data-tip-amount="5" aria-pressed="false">5</button>
+          <button type="button" data-tip-amount="10" aria-pressed="true">10</button>
+          <button type="button" data-tip-amount="25" aria-pressed="false">25</button>
+        </div>
+        <div class="tip-reasons">
+          <button class="button ghost" type="button" data-tip-reason="bad-beat">🥲 Bad beat</button>
+          <button class="button ghost" type="button" data-tip-reason="good-play">👏 Good play</button>
+        </div>
+        <p class="tip-note" id="tip-note" role="status"></p>
+      </section>
       <form method="dialog"><button class="quiet" type="submit">Cancel</button></form>
     </div>
   </dialog>

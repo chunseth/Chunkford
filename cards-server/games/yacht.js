@@ -28,6 +28,7 @@ const totalOf = card => CATS.reduce((s, cat) => s + (card[cat] ?? 0), 0) + (uppe
 function startTurn(state, seat) {
   state.turn = seat;
   state.dice = roll(5);
+  state.rollNo = (state.rollNo || 0) + 1;
   state.rollsLeft = 2;
 }
 
@@ -59,6 +60,7 @@ export default {
       if (state.rollsLeft <= 0) throw new Error('No rolls left. Pick a box to score.');
       const hold = new Set(Array.isArray(action.hold) ? action.hold.filter(i => Number.isInteger(i) && i >= 0 && i < 5) : []);
       state.dice = state.dice.map((d, i) => (hold.has(i) ? d : roll(1)[0]));
+      state.rollNo += 1;
       state.rollsLeft -= 1;
       state.held = [...hold].sort((a, b) => a - b);
       return;
@@ -129,6 +131,8 @@ export default {
   view(state, seat) {
     const me = seat >= 0 ? state.cards[seat] : null;
     return {
+      // Goes up by one with every roll, so the page knows when to play the throw animation.
+      rollNo: state.rollNo || 0,
       dice: state.dice,
       held: state.held || [],
       rollsLeft: state.rollsLeft,

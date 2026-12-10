@@ -35,6 +35,7 @@ function startTurn(state, seat) {
   state.kept = [];
   state.turnPoints = 0;
   state.roll = roll(6);
+  state.rollNo = (state.rollNo || 0) + 1;
   state.farkle = false;
   state.hot = false;
   checkRoll(state);
@@ -133,6 +134,7 @@ export default {
     if (state.hot) { state.stats[seat].hotDice += 1; state.kept = []; }
     state.last = { seat, type: state.hot ? 'hot' : 'roll', kept, points };
     state.roll = roll(state.hot ? 6 : left);
+    state.rollNo += 1;
     checkRoll(state);
   },
 
@@ -161,6 +163,8 @@ export default {
 
   view(state, seat) {
     return {
+      // Goes up by one with every roll, so the page knows when to play the throw animation.
+      rollNo: state.rollNo || 0,
       roll: state.roll,
       kept: state.kept,
       turnPoints: state.turnPoints,
