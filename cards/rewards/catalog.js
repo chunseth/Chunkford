@@ -6,9 +6,10 @@ export const FREE_GAMES = ['chunk', 'spades'];
 export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht'];
 
 export const TITLES = [
-  'The King', 'Chud Life', 'Big Dog', 'Degen', 'On Tilt', 'Pit Boss', 'Sore Winner',
+  'Comeback King', 'Chud Life', 'Big Dog', 'Degen', 'On Tilt', 'Boss', 'Sore Winner',
   'Professional Loser', 'Chunk Lord', 'Bozo', 'Built Different', 'Lil Bro', 'The Closer',
-  'The GOAT', 'Unc', 'Down Bad', 'Fish', 'Sweaty', 'Unemployed', 'Him'
+  'GOAT', 'Unc', 'Down Bad', 'Fish', 'Sweaty', 'Unemployed', 'Him',
+  'Her', 'Unnie', 'Senpai', 'The Dodo', 'Squid Girl'
 ];
 
 export const EMOTE_PACKS = [
