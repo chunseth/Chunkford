@@ -1,4 +1,4 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf } from './progress.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 
@@ -250,13 +250,30 @@ function renderProfile() {
     <b>${esc(set.name)}</b><span>${set.emotes.map(esc).join(' ')}</span></label>`).join('');
 
   const have = BADGES.filter(b => profile.badges[b.id]).length;
-  $('#badge-count').textContent = `${have} / ${BADGES.length} earned`;
-  $('#badges').innerHTML = BADGES.map(b => `<li class="${profile.badges[b.id] ? 'earned' : ''}"><b>${esc(b.name)}</b><span>${esc(b.text)}</span></li>`).join('');
+  const toClaim = unclaimed(profile).length;
+  $('#badge-count').textContent = `${have} / ${BADGES.length} earned${toClaim ? ` · ${toClaim} to claim` : ''}`;
+  $('#badges').innerHTML = BADGES.map(b => {
+    const tier = tierOf(b);
+    const pay = `${tier.chips} chips, ${tier.xp} XP`;
+    const claim = profile.badges[b.id] && !profile.claimed[b.id]
+      ? `<button type="button" class="claim" data-claim="${b.id}">Claim ${pay}</button>`
+      : `<small class="tier">${tier.name}${profile.claimed[b.id] ? ' · claimed' : ` · ${pay}`}</small>`;
+    return `<li class="${profile.badges[b.id] ? 'earned' : ''}"><b>${esc(b.name)}</b><span>${esc(b.text)}</span>${claim}</li>`;
+  }).join('');
   pageBadges();
   pageBacks({ revealSelection: true });
   pageEmoteSets({ revealSelection: true });
   renderShop();
 }
+
+$('#badges').addEventListener('click', event => {
+  const button = event.target.closest('[data-claim]');
+  if (!button) return;
+  const paid = claimBadge(profile, button.dataset.claim);
+  if (!paid) return;
+  renderProfile();
+  status(`Claimed ${paid.chips} chips and ${paid.xp} XP.${paid.levelUp ? ` You reached level ${paid.level}!` : ''}`);
+});
 
 async function updatePlayer(changes) {
   if (profileUpdatePending) throw new Error('Already saving your profile.');

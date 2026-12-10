@@ -5,8 +5,9 @@ import { BADGES, GAMES } from './rewards/index.js';
 import { KINDS, FREE_GAMES, STARTER_BACKS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './rewards/catalog.js';
 import { rollReward } from './rewards/pool.js';
 import { placeChips, claimAllowance, buy as buyItem } from './rewards/chips.js';
+import { TIERS, tierOf } from './rewards/tiers.js';
 
-export { levelOf, levelStart, BADGES, GAMES };
+export { levelOf, levelStart, BADGES, GAMES, TIERS, tierOf };
 
 const KEY = 'chunkford.cards.profile.v1';
 
@@ -22,7 +23,7 @@ const PHASE1_BACKS = { green: 2, orange: 3, night: 5, gold: 8 };
 // fields, so no XP or badges are lost, and backs Phase 1 unlocked by level become owned.
 const noneOwned = () => Object.fromEntries(Object.keys(KINDS).map(kind => [kind, []]));
 const fresh = () => ({ v: 3, name: '', emoji: STARTER_EMOTE_PACK.emotes[0], back: 'red', xp: 0, games: 0, wins: 0, streak: 0, lastDay: '',
-  chips: 0, allowanceDay: '', levelsSinceGame: 0, title: '', emoteSet: STARTER_EMOTE_PACK.id, badges: {}, byGame: {} });
+  chips: 0, allowanceDay: '', levelsSinceGame: 0, title: '', emoteSet: STARTER_EMOTE_PACK.id, badges: {}, claimed: {}, byGame: {} });
 
 export const ownedEmotePacks = profile => EMOTE_PACKS.filter(pack => profile.owned.emotes.includes(pack.id));
 export const ownedAvatars = profile => [...new Set(ownedEmotePacks(profile).flatMap(pack => pack.emotes))];
@@ -55,6 +56,16 @@ export const localDay = now => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// One level-up reward per level gained.
+function rollLevelUps(profile, from, to, rng) {
+  const rewards = [];
+  for (let l = from; l < to; l++) {
+    const reward = rollReward(profile, rng);
+    if (reward) rewards.push(reward);
+  }
+  return rewards;
+}
+
 // Applies one finished game to the profile and says what was earned.
 export function record(profile, result, myId, now = Date.now(), rng = Math.random) {
   const me = result.players.find(p => p.id === myId);
@@ -80,12 +91,7 @@ export function record(profile, result, myId, now = Date.now(), rng = Math.rando
   const badges = BADGES.filter(b => (b.group === 'general' || b.group === result.gameId) && !profile.badges[b.id] && b.check(ctx));
   for (const b of badges) profile.badges[b.id] = now;
   const level = levelOf(profile.xp);
-  // One reward per level gained.
-  const rewards = [];
-  for (let l = beforeLevel; l < level; l++) {
-    const reward = rollReward(profile, rng);
-    if (reward) rewards.push(reward);
-  }
+  const rewards = rollLevelUps(profile, beforeLevel, level, rng);
   save(profile);
   return { xp, gained, chips, badges, rewards, level, levelUp: level > beforeLevel, unlocked: BACKS.filter(b => b.level > beforeLevel && b.level <= level) };
 }
@@ -102,4 +108,22 @@ export function buy(profile, kind, id) {
   const price = buyItem(profile, kind, id);
   save(profile);
   return price;
+}
+
+// Badges you've earned but haven't claimed yet. Badges earned before claiming existed count too.
+export const unclaimed = profile => BADGES.filter(b => profile.badges[b.id] && !profile.claimed[b.id]);
+
+// Claims an earned badge's chips and XP. Returns what was paid, or null if there's nothing to claim.
+export function claimBadge(profile, id, now = Date.now(), rng = Math.random) {
+  const badge = BADGES.find(b => b.id === id);
+  if (!badge || !profile.badges[id] || profile.claimed[id]) return null;
+  const { chips, xp } = tierOf(badge);
+  const beforeLevel = levelOf(profile.xp);
+  profile.claimed[id] = now;
+  profile.chips += chips;
+  profile.xp += xp;
+  const level = levelOf(profile.xp);
+  const rewards = rollLevelUps(profile, beforeLevel, level, rng);
+  save(profile);
+  return { chips, xp, level, levelUp: level > beforeLevel, rewards };
 }

@@ -199,6 +199,10 @@ html:has(body.cr){overflow:hidden;overscroll-behavior:none}
 .badges li.earned{background:linear-gradient(135deg,#ffd23f26,#ff7a451a);border-color:#ffd23f80;color:var(--soft)}
 .badges li.earned::before{content:"★";background:radial-gradient(circle at 35% 30%,#fff3b0,var(--gold) 55%,#c48a00);color:#4a3200;font-size:.9rem;filter:none;opacity:1;box-shadow:0 0 14px #ffd23f88}
 .badges li.earned b{color:var(--gold)}
+.badges .tier{font-size:.72rem;color:var(--muted)}
+.badges .claim{justify-self:start;margin-top:4px;padding:4px 10px;border-radius:999px;border:1px solid #ffd23f80;background:var(--gold);color:#3a2600;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer}
+.badges .claim:hover{filter:brightness(1.08)}
+.badges .claim:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* ---------- Lobby ---------- */
 .cr-lobby{display:grid;gap:12px}
