@@ -1,6 +1,6 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, hostable } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
-import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf } from './rewards/catalog.js';
+import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 
 const $ = selector => document.querySelector(selector);
@@ -282,6 +282,7 @@ $('#badges').addEventListener('click', event => {
   if (!paid) return;
   renderProfile();
   status(`Claimed ${paid.chips} chips and ${paid.xp} XP.${paid.levelUp ? ` You reached level ${paid.level}!` : ''}`);
+  if (paid.levelUp) showPack();
 });
 
 async function updatePlayer(changes) {
@@ -904,7 +905,7 @@ function maybeShowResult() {
   $('#result-title').textContent = won ? 'You won!' : 'Game over';
   $('#result-summary').textContent = `${names} ${result.summary} in ${result.game}.`;
   $('#result-xp').innerHTML = earned ? `<p class="xp-line"><b>+${earned.xp} XP</b> ${earned.gained.map(g => `<span>${g.label} +${g.xp}</span>`).join('')}</p>
-    ${earned.levelUp ? `<p class="level-up">Level ${earned.level}!${earned.unlocked.length ? ` New card back: ${earned.unlocked.map(b => b.name).join(', ')}.` : ''}</p>` : ''}` : '';
+    ${earned.levelUp ? `<p class="level-up">Level ${earned.level}! ${earned.rewards.length === 1 ? 'You got a card pack.' : `You got ${earned.rewards.length} card packs.`}</p>` : ''}` : '';
   $('#result-badges').innerHTML = (earned?.badges || []).map(b => `<p class="new-badge"><b>New badge: ${esc(b.name)}</b> ${esc(b.text)}</p>`).join('');
   pageResultBadges({ reset: true });
   $('#again').hidden = !isHost();
@@ -913,7 +914,208 @@ function maybeShowResult() {
 }
 $('#again').addEventListener('click', () => { $('#result-dialog').close(); call('room:start').catch(error => status(error.message, 'error')); });
 $('#to-lobby').addEventListener('click', () => { $('#result-dialog').close(); render(); });
-$('#result-dialog').addEventListener('close', render);
+$('#result-dialog').addEventListener('close', () => { render(); showPack(); });
+
+/* ---------- Level-up card packs ---------- */
+
+// Every level-up leaves a pack on the profile. Drag across its top strip to tear it open and the reward slides out.
+// Once the tear passes 20% it finishes on its own, whatever the finger does next.
+const packDialog = $('#pack-dialog');
+const pack = $('#pack');
+const strip = $('#pack-strip');
+const fiber = pack.querySelector('.pack-fiber');
+const tear = $('#pack-tear');
+const SLICES = 16;
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵' };
+let tearState = null;
+
+// Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.
+const zigzag = (teeth = 21, depth = 6) => {
+  const pts = [];
+  for (let i = teeth * 2; i >= 0; i--) pts.push(`${(i / (teeth * 2)) * 100}% calc(100% - ${i % 2 ? depth : 0}px)`);
+  return `polygon(0 0,100% 0,${pts.join(',')})`;
+};
+$('.pack-body').style.clipPath = zigzag();
+strip.innerHTML = Array.from({ length: SLICES }, (_, i) => `<i style="background-position:${-i * 168 / SLICES}px 0"></i>`).join('');
+const slices = [...strip.children];
+// Each slice gets its own ragged bottom edge once it's torn, so the tear line isn't straight.
+const ragged = slices.map((_, i) => {
+  const a = 78 + ((i * 37) % 11), b = 82 + ((i * 53) % 13), c = 76 + ((i * 29) % 12);
+  return `polygon(0 0,25% 5px,50% 0,75% 5px,100% 0,100% ${b}%,66% ${c}%,33% ${a}%,0 ${b}%)`;
+});
+const whole = 'polygon(0 0,25% 5px,50% 0,75% 5px,100% 0,100% 100%,0 100%)';
+const hand = document.createElement('span');
+hand.className = 'pack-hand';
+hand.textContent = '👆';
+hand.setAttribute('aria-hidden', 'true');
+pack.append(hand);
+
+// The first time, a finger shows the move: it drags across the top and the strip starts to peel, then springs back.
+// It loops until the player touches the pack, and never shows again once they've opened one.
+let demo = 0;
+function playDemo() {
+  if (profile.packHintSeen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const width = pack.offsetWidth;
+  const start = performance.now();
+  const frame = now => {
+    if (!demo) return;
+    const t = ((now - start) / 2600) % 1;
+    const drag = Math.min(1, Math.max(0, (t - 0.15) / 0.45));
+    const ease = drag * drag * (3 - 2 * drag);
+    hand.style.opacity = t < 0.1 ? t / 0.1 : t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.12);
+    hand.style.transform = `translate(${4 + ease * width * 0.55}px, ${t > 0.12 && t < 0.62 ? 4 : 0}px) rotate(-12deg)`;
+    drawTear(t < 0.66 ? ease * 0.32 : Math.max(0, 0.32 - (t - 0.66) * 2), 1);
+    demo = requestAnimationFrame(frame);
+  };
+  demo = requestAnimationFrame(frame);
+}
+function stopDemo() {
+  if (!demo) return;
+  cancelAnimationFrame(demo);
+  demo = 0;
+  hand.style.opacity = 0;
+  drawTear(0, 1);
+}
+
+function drawTear(p, dir) {
+  // The torn part curls up as one flap: each slice hangs off the one nearer the tear, bent a little more.
+  const n = p * SLICES;
+  const w = pack.offsetWidth / SLICES;
+  let jx = 0, jy = 0, angle = 0, j = 0;
+  const order = dir > 0 ? [...slices.keys()].reverse() : [...slices.keys()];
+  for (const i of order) {
+    const k = dir > 0 ? i : SLICES - 1 - i;
+    const slice = slices[i];
+    if (n <= k + 0.3) {
+      slice.style.transform = '';
+      slice.style.clipPath = whole;
+      continue;
+    }
+    if (!j) jx = (dir > 0 ? (i + 1) : i) * w;
+    const front = (dir > 0 ? i + 1 : i) * w;
+    angle = Math.min(60, 6 + j * 3.2);
+    slice.style.transformOrigin = dir > 0 ? '100% 100%' : '0 100%';
+    slice.style.transform = `translate(${jx - front}px, ${jy - 2}px) rotate(${dir * angle}deg)`;
+    slice.style.clipPath = ragged[i];
+    const rad = angle * Math.PI / 180;
+    jx -= dir * w * Math.cos(rad);
+    jy -= w * Math.sin(rad);
+    j++;
+  }
+  slices.forEach(slice => { slice.style.opacity = p >= 1 ? '0' : ''; });
+  strip.classList.toggle('going', p > 0);
+  fiber.style.width = `${p * 100}%`;
+  fiber.style.left = dir > 0 ? '0' : `${(1 - p) * 100}%`;
+}
+
+function resetPack() {
+  tearState = null;
+  pack.classList.remove('live');
+  slices.forEach(slice => { slice.style.transform = ''; slice.style.opacity = ''; slice.style.clipPath = whole; });
+  strip.classList.remove('going');
+  fiber.style.width = '0';
+}
+
+function rewardFace(reward) {
+  const r = describeReward(reward);
+  const art = r.kind === 'backs' ? `<span class="back-preview back-${r.id}"></span>`
+    : r.kind === 'emotes' ? `<span class="re">${r.emotes.map(e => `<span>${esc(e)}</span>`).join('')}</span>`
+    : r.kind === 'dice' ? `<span class="die die-${r.id}">${'<i></i>'.repeat(9)}</span>`
+    : r.kind === 'titles' ? `<span class="rt">“${esc(r.name)}”</span>`
+    : `<span class="rg">${GAME_ICONS[r.id] || '🃏'}</span>`;
+  return { r, html: `<span class="rk">${esc(r.label)}</span>${art}${r.kind === 'titles' ? '' : `<span class="rn">${esc(r.name)}</span>`}<span class="ru">Unlocked</span>` };
+}
+
+function showPack() {
+  const next = profile.packs[0];
+  if (!next || document.querySelector('dialog[open]')) return;
+  resetPack();
+  $('#pack-stage').classList.remove('torn');
+  $('#reward-card').innerHTML = rewardFace(next).html;
+  $('#pack-title').textContent = `Level ${next.level} reward`;
+  $('#pack-level').textContent = `Level ${next.level}`;
+  $('#reward-text').textContent = '';
+  $('#pack-next').hidden = true;
+  packDialog.showModal();
+  packDialog.focus();
+  playDemo();
+}
+
+function revealPack() {
+  if ($('#pack-stage').classList.contains('torn')) return;
+  const reward = openPack(profile);
+  if (!reward) { packDialog.close(); return; }
+  const { r } = rewardFace(reward);
+  $('#pack-stage').classList.add('torn');
+  profile.packHintSeen = true;
+  save(profile);
+  navigator.vibrate?.(12);
+  renderProfile();
+  setTimeout(() => {
+    $('#reward-text').textContent = `${r.label}: ${r.name}. Unlocked.`;
+    const left = profile.packs.length;
+    $('#pack-next').textContent = left ? `Open next pack (${left} left)` : 'Done';
+    $('#pack-next').hidden = false;
+    $('#pack-next').focus();
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1500);
+}
+
+// Past 20% the tear runs itself to the end, at least this fast, so stopping or turning back doesn't matter.
+function autoTear() {
+  const state = tearState;
+  if (!state || state.auto) return;
+  state.auto = true;
+  let last = performance.now();
+  const step = now => {
+    if (tearState !== state) return;
+    state.p = Math.min(1, state.p + (now - last) / 650);
+    last = now;
+    drawTear(state.p, state.dir);
+    if (state.p < 1) requestAnimationFrame(step);
+    else setTimeout(revealPack, 120);
+  };
+  requestAnimationFrame(step);
+}
+
+tear.addEventListener('pointerdown', event => {
+  stopDemo();
+  if (tearState?.auto) return;
+  tearState = { x: event.clientX, dir: 0, p: 0, width: pack.offsetWidth };
+  pack.classList.add('live');
+  tear.setPointerCapture(event.pointerId);
+});
+tear.addEventListener('pointermove', event => {
+  const rect = pack.getBoundingClientRect();
+  const gx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  pack.style.setProperty('--gx', `${Math.round(gx * 100)}%`);
+  pack.style.setProperty('--tilt', `${(gx - 0.5) * 14}deg`);
+  const state = tearState;
+  if (!state || state.auto) return;
+  const dx = event.clientX - state.x;
+  if (!state.dir) {
+    if (Math.abs(dx) < 4) return;
+    state.dir = Math.sign(dx);
+  }
+  state.p = Math.max(state.p, Math.min(1, (dx * state.dir) / state.width));
+  drawTear(state.p, state.dir);
+  if (state.p >= 0.2) autoTear();
+});
+const endTear = () => {
+  if (!tearState || tearState.auto) return;
+  resetPack();
+};
+tear.addEventListener('pointerup', endTear);
+tear.addEventListener('pointercancel', endTear);
+// Keyboard users tear it with Enter or Space; a mouse or finger has to drag.
+tear.addEventListener('click', event => {
+  if (event.detail !== 0 || tearState?.auto) return;
+  stopDemo();
+  tearState = { dir: 1, p: 0.2, width: pack.offsetWidth };
+  pack.classList.add('live');
+  autoTear();
+});
+$('#pack-next').addEventListener('click', () => { packDialog.close(); showPack(); });
+packDialog.addEventListener('close', stopDemo);
 
 /* ---------- View switching ---------- */
 
@@ -1013,3 +1215,5 @@ if (!profile.name) {
   if (linked) $('#name-dialog').addEventListener('close', () => $('#join').focus(), { once: true });
   openNameDialog();
 } else if (linked) $('#join').focus();
+if (profile.name) showPack();
+else $('#name-dialog').addEventListener('close', showPack, { once: true });

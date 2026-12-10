@@ -1,6 +1,7 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
-import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS } from '../progress.js';
+import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS, openPack } from '../progress.js';
+import { describeReward } from './catalog.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
 import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './catalog.js';
@@ -112,12 +113,25 @@ p = load();
 p.xp = 290;
 p.lastDay = '2026-12-10';
 assert.equal(record(p, result('spades'), 'me', noon).rewards.length, 1);
+// The level-up leaves one pack to open, already owned, then nothing is left.
+assert.equal(p.packs.length, 1);
+const opened = openPack(p);
+assert.equal(opened.level, 3);
+assert.ok(p.owned[opened.kind].includes(opened.id));
+assert.ok(describeReward(opened).name);
+assert.equal(openPack(p), null);
 
 // A Phase 1 player at level 5 keeps Felt, Chunkford and Midnight, but not Gold.
 {
-  const store = { 'chunkford.cards.profile.v1': JSON.stringify({ xp: 1000, badges: {} }) };
+  const store = { 'chunkford.cards.profile.v1': JSON.stringify({ xp: 1000, badges: {}, packs: [] }) };
   globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
   assert.deepEqual(load().owned.backs.sort(), ['green', 'night', 'orange']);
+  // A player who leveled up before packs existed gets one catch-up pack, once.
+  store['chunkford.cards.profile.v1'] = JSON.stringify({ xp: 150, badges: {}, owned: { games: [] } });
+  assert.equal(load().packs.length, 1);
+  assert.equal(load().packs.length, 1);
+  store['chunkford.cards.profile.v1'] = JSON.stringify({ xp: 50, badges: {}, owned: { games: [] } });
+  assert.equal(load().packs.length, 0);
   store['chunkford.cards.profile.v1'] = JSON.stringify({ emoji: '🙂', emoteSet: 'starter', owned: { emotes: ['ghost'] } });
   const migrated = load();
   assert.deepEqual(migrated.owned.emotes, [STARTER_EMOTE_PACK.id, 'ghost']);

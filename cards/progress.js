@@ -23,7 +23,7 @@ const PHASE1_BACKS = { green: 2, orange: 3, night: 5, gold: 8 };
 // fields, so no XP or badges are lost, and backs Phase 1 unlocked by level become owned.
 const noneOwned = () => Object.fromEntries(Object.keys(KINDS).map(kind => [kind, []]));
 const fresh = () => ({ v: 3, name: '', emoji: STARTER_EMOTE_PACK.emotes[0], back: 'red', xp: 0, games: 0, wins: 0, streak: 0, lastDay: '',
-  chips: 0, allowanceDay: '', levelsSinceGame: 0, title: '', emoteSet: STARTER_EMOTE_PACK.id, badges: {}, claimed: {}, byGame: {} });
+  chips: 0, allowanceDay: '', levelsSinceGame: 0, title: '', emoteSet: STARTER_EMOTE_PACK.id, packs: [], badges: {}, claimed: {}, byGame: {} });
 
 export const ownedEmotePacks = profile => EMOTE_PACKS.filter(pack => profile.owned.emotes.includes(pack.id));
 export const ownedAvatars = profile => [...new Set(ownedEmotePacks(profile).flatMap(pack => pack.emotes))];
@@ -41,7 +41,24 @@ export function load() {
     const level = levelOf(profile.xp);
     for (const [id, needed] of Object.entries(PHASE1_BACKS)) if (level >= needed) profile.owned.backs.push(id);
   }
+  // Level-up rewards used to be granted without being shown. Players who already leveled up get one pack to open.
+  if (!Array.isArray(saved.packs)) {
+    profile.packs = [];
+    const level = levelOf(profile.xp);
+    if (level >= 2) {
+      const reward = rollReward(profile);
+      if (reward) profile.packs.push({ ...reward, level });
+      save(profile);
+    }
+  }
   return profile;
+}
+
+// Each level-up leaves a card pack to open. The reward is already owned; opening it just shows it.
+export function openPack(profile) {
+  const pack = profile.packs.shift();
+  save(profile);
+  return pack || null;
 }
 
 // Games you can host: the free ones plus any you've unlocked.
@@ -57,12 +74,15 @@ export const localDay = now => {
 };
 
 // One level-up reward per level gained.
+// One reward per level gained.
 function rollLevelUps(profile, from, to, rng) {
   const rewards = [];
   for (let l = from; l < to; l++) {
     const reward = rollReward(profile, rng);
-    if (reward) rewards.push(reward);
+    if (reward) rewards.push({ ...reward, level: l + 1 });
   }
+  // Each level-up leaves a card pack to open.
+  profile.packs.push(...rewards);
   return rewards;
 }
 
