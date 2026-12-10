@@ -1,6 +1,6 @@
 import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, refresh, sync, setChips } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
-import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
+import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, STORE_GAMES, priceOf, describeReward, isLegendary } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
 
@@ -183,9 +183,11 @@ const pageResultBadges = paginate('#result-badges', 'new badges', 2, 1);
 const ownedBacks = () => [...STARTER_BACKS, ...CARD_BACKS.filter(back => profile.owned.backs.includes(back.id))];
 const selectedEmoteSet = () => ownedEmotePacks(profile).find(set => set.id === profile.emoteSet) || STARTER_EMOTE_PACK;
 const ownedDice = () => [...STARTER_DICE, ...DICE_SKINS.filter(skin => profile.owned.dice.includes(skin.id))];
-const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS, dice: DICE_SKINS };
-const SHOP_KIND_NAMES = { backs: 'Card back', emotes: 'Emoji set', dice: 'Dice skin' };
+const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS, dice: DICE_SKINS, games: STORE_GAMES };
+const SHOP_KIND_NAMES = { backs: 'Card back', emotes: 'Emoji set', dice: 'Dice skin', games: 'Game' };
 const dieFace = id => `<span class="die die-${id}" aria-hidden="true">${'<i></i>'.repeat(9)}</span>`;
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', speed: '⚡', nertz: '🏃', 'tile-rummy': '🀄' };
+const gameFace = item => `<span class="game-face" aria-hidden="true"><span class="rg">${GAME_ICONS[item.id] || '🃏'}</span><span class="game-name">${esc(item.name)}</span></span>`;
 let shopKind = 'backs';
 
 function renderDailyChips() {
@@ -199,12 +201,14 @@ const shopItemOf = id => shopCatalog[shopKind].find(entry => entry.id === id);
 const shopPreview = (kind, item) => kind === 'backs'
   ? `<span class="back-preview back-${item.id}" aria-hidden="true"></span>`
   : kind === 'dice' ? dieFace(item.id)
+  : kind === 'games' ? gameFace(item)
   : `<span class="shop-emojis" aria-hidden="true">${item.emotes.map(emoji => `<span>${esc(emoji)}</span>`).join('')}</span>`;
 
 function renderShop(reset = false) {
   renderDailyChips();
   $('#shop-stock').classList.toggle('shop-stock-emotes', shopKind === 'emotes');
   $('#shop-stock').classList.toggle('shop-stock-dice', shopKind === 'dice');
+  $('#shop-stock').classList.toggle('shop-stock-games', shopKind === 'games');
   $('#shop-stock').innerHTML = shopCatalog[shopKind].map(item => {
     const price = priceOf(shopKind, item.id);
     const owned = profile.owned[shopKind].includes(item.id);
@@ -257,13 +261,14 @@ function openBuyDialog(id) {
   $('#buy-art').innerHTML = shopPreview(shopKind, item);
   $('#buy-art').classList.toggle('buy-art-emotes', shopKind === 'emotes');
   $('#buy-confirm').hidden = owned;
-  $('#buy-owned').hidden = !owned;
   $('#buy-confirm').innerHTML = `<i class="chip-coin" aria-hidden="true"></i>${price}<span class="sr"> chips, buy ${esc(item.name)}</span>`;
   const short = price > profile.chips;
   $('#buy-confirm').disabled = short;
-  $('#buy-note').textContent = owned ? 'You own this. Pick it on your Profile.' : '';
+  $('#buy-owned').hidden = !owned || shopKind === 'games';
+  $('#buy-note').textContent = !owned ? (shopKind === 'games' ? 'Only the host needs it: your whole room can play.' : '')
+    : shopKind === 'games' ? 'You own this. Pick it in your room’s game list when you host.' : 'You own this. Pick it on your Profile.';
   $('#buy-dialog').showModal();
-  (owned ? $('#buy-owned') : short ? $('#buy-dialog .buy-close') : $('#buy-confirm')).focus();
+  (owned && shopKind !== 'games' ? $('#buy-owned') : owned || short ? $('#buy-dialog .buy-close') : $('#buy-confirm')).focus();
 }
 
 $('#shop-stock').addEventListener('click', event => {
@@ -1655,7 +1660,6 @@ const strip = $('#pack-strip');
 const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
 const SLICES = 16;
-const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀' };
 let tearState = null;
 
 // Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.
@@ -1759,7 +1763,8 @@ function showPack() {
   const next = profile.packs[0];
   if (!next || document.querySelector('dialog[open]')) return;
   resetPack();
-  $('#pack-stage').classList.remove('torn');
+  $('#pack-stage').classList.remove('torn', 'legendary');
+  packDialog.classList.remove('flash');
   $('#reward-card').innerHTML = rewardFace(next).html;
   $('#pack-title').textContent = `Level ${next.level} reward`;
   $('#pack-level').textContent = `Level ${next.level}`;
@@ -1775,18 +1780,21 @@ function revealPack() {
   const reward = openPack(profile);
   if (!reward) { packDialog.close(); return; }
   const { r } = rewardFace(reward);
+  const legendary = isLegendary(reward);
+  $('#pack-stage').classList.toggle('legendary', legendary);
+  packDialog.classList.toggle('flash', legendary);
   $('#pack-stage').classList.add('torn');
   profile.packHintSeen = true;
   save(profile);
-  navigator.vibrate?.(12);
+  navigator.vibrate?.(legendary ? [20, 60, 20, 60, 20, 300, 120] : 12);
   renderProfile();
   setTimeout(() => {
-    $('#reward-text').textContent = `${r.label}: ${r.name}. Unlocked.`;
+    $('#reward-text').textContent = `${legendary ? 'Legendary! ' : ''}${r.label}: ${r.name}. Unlocked.`;
     const left = profile.packs.length;
     $('#pack-next').textContent = left ? `Open next pack (${left} left)` : 'Done';
     $('#pack-next').hidden = false;
     $('#pack-next').focus();
-  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1500);
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : legendary ? 2700 : 1500);
 }
 
 // Past 20% the tear runs itself to the end, at least this fast, so stopping or turning back doesn't matter.

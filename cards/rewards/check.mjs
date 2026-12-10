@@ -1,7 +1,7 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
 import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS, openPack } from '../progress.js';
-import { describeReward, priceOf } from './catalog.js';
+import { describeReward, priceOf, isLegendary } from './catalog.js';
 import { tierOf } from './tiers.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
@@ -134,8 +134,17 @@ await assert.rejects(() => buy(p, 'emotes', STARTER_EMOTE_PACK.id), /isn’t for
 assert.equal(await buy(p, 'emotes', 'faces'), 40);
 await assert.rejects(() => buy(p, 'emotes', 'faces'), /already/);
 await assert.rejects(() => buy(p, 'backs', 'gold'), /more chips/);
-await assert.rejects(() => buy(p, 'games', 'bs'), /isn’t for sale/);
+await assert.rejects(() => buy(p, 'games', 'bs'), /more chips/);
+await assert.rejects(() => buy(p, 'games', 'chunk'), /isn’t for sale/);
+await assert.rejects(() => buy(p, 'titles', 'GOAT'), /isn’t for sale/);
 assert.equal(p.chips, 60);
+bank.chips += 100;
+assert.equal(await buy(p, 'games', 'bs'), 100);
+assert.ok(p.owned.games.includes('bs'));
+assert.equal(p.chips, 60);
+assert.equal(priceOf('games', 'president'), 100);
+assert.ok(isLegendary({ kind: 'games', id: 'bs' }) && isLegendary({ kind: 'backs', id: 'holo' }) && isLegendary({ kind: 'dice', id: 'galaxy' }));
+assert.ok(!isLegendary({ kind: 'backs', id: 'night' }) && !isLegendary({ kind: 'emotes', id: 'faces' }));
 assert.ok(p.owned.emotes.includes('faces'));
 p.chips = 10000; // The page's number doesn't buy anything: the bank's does.
 await assert.rejects(() => buy(p, 'backs', 'holo'), /more chips/);

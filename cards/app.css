@@ -614,7 +614,6 @@ dialog#pack-dialog{width:min(360px,92vw)}
 .reward-card .back-preview{width:72px;border-color:#24222e22}
 .reward-card .re{font-size:1.45rem;line-height:1.3;display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
 .reward-card .rt{font-size:1.2rem;font-weight:900;font-style:italic;color:#b9461d}
-.reward-card .rg{width:76px;aspect-ratio:1;display:grid;place-items:center;font-size:2.6rem;border-radius:16px;background:radial-gradient(circle at 50% 35%,#3a2470,#140a2a);box-shadow:inset 0 0 0 2px #ffd23f,0 4px 10px #0005}
 .die{width:56px;aspect-ratio:1;border-radius:12px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:8px;gap:2px;box-shadow:inset 0 -4px 0 #0003,0 4px 10px #0005}
 .die i{border-radius:50%;background:var(--pip)}
 .die i:nth-child(2),.die i:nth-child(4),.die i:nth-child(6),.die i:nth-child(8){visibility:hidden}
@@ -708,7 +707,59 @@ button.die.dv[aria-disabled]{cursor:not-allowed}
 .shop-stock-dice .shop-art .die{width:min(46%,84px);border-radius:16px;padding:12%;transform:rotate(-8deg)}
 .buy-art .die{width:110px;border-radius:22px;padding:15px;gap:4px;animation:buy-float 3s ease-in-out infinite}
 .dice-choice .die{width:42px;border-radius:9px;padding:6px}
-#shop-switch,#profile-switch{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media not ((max-height:420px) and (min-width:450px)){
+  #profile-switch{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #shop-switch{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #shop-switch button{padding-inline:2px;font-size:.82rem}
+}
+/* Games in the shop: the game's icon on a gold-rimmed tile, with its name. */
+.game-face{display:grid;justify-items:center;gap:8px}
+.game-face .rg,.reward-card .rg{width:76px;aspect-ratio:1;display:grid;place-items:center;font-size:2.6rem;border-radius:16px;background:radial-gradient(circle at 50% 35%,#3a2470,#140a2a);box-shadow:inset 0 0 0 2px #ffd23f,0 4px 10px #0005}
+.shop-art .game-face .rg{width:72px;font-size:2.4rem}
+.game-name{font-weight:900;font-size:.95rem;color:#fff6c4;line-height:1.1;text-align:center}
+.shop-stock-games .shop-art{aspect-ratio:1}
+.buy-art .game-face .rg{width:110px;font-size:3.8rem;border-radius:24px;animation:buy-float 3s ease-in-out infinite}
+.buy-art .game-name{display:none}
+
+/* Legendary drop: games, Holo and Galaxy. Light pours out of the torn top, the screen flashes, then the card is there. */
+.pack-light{position:absolute;left:50%;bottom:calc(var(--ph) - var(--sh) - 6px);width:120%;height:0;transform:translateX(-50%);z-index:4;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse 50% 100% at 50% 100%,#fff 0,#fffbe6 18%,#ffe58ad0 38%,#ffd23f60 58%,#ffd23f00 75%);filter:blur(1px)}
+.pack-light::before{content:"";position:absolute;left:50%;bottom:0;width:240%;height:260%;transform:translateX(-50%);
+  background:conic-gradient(from 135deg at 50% 100%,#fff0 0deg,#fffbe0 6deg,#fff0 11deg,#fff0 19deg,#ffe58a 24deg,#fff0 29deg,#fff0 36deg,#fff 42deg,#fff0 48deg,#fff0 54deg,#ffe58a 58deg,#fff0 63deg,#fff0 71deg,#fffbe0 76deg,#fff0 82deg,#fff0 90deg);
+  -webkit-mask:radial-gradient(ellipse 50% 100% at 50% 100%,#000 30%,#0000 75%);mask:radial-gradient(ellipse 50% 100% at 50% 100%,#000 30%,#0000 75%);animation:beams .25s steps(2) infinite}
+.pack-stage.legendary.torn .pack-light{animation:light-out 1.5s cubic-bezier(.5,0,.9,.6) forwards,vanish 0s 1.65s forwards}
+.pack-stage.legendary.torn .pack{animation:pack-shake .09s linear 6 alternate,pack-shake-hard .06s .55s linear 15 alternate,pack-glow 1.55s ease-in forwards}
+.pack-stage.legendary.torn .pack-body,.pack-stage.legendary.torn .pack-fiber,.pack-stage.legendary.torn .pack-strip{animation:vanish 0s 1.6s forwards}
+.pack-stage.legendary.torn .reward-card{visibility:hidden;animation:legend-in .9s 1.62s cubic-bezier(.2,1.3,.4,1) forwards,shine 1.2s 2.3s ease-out both;z-index:3;
+  box-shadow:0 0 0 2px #ffd23f,0 0 26px 6px #ffd23fb0,0 0 70px 20px #ff8ae070,0 10px 24px #0009}
+.pack-stage.legendary.torn .reward-card::before{content:"Legendary";position:absolute;bottom:-11px;left:50%;transform:translateX(-50%);padding:2px 10px;border-radius:99px;white-space:nowrap;
+  font-size:.68rem;font-weight:900;letter-spacing:.04em;color:#3b2200;background:linear-gradient(#fff3a8,#ffbf1f);box-shadow:0 2px 0 #a86a00,0 0 12px #ffd23f}
+.pack-stage.legendary.torn::before{width:460px;height:460px;margin:-230px;top:26%;
+  background:repeating-conic-gradient(from 0deg,#ffd23f55 0 7deg,#fff0 7deg 15deg,#ff8ae044 15deg 22deg,#fff0 22deg 30deg);animation:rays .5s 1.62s ease-out forwards,spin 14s 1.62s linear infinite}
+.pack-stage.legendary.torn::after{content:"";position:absolute;inset:-30px;pointer-events:none;z-index:4;opacity:0;
+  background:radial-gradient(2px 2px at 12% 20%,#fff,#fff0),radial-gradient(2px 2px at 86% 14%,#fff,#fff0),radial-gradient(3px 3px at 22% 70%,#ffe58a,#fff0),radial-gradient(2px 2px at 80% 64%,#fff,#fff0),radial-gradient(3px 3px at 50% 6%,#ffe58a,#fff0),radial-gradient(2px 2px at 64% 88%,#fff,#fff0),radial-gradient(2px 2px at 6% 46%,#ffe58a,#fff0),radial-gradient(3px 3px at 94% 40%,#fff,#fff0);
+  animation:sparkle 1.6s 1.7s ease-in-out infinite}
+dialog#pack-dialog.flash::backdrop{animation:flash-screen 1.1s 1.45s ease-out both}
+dialog#pack-dialog .dialog-inner{position:relative}
+dialog#pack-dialog.flash .dialog-inner::after{content:"";position:absolute;inset:0;z-index:10;pointer-events:none;background:radial-gradient(circle at 50% 45%,#fff 40%,#fff6c8);animation:flash-dialog 1.1s 1.45s ease-out both}
+@keyframes light-out{0%{opacity:0;height:0;width:90%}15%{opacity:.8;height:70px;width:110%}70%{opacity:1;height:260px;width:160%}100%{opacity:1;height:420px;width:300%}}
+@keyframes pack-glow{0%{filter:drop-shadow(0 14px 18px #000a)}60%{filter:drop-shadow(0 0 14px #ffd23f) brightness(1.15)}100%{filter:drop-shadow(0 0 40px #fff6c8) brightness(1.8)}}
+@keyframes beams{to{transform:translateX(-50%) rotate(3deg)}}
+@keyframes pack-shake{from{transform:rotate(-1.5deg)}to{transform:rotate(1.5deg)}}
+@keyframes pack-shake-hard{from{transform:translate(-2px,1px) rotate(-3deg)}to{transform:translate(2px,-1px) rotate(3deg)}}
+@keyframes vanish{to{visibility:hidden}}
+@keyframes legend-in{0%{visibility:visible;transform:translateY(-22%) scale(1.7);filter:brightness(3) blur(3px)}100%{visibility:visible;transform:translateY(-22%) scale(1.14);filter:none}}
+@keyframes sparkle{0%,100%{opacity:0;transform:scale(.96)}50%{opacity:1;transform:scale(1.03)}}
+@keyframes flash-screen{0%{background:#07051099}12%,35%{background:#fffdf2}100%{background:#07051099}}
+@keyframes flash-dialog{0%{opacity:0}12%,35%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  .pack-stage.legendary.torn .pack-light,.pack-stage.legendary.torn::after{display:none}
+  .pack-stage.legendary.torn .pack,.pack-stage.legendary.torn .reward-card{animation:none!important}
+  .pack-stage.legendary.torn .pack-body,.pack-stage.legendary.torn .pack-fiber,.pack-stage.legendary.torn .pack-strip{display:none}
+  .pack-stage.legendary.torn .reward-card{visibility:visible;transform:translateY(-22%) scale(1.14)}
+  dialog#pack-dialog.flash::backdrop,dialog#pack-dialog.flash .dialog-inner::after{animation:none!important}
+  dialog#pack-dialog.flash .dialog-inner::after{display:none}
+}
 /* Spectators: pick whose hand to follow, and the followed hand is read-only. */
 .spectate{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:2px 4px}
 .spectate-label{font:800 .66rem var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.75;flex:0 0 auto}
