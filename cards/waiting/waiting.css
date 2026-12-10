@@ -1,0 +1,101 @@
+/* Waiting games: solo games in a dialog. Uses the Card Room colors from app.css. */
+.cr dialog.waiting-dialog{width:min(560px,96vw);height:min(760px,calc(100dvh - 12px));display:none}
+.cr dialog.waiting-dialog[open]{display:block}
+.waiting-dialog .dialog-inner{overflow-wrap:normal;height:100%;grid-template-rows:auto auto 1fr;padding:clamp(10px,3vw,18px);gap:8px}
+.wg-bar{display:flex;align-items:center;gap:6px}
+.wg-bar h2{flex:1;font-size:1.25rem;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wg-bar .quiet{white-space:nowrap;min-height:40px;padding-inline:6px}
+.wg-close{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:#ffffff14;color:inherit;cursor:pointer;flex:none}
+.wg-close svg{width:20px;height:20px;stroke:currentColor;stroke-width:2.5;fill:none;stroke-linecap:round}
+.wg-rules{background:#0004;border-radius:12px;padding:8px 12px;font-size:.88rem}
+.wg-rules ol{margin:0;padding-left:1.2em;display:grid;gap:4px}
+.wg-body{container-type:inline-size;overflow:auto;min-height:0;display:grid;align-content:start;gap:10px}
+.wg-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.wg-tile{width:100%;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--edge,#ffffff22);background:#ffffff0d;color:inherit;font:inherit;cursor:pointer;min-height:64px}
+.wg-tile:hover{background:#ffffff1a}
+.wg-tile.locked{opacity:.7}
+.wg-icon{grid-row:span 2;font-size:1.7rem;line-height:1}
+.wg-icon.big{font-size:3rem}
+.wg-name{font-weight:800}
+.wg-sub{font-size:.75rem;opacity:.8}
+.wg-buy{display:grid;justify-items:center;text-align:center;gap:10px;padding:20px 8px}
+.wg-note{color:var(--pink,#ff6b8f);font-weight:700}
+.wg-game{display:grid;justify-items:center;gap:12px}
+.wg-status{margin:0;text-align:center;font-weight:600;min-height:1.4em;font-variant-numeric:tabular-nums}
+.wg-status .quiet{margin-left:6px}
+.wg-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.wg-dice{display:flex;gap:8px;justify-content:center;min-height:54px;align-items:center}
+.wdie{--s:48px;width:var(--s);aspect-ratio:1;border-radius:10px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:calc(var(--s)*.14);gap:2px;background:#f4ecd8;box-shadow:inset 0 -4px 0 #0003,0 3px 8px #0005}
+.wdie i{border-radius:50%;visibility:hidden;background:#2a2420}.wdie i.on{visibility:visible}
+.wdie-btn{border:0;padding:0;background:none;border-radius:12px;cursor:pointer;transition:transform .15s}
+.wdie-btn:disabled{cursor:default}
+.wdie.held{outline:3px solid var(--teal,#2fe3c3);outline-offset:2px;transform:translateY(-6px)}
+/* Solo Yacht reuses .ycard and .ycell from the dice tables. */
+.wg-yacht .ycard{width:100%}
+/* Shut the Box */
+.stb-tiles{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;width:100%}
+.stb-tile{aspect-ratio:.62;border-radius:8px;border:0;background:linear-gradient(#f4ecd8,#d9ccad);color:#2a2420;font:900 clamp(1rem,5vw,1.6rem) var(--mono,monospace);cursor:pointer;box-shadow:inset 0 -4px 0 #0002;transition:transform .15s}
+.stb-tile.picked{background:linear-gradient(#ffe07a,#e0b43b);transform:translateY(-6px)}
+.stb-tile.down{background:#0b2a25;color:#ffffff33;box-shadow:inset 0 3px 6px #0008;transform:scaleY(.9)}
+.stb-tile:disabled:not(.down){cursor:default}
+/* Klondike */
+.kl{--cw:min(64px,calc((100cqw - 40px)/7));width:100%;display:grid;gap:10px;justify-items:center}
+.kl-top,.kl-cols{display:grid;grid-template-columns:repeat(7,var(--cw));gap:6px}
+@media(max-width:480px){.kl-top,.kl-cols{gap:4px}}
+.kl-waste{position:relative;grid-column:span 2;display:flex}
+.kl-waste .kc:not(:first-child){margin-left:calc(var(--cw)*-.72)}
+.kl-gap{display:none}
+.kc{width:var(--cw);aspect-ratio:.7;border-radius:6px;border:1px solid #0003;background:#fbf8f0;color:#1d1d24;position:relative;padding:0;font:800 calc(var(--cw)*.24)/1 var(--mono,monospace);cursor:pointer;box-shadow:0 1px 3px #0005;text-align:left;display:block}
+.kc span{position:absolute;top:4%;left:7%}
+.kc b{position:absolute;bottom:6%;right:8%;font-size:calc(var(--cw)*.42)}
+.kc.red{color:#d0283a}
+.kc.back{background:repeating-linear-gradient(45deg,#2c6be0 0 4px,#244fa8 4px 8px);border:2px solid #fff}
+.kc.back.empty{background:#0004;border:2px dashed #ffffff44;color:#ffffffaa;display:grid;place-items:center;font-size:calc(var(--cw)*.4)}
+.kc.slot{background:#0003;border:2px dashed #ffffff33;color:#ffffff55;display:grid;place-items:center;font-size:calc(var(--cw)*.4);box-shadow:none}
+.kc.sel{outline:3px solid var(--gold,#ffd23f);outline-offset:1px;z-index:1}
+.kc.under{cursor:default}
+.kl-col{display:flex;flex-direction:column;min-height:calc(var(--cw)*1.43)}
+.kl-col .kc+.kc{margin-top:calc(var(--cw)*-1.08)}
+.kl-col .kc.down+.kc{margin-top:calc(var(--cw)*-1.25)}
+.kl-col .kc.down+.kc.down{margin-top:calc(var(--cw)*-1.25)}
+/* Lights Out */
+.lo-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;width:min(100%,330px)}
+.lo-cell{aspect-ratio:1;border-radius:12px;border:2px solid #ffffff22;background:#0b1f1c;cursor:pointer;transition:background .15s,box-shadow .15s}
+.lo-cell.on{background:radial-gradient(circle,#fff6c2,#ffd23f 60%,#e0a400);box-shadow:0 0 18px #ffd23f99;border-color:#ffe98a}
+/* Code Breaker */
+.cb-board{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cb-row{display:flex;align-items:center;gap:8px}
+.cb-peg{width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:inset 0 -3px 0 #0003;display:inline-block}
+.cb-peg.empty{background:#0004;box-shadow:inset 0 2px 4px #0006}
+.cb-fb{min-width:5ch;font-size:1rem;letter-spacing:2px;color:var(--gold,#ffd23f)}
+.cb-pick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.cb-color{width:44px;height:44px;border-radius:50%;border:3px solid #fff3;background:var(--c);cursor:pointer}
+.cb-secret{display:flex;gap:6px;align-items:center;font-weight:700}
+/* Minesweeper */
+.ms-grid{display:grid;grid-template-columns:repeat(var(--w),minmax(0,1fr));gap:2px;width:min(100%,380px);touch-action:manipulation}
+.ms-cell{aspect-ratio:1;min-width:0;border:0;border-radius:4px;background:linear-gradient(#5a7d9a,#486a86);color:#fff;font:900 clamp(.8rem,4vw,1.1rem) var(--mono,monospace);cursor:pointer;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ms-cell.open{background:#e9e4d6;color:#333;cursor:default}
+.ms-cell.boom{background:#ff5d5d}
+.ms-cell.n1{color:#1f6fd1}.ms-cell.n2{color:#2f8a3a}.ms-cell.n3{color:#d0283a}.ms-cell.n4{color:#5a2ea6}.ms-cell.n5{color:#8a3b12}.ms-cell.n6{color:#0e8a8a}
+/* Picture puzzles */
+.ng{display:grid;grid-template-columns:auto repeat(var(--n),minmax(0,52px));gap:3px;align-items:end}
+.ng-col{display:grid;justify-items:center;font:700 .85rem var(--mono,monospace);gap:1px;padding-bottom:4px}
+.ng-row{font:700 .85rem var(--mono,monospace);text-align:right;padding-right:8px;align-self:center;white-space:nowrap}
+.ng-cell{aspect-ratio:1;border:1px solid #ffffff33;border-radius:4px;background:#f4ecd8;cursor:pointer;color:#a33;font-weight:900;padding:0}
+.ng-cell.fill{background:#241b3a}
+.ng-cell.mark{background:#e2dac6}
+/* Mini Sudoku */
+.sd-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:min(100%,340px);border:3px solid #f4ecd8;border-radius:8px;overflow:hidden}
+.sd-cell{aspect-ratio:1;border:0;border-right:1px solid #0003;border-bottom:1px solid #0003;background:#f4ecd8;color:#2f5fbf;font:800 clamp(1.1rem,5vw,1.5rem) var(--mono,monospace);cursor:pointer;padding:0}
+.sd-cell.given{color:#1d1d24;cursor:default}
+.sd-cell.at{background:#ffe9a6}
+.sd-cell.bad{color:#d0283a;background:#ffd6d6}
+.sd-cell.edge-r{border-right:3px solid #2a2420}
+.sd-cell.edge-b{border-bottom:3px solid #2a2420}
+.sd-pad{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:min(100%,380px)}
+.sd-pad .button{padding-inline:0;min-width:0}
+@media(max-width:480px){
+  .wg-bar .wg-help{display:none}
+  .wdie{--s:42px}
+  .sd-pad{grid-template-columns:repeat(6,1fr)}.sd-pad [data-n="0"]{grid-column:span 6}
+}
