@@ -54,6 +54,61 @@ export const RULES = {
       'If the player lied, they pick up the whole pile. If they told the truth, the player who called picks it up.',
       'Your last card can still be called, so a lie on your final play can cost you the win.'
     ]
+  },
+  'liars-dice': {
+    name: 'Liar’s Dice',
+    goal: 'Be the last player with dice left.',
+    steps: [
+      'Everyone rolls 5 dice and keeps them hidden. Only you can see yours.',
+      'Take turns bidding how many dice of one face are on the <b>whole table</b>, like “four 5s”. <b>1s are wild</b>: they count as every face.',
+      'Each bid must go higher: raise the count, or keep the count and pick a higher face.',
+      'Instead of bidding, call <b>Liar!</b> on the last bid. All dice are shown. If there are fewer than bid, the bidder loses a die. Otherwise you do.',
+      'Or call <b>Spot on</b> if you think the bid is exactly right. Right, and you win back a die. Wrong, and you lose one.'
+    ]
+  },
+  bunco: {
+    name: 'Bunco',
+    goal: 'Win the most rounds out of six.',
+    steps: [
+      'Players sit at tables of four. The player across from you is your partner for the round. Bots fill any empty seats.',
+      'Each round has a number, 1 through 6. Roll three dice: each die showing that number scores 1 point for your team.',
+      'Three of a kind scores 5. Three of the round’s number is a <b>Bunco</b>, worth 21.',
+      'Keep rolling while you score. A roll with no points passes the dice to the next player.',
+      'The round ends when a team at the <b>head table</b> reaches 21. Winning teams move up a table, and everyone gets a new partner.'
+    ]
+  },
+  'pass-the-chunk': {
+    name: 'Pass the Chunk',
+    goal: 'Be the last player holding chips. You win the middle.',
+    steps: [
+      'Everyone starts with 3 chips.',
+      'On your turn roll one die per chip you hold, up to 3.',
+      'For each die: <b>1 or 2</b> passes a chip to the player on your left, <b>3 or 4</b> to your right, <b>5</b> puts it in the middle, and <b>6</b> keeps it.',
+      'Out of chips? You skip your turns but you’re still in, because chips can come back to you.',
+      'When only one player has chips, they win and take everything in the middle.'
+    ]
+  },
+  farkle: {
+    name: 'Farkle',
+    goal: 'Be the first to bank 10,000 points.',
+    steps: [
+      'Roll six dice. Tap the scoring dice you want to keep: <b>1</b> = 100, <b>5</b> = 50, three of a kind = 100 × the face (three 1s = 1,000), four of a kind = 1,000, five = 2,000, six = 3,000. A 1–6 straight or three pairs = 1,500.',
+      'Then <b>roll</b> the rest to add more, or <b>bank</b> your points for the turn.',
+      'If a roll has nothing that scores, that’s a <b>farkle</b>: you lose the points from this turn.',
+      'Score with all six dice and you get <b>hot dice</b>: roll all six again and keep going.',
+      'Your first bank must be at least 500. When someone reaches 10,000, everyone else gets one last turn.'
+    ]
+  },
+  yacht: {
+    name: 'Yacht',
+    goal: 'Get the highest total on your score card.',
+    steps: [
+      'Each turn roll five dice up to three times. Tap dice to <b>hold</b> them between rolls.',
+      'Then score the dice in one empty box. Every box is used once, so after 12 turns your card is full.',
+      '<b>Ones to Sixes</b> score the dice showing that face. Get 63 or more in those six and earn a 35 bonus.',
+      '<b>Choice</b> is the total of all dice. <b>Four of a kind</b> scores those four dice. <b>Full house</b> (three plus two) scores all five.',
+      '<b>Small straight</b> (4 in a row) is 15, <b>big straight</b> (5 in a row) is 30, and a <b>Yacht</b> (five of a kind) is 50. You can score 0 in a box if nothing fits.'
+    ]
   }
 };
 
