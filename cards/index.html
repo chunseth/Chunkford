@@ -172,6 +172,20 @@
     <div class="dialog-inner">
       <h2 id="reaction-title">Send a reaction</h2>
       <div class="emoji-grid" id="emotes"></div>
+      <section class="tip-box" id="tip-box" aria-labelledby="tip-title" hidden>
+        <h3 id="tip-title">Tip a player</h3>
+        <div class="tip-people" id="tip-people" role="group" aria-label="Who to tip"></div>
+        <div class="tip-amounts" id="tip-amounts" role="group" aria-label="How many chips">
+          <button type="button" data-tip-amount="5" aria-pressed="false">5</button>
+          <button type="button" data-tip-amount="10" aria-pressed="true">10</button>
+          <button type="button" data-tip-amount="25" aria-pressed="false">25</button>
+        </div>
+        <div class="tip-reasons">
+          <button class="button ghost" type="button" data-tip-reason="bad-beat">🥲 Bad beat</button>
+          <button class="button ghost" type="button" data-tip-reason="good-play">👏 Good play</button>
+        </div>
+        <p class="tip-note" id="tip-note" role="status"></p>
+      </section>
       <form method="dialog"><button class="quiet" type="submit">Cancel</button></form>
     </div>
   </dialog>

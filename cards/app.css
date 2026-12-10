@@ -688,3 +688,14 @@ button.die.dv[aria-disabled]{cursor:not-allowed}
   .reveal-row>span{min-width:56px;font-size:.8rem}
   .bunco .bunco-mid{grid-column:1/-1}
 }
+
+/* Tipping, inside the reaction dialog. */
+.tip-box{display:grid;gap:8px;margin-top:4px;padding-top:12px;border-top:1px solid var(--edge)}
+.tip-box h3{font-size:1rem;font-weight:900}
+.tip-people{display:flex;flex-wrap:wrap;gap:6px}
+.tip-people button,.tip-amounts button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 12px;border:1px solid var(--edge);border-radius:99px;background:var(--edge-2);color:var(--soft);font:inherit;font-weight:700;cursor:pointer}
+.tip-people button[aria-pressed=true],.tip-amounts button[aria-pressed=true]{border-color:var(--gold);background:#3a2f16;color:var(--gold)}
+.tip-amounts{display:flex;gap:6px}
+.tip-amounts button::before{content:"";width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a0,#e0a91f 60%,#9a6b06);box-shadow:inset 0 0 0 1.5px #fff5}
+.tip-reasons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tip-note{min-height:1.2em;font-size:.85rem;color:var(--muted)}

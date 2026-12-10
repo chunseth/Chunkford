@@ -2,6 +2,8 @@ import { randomInt } from 'node:crypto';
 import { games } from './games/index.js';
 
 const MAX_PLAYERS = 16;
+export const TIP_AMOUNTS = [5, 10, 25];
+export const TIP_REASONS = ['bad-beat', 'good-play'];
 // TIME_SCALE lets tests run bots and pauses faster.
 const SCALE = Number(process.env.TIME_SCALE) || 1;
 const BOT_DELAY = 750 * SCALE;
@@ -319,6 +321,22 @@ export class Room {
     if (!member || now - (member.lastEmote || 0) < 1500) return;
     member.lastEmote = now;
     this.io.to(this.code).emit('emote', { from: id, emoji });
+  }
+
+  // A player in this game tips another for a bad beat or a good play. Chips live in each
+  // browser, so the server only checks the tip and passes it on; the browsers move the chips.
+  tip(id, { to, amount, reason }) {
+    if (!this.seats?.includes(id)) throw new Error('Only players in this game can tip.');
+    if (to === id) throw new Error('You can’t tip yourself.');
+    const target = this.members.get(to);
+    if (!this.seats.includes(to) || !target || target.bot) throw new Error('You can only tip another person in this game.');
+    if (!target.connected) throw new Error(`${target.name} is away right now.`);
+    if (!TIP_AMOUNTS.includes(amount) || !TIP_REASONS.includes(reason)) throw new Error('That tip isn’t allowed.');
+    const member = this.members.get(id);
+    const now = Date.now();
+    if (now - (member.lastTip || 0) < 3000) throw new Error('Wait a moment before tipping again.');
+    member.lastTip = now;
+    this.io.to(this.code).emit('tip', { from: id, to, amount, reason });
   }
 }
 
