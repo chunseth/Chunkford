@@ -118,4 +118,15 @@ console.log('chunk start ok');
   nertz.apply(s, 1, { type: 'center', from: { zone: 'nertz' }, card: 'H2', pile: 0, top: 'H2' });
   if (s.piles[0].cards.at(-1) !== 'H2') throw new Error('nertz: a card that still fits should play');
   console.log('nertz race ok');
+
+  // An ace stays where it's dropped; a second ace dropped on the same spot slides to open space.
+  const t = nertz.setup(3, {});
+  t.players[0].nertz.push('S14');
+  t.players[1].nertz.push('D14');
+  nertz.apply(t, 0, { type: 'center', from: { zone: 'nertz' }, card: 'S14', pile: 'new', at: { x: 0.3, y: 0.7 } });
+  nertz.apply(t, 1, { type: 'center', from: { zone: 'nertz' }, card: 'D14', pile: 'new', at: { x: 0.3, y: 0.7 } });
+  const [a, b] = t.piles;
+  if (a.x !== 0.3 || a.y !== 0.7) throw new Error('nertz: ace should stay where it was dropped');
+  if (Math.hypot(a.x - b.x, a.y - b.y) < 0.05) throw new Error('nertz: second ace should not cover the first');
+  console.log('nertz ace spots ok');
 }

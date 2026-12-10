@@ -2,7 +2,7 @@ import { makeDeck, shuffle, suit, rank } from '../deck.js';
 
 // Nertz: everyone plays solitaire with their own deck at once, racing to put cards on shared piles in the middle.
 // No turns. Each player has a Nertz pile (13 cards, top face up), four work piles, and a stock they flip 3 at a time.
-// The middle: an ace starts a pile, then each card is the same suit and one rank up or down. Aces wrap, so an ace
+// The middle: an ace starts a pile wherever it's dropped, then each card is the same suit and one rank up or down. Aces wrap, so an ace
 // takes a king or a two, and a seven takes a six or an eight.
 // A round ends the moment someone empties their Nertz pile. Score +1 per card you put in the middle and
 // -2 per card left in your Nertz pile. First to the target (50) at the end of a round wins.
@@ -88,6 +88,35 @@ function endRound(state, caller = null) {
   else log(state, { type: 'stalled' });
 }
 
+// Where a new pile sits in the middle, as fractions of the board (0 to 1, the card's center).
+// A pile lives where its ace was dropped. To keep piles from covering each other, the board is
+// also split into one cell per possible pile (a wide grid, since most boards are wide). Bots drop
+// their aces in an open cell, and an ace that lands on top of another pile slides to the nearest open cell.
+const clamp = v => Math.min(0.97, Math.max(0.03, v));
+function cells(state) {
+  const slots = WORK * state.n;
+  const cols = Math.max(2, Math.ceil(Math.sqrt(slots * 3)));
+  const rows = Math.max(1, Math.ceil(slots / cols));
+  return { cols, rows, gx: 1 / cols, gy: 1 / rows };
+}
+const covered = (state, x, y, { gx, gy }) => state.piles.some(p => Math.abs(p.x - x) < gx * 0.9 && Math.abs(p.y - y) < gy * 0.9);
+function place(state, at) {
+  const grid = cells(state);
+  const open = [];
+  for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++) {
+    const x = (c + 0.5) * grid.gx;
+    const y = (r + 0.5) * grid.gy;
+    if (!covered(state, x, y, grid)) open.push({ x, y });
+  }
+  if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) {
+    const spot = { x: clamp(at.x), y: clamp(at.y) };
+    if (!covered(state, spot.x, spot.y, grid) || !open.length) return spot;
+    return open.reduce((best, o) => (Math.hypot(o.x - spot.x, o.y - spot.y) < Math.hypot(best.x - spot.x, best.y - spot.y) ? o : best));
+  }
+  if (!open.length) return { x: clamp(Math.random()), y: clamp(Math.random()) };
+  return open[Math.floor(Math.random() * open.length)];
+}
+
 const progress = state => { state.stuck.fill(false); state.shifts = 0; };
 
 // Someone is stuck when they say so, or when they're away from the table.
@@ -162,7 +191,8 @@ export default {
       if (src.cards.length !== 1 || (action.card && card !== action.card)) throw Object.assign(new Error('Only the top card can go in the middle.'), { code: 'stale' });
       if (action.pile === 'new' || action.pile == null) {
         if (rank(card) !== 14) throw Object.assign(new Error('Only an ace starts a new pile.'), { code: 'illegal' });
-        state.piles.push({ id: state.piles.length, cards: [], by: seat, at: Date.now() });
+        const spot = place(state, action.at);
+        state.piles.push({ id: state.piles.length, cards: [], by: seat, at: Date.now(), x: spot.x, y: spot.y });
         const pile = top(state.piles);
         pile.cards.push(src.take()[0]);
         p.played += 1;
@@ -284,8 +314,9 @@ export default {
       scores: state.scores,
       startedAt: state.startedAt,
       players: state.players.map((p, i) => ({ nertz: p.nertz.length, nertzTop: top(p.nertz) || null, played: p.played, stuck: state.stuck[i] || state.idle.includes(i) })),
-      piles: state.piles.map(pl => ({ id: pl.id, top: top(pl.cards), count: pl.cards.length, by: pl.by })),
+      piles: state.piles.map(pl => ({ id: pl.id, top: top(pl.cards), count: pl.cards.length, by: pl.by, x: pl.x, y: pl.y })),
       slots: WORK * state.n,
+      cells: (({ cols, rows }) => ({ cols, rows }))(cells(state)),
       feed: state.feed,
       summary: state.summary,
       paused: Boolean(state.pause),

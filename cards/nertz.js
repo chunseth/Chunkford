@@ -46,8 +46,9 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
   }
 
   function centerHTML(v) {
-    const piles = v.piles.map(p => `<div class="nz-pile" data-pile="${p.id}" data-top="${p.top}" data-seat="${p.by % 6}" title="${esc(short(p.top))}, ${p.count} card${p.count === 1 ? '' : 's'}">${cardHTML(p.top)}</div>`).join('');
-    const empty = !v.piles.length ? '<p class="nz-hint">Drop an ace here to start a pile.</p>' : '';
+    // Each pile sits where its ace was dropped, stored as fractions of the board.
+    const piles = v.piles.map(p => `<div class="nz-pile" data-pile="${p.id}" data-top="${p.top}" data-seat="${p.by % 6}" style="--x:${p.x ?? 0.5};--y:${p.y ?? 0.5}" title="${esc(short(p.top))}, ${p.count} card${p.count === 1 ? '' : 's'}">${cardHTML(p.top)}</div>`).join('');
+    const empty = !v.piles.length ? '<p class="nz-hint">Drop an ace anywhere here to start a pile. It stays where you put it.</p>' : '';
     return `<div class="nz-board" role="group" aria-label="Middle piles">${piles}${empty}</div>${v.paused && v.summary ? summaryHTML(v) : ''}<div class="nz-toasts" aria-live="polite"></div>`;
   }
 
@@ -107,8 +108,8 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     const center = $('#center');
     const board = center.querySelector('.nz-board');
     if (!board) return;
-    const W = center.clientWidth - 8;
-    const H = center.clientHeight - 8;
+    const W = board.clientWidth;
+    const H = board.clientHeight;
     const slots = Math.max(v.slots, v.piles.length, 4);
     const gap = slots > 24 ? 4 : 8;
     let w = 84;
@@ -117,8 +118,10 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
       const rows = Math.ceil(slots / cols);
       if (rows * (w * 1.4 + gap) - gap <= H) break;
     }
+    // Never bigger than one cell of the server's pile grid, so piles in neighboring cells don't cover each other.
+    // (On narrow phones a small floor keeps cards big enough to grab.)
+    if (v.cells) w = Math.max(Math.min(w, 34), Math.min(w, Math.floor(W / v.cells.cols) - 4, Math.floor((H / v.cells.rows - 4) / 1.4)));
     center.style.setProperty('--pw', `${w}px`);
-    center.style.setProperty('--cols', Math.min(slots, Math.max(1, Math.floor((W + gap) / (w + gap)))));
     center.style.setProperty('--pg', `${gap}px`);
     center.classList.toggle('nz-tiny', w < 46);
   }
@@ -255,17 +258,23 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
       const r = col.getBoundingClientRect();
       if (x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 20 && y <= r.bottom + 30) return { kind: 'work', col: Number(col.dataset.col) };
     }
-    const center = $('#center').getBoundingClientRect();
-    if (cy < center.top - 10 || cy > center.bottom + 10 || cx < center.left || cx > center.right) return null;
+    const board = $('#center .nz-board').getBoundingClientRect();
+    if (cy < board.top - 10 || cy > board.bottom + 10 || cx < board.left - 10 || cx > board.right + 10) return null;
+    // Touching a pile means playing on it: the one the card covers most, or the nearest if it's tiny.
     let best = null;
-    let bestD = Infinity;
+    let bestScore = 0;
     for (const pile of document.querySelectorAll('#center [data-pile]')) {
       const r = pile.getBoundingClientRect();
-      const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy);
-      if (d < bestD) { bestD = d; best = { pile: Number(pile.dataset.pile), reach: Math.max(r.width, 30) * 0.85 }; }
+      const overlap = Math.max(0, Math.min(r.right, cardRect.right) - Math.max(r.left, cardRect.left)) * Math.max(0, Math.min(r.bottom, cardRect.bottom) - Math.max(r.top, cardRect.top));
+      const reach = Math.max(r.width, 30) * 0.6;
+      const close = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy) <= reach ? r.width * r.height : 0;
+      const score = Math.max(overlap, close);
+      if (score > bestScore) { bestScore = score; best = Number(pile.dataset.pile); }
     }
-    if (best && bestD <= best.reach) return { kind: 'center', pile: best.pile };
-    return { kind: 'center', pile: 'new' };
+    if (best !== null) return { kind: 'center', pile: best };
+    // Open felt: an ace starts a pile right here.
+    const at = { x: (cx - board.left) / board.width, y: (cy - board.top) / board.height };
+    return { kind: 'center', pile: 'new', at };
   }
 
   async function up(event) {
@@ -279,7 +288,7 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     if (t.kind === 'work' && d.from.zone === 'work' && t.col === d.from.col) return flyHome(d);
     const action = t.kind === 'work'
       ? { type: 'work', from: d.from, card: d.card, col: t.col }
-      : { type: 'center', from: d.from, card: d.card, pile: t.pile, top: t.pile === 'new' ? null : d.tops[t.pile] ?? null };
+      : { type: 'center', from: d.from, card: d.card, pile: t.pile, at: t.at, top: t.pile === 'new' ? null : d.tops[t.pile] ?? null };
     try {
       const res = await call('game:act', { action });
       if (res.beat) {

@@ -780,10 +780,10 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 #table.nz-on .opponents .seat-name{font-size:.8rem}
 #table.nz-on .opponents .seat-info{font-size:.66rem;white-space:nowrap}
 #table.nz-on .center{position:relative;place-items:stretch;padding:4px;overflow:hidden;touch-action:none}
-.nz-board{display:grid;grid-template-columns:repeat(var(--cols,8),var(--pw,60px));grid-auto-rows:calc(var(--pw,60px)*1.4);gap:var(--pg,8px);justify-content:center;align-content:center;min-height:100%;border-radius:16px;border:2px dashed #ffffff1a}
-.nz-pile{position:relative;display:grid;place-items:center}
+.nz-board{position:relative;height:100%;min-height:120px;border-radius:16px;border:2px dashed #ffffff1a;display:grid;place-items:center}
+.nz-pile{position:absolute;left:clamp(0px,calc(var(--x)*100% - var(--pw,60px)/2),calc(100% - var(--pw,60px)));top:clamp(0px,calc(var(--y)*100% - var(--pw,60px)*.7),calc(100% - var(--pw,60px)*1.4));display:grid}
 .nz-pile .card{--w:var(--pw,60px);box-shadow:0 0 0 2px var(--pc,#fff3),0 3px 8px #0006;pointer-events:none}
-.nz-hint{grid-column:1/-1;align-self:center;margin:0;text-align:center;font-weight:700;opacity:.6}
+.nz-hint{margin:0;padding:0 16px;text-align:center;font-weight:700;opacity:.6}
 .center.nz-tiny .card .pip{display:none}
 .center.nz-tiny .card .corner{position:static;font-size:calc(var(--w)*.38);line-height:1.05}
 .center.nz-tiny .card{border-radius:5px;box-shadow:0 0 0 2px var(--pc,#fff3),0 2px 4px #0006}
