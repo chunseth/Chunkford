@@ -2,11 +2,11 @@
 // The XP rules live in rewards/xp.js and each game's badges in rewards/<game>.js.
 import { levelOf, levelStart, xpFor, WATCHED, WATCH_CAP, WATCH_MIN_MS } from './rewards/xp.js';
 import { BADGES, GAMES } from './rewards/index.js';
-import { KINDS, FREE_GAMES, STARTER_BACKS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './rewards/catalog.js';
+import { KINDS, FREE_GAMES, STARTER_BACKS, EMOTE_PACKS, STARTER_EMOTE_PACK, priceOf } from './rewards/catalog.js';
 import { rollReward } from './rewards/pool.js';
-import { placeChips, claimAllowance, buy as buyItem } from './rewards/chips.js';
+import { placeChips } from './rewards/chips.js';
 import { TIERS, tierOf } from './rewards/tiers.js';
-import { fetchPlayer, savePlayer } from './account.js';
+import { fetchPlayer, savePlayer, chipsDaily, chipsBuy, chipsBadge } from './account.js';
 
 export { levelOf, levelStart, BADGES, GAMES, TIERS, tierOf };
 
@@ -196,8 +196,8 @@ export function record(profile, result, myId, now = Date.now(), rng = Math.rando
   game.wins += me.won ? 1 : 0;
 
   const place = me.stats?.place || (me.won ? 1 : 0);
+  // The room server pays these into your account and sends the new balance; this is just for the results screen.
   const chips = placeChips(place, result.players.length, result.humans);
-  profile.chips += chips;
 
   const ctx = { profile, result, me, s: me.stats || {}, now };
   const badges = BADGES.filter(b => (b.group === 'general' || b.group === result.gameId) && !profile.badges[b.id] && b.check(ctx));
@@ -225,31 +225,55 @@ export function recordWatch(profile, result, myId, since, now = Date.now(), rng 
   return { xp: WATCHED, level, levelUp: level > beforeLevel, rewards, left: WATCH_CAP - profile.watchedToday };
 }
 
+/* ---------- Chips: the database keeps the balance and checks every change ---------- */
+
+// Sets the balance the database reported. Chips are never sent back: saving ignores them.
+export function setChips(profile, chips) {
+  if (!Number.isInteger(chips)) return;
+  profile.chips = chips;
+  keep(profile);
+}
+
+const needAccount = profile => {
+  if (!profile.linked || !profile.name) throw new Error('Sign in with your player name to use chips.');
+};
+
 // Gives today's 50 chips if they haven't been claimed. Returns the chips given.
-export function claimDaily(profile, now = Date.now()) {
-  const given = claimAllowance(profile, localDay(now));
-  if (given) save(profile);
-  return given;
+export async function claimDaily(profile) {
+  needAccount(profile);
+  const daily = await chipsDaily(profile.name);
+  profile.allowanceDay = daily.allowanceDay || '';
+  setChips(profile, daily.chips);
+  return daily.given;
 }
 
 // Buys from the store: kind is emotes, backs, dice or waiting. Throws a message to show if it can't.
-export function buy(profile, kind, id) {
-  const price = buyItem(profile, kind, id);
+export async function buy(profile, kind, id) {
+  if (!priceOf(kind, id)) throw new Error('That isn’t for sale.');
+  if (profile.owned[kind].includes(id)) throw new Error('You already have that.');
+  needAccount(profile);
+  const bought = await chipsBuy(profile.name, kind, id);
+  profile.owned[kind].push(id);
+  profile.chips = bought.chips;
   save(profile);
-  return price;
+  return bought.price;
 }
 
 // Badges you've earned but haven't claimed yet. Badges earned before claiming existed count too.
 export const unclaimed = profile => BADGES.filter(b => profile.badges[b.id] && !profile.claimed[b.id]);
 
 // Claims an earned badge's chips and XP. Returns what was paid, or null if there's nothing to claim.
-export function claimBadge(profile, id, now = Date.now(), rng = Math.random) {
+// A badge pays its chips once per account, so one already claimed on another device pays nothing here.
+export async function claimBadge(profile, id, now = Date.now(), rng = Math.random) {
   const badge = BADGES.find(b => b.id === id);
   if (!badge || !profile.badges[id] || profile.claimed[id]) return null;
-  const { chips, xp } = tierOf(badge);
+  needAccount(profile);
+  const paid = await chipsBadge(profile.name, id);
+  const xp = paid.paid ? tierOf(badge).xp : 0;
+  const chips = paid.paid;
   const beforeLevel = levelOf(profile.xp);
   profile.claimed[id] = now;
-  profile.chips += chips;
+  profile.chips = paid.chips;
   profile.xp += xp;
   const level = levelOf(profile.xp);
   const rewards = rollLevelUps(profile, beforeLevel, level, rng);
@@ -258,14 +282,14 @@ export function claimBadge(profile, id, now = Date.now(), rng = Math.random) {
 }
 
 // Spectator bets: even money, whole chips, up to 25% of your stack or 25 chips, whichever is less.
-// The stake leaves your stack when you bet. A win pays it back plus the same again.
+// The room server takes the stake from your account when you bet, and pays a win back doubled.
+// Both caps are checked again in the database; these are for the page.
 export const MAX_BET = 25;
 export const betCap = profile => Math.max(0, Math.min(Math.floor(profile.chips * 0.25), MAX_BET));
 
-export function placeBet(profile, bet) {
-  if (!Number.isInteger(bet.stake) || bet.stake < 1 || bet.stake > betCap(profile)) throw new Error(`Bet between 1 and ${betCap(profile)} chips.`);
-  profile.chips -= bet.stake;
+export function placeBet(profile, bet, chips) {
   profile.pendingBet = bet;
+  if (Number.isInteger(chips)) profile.chips = chips;
   save(profile);
 }
 
@@ -275,7 +299,6 @@ export function settleBet(profile, results, code) {
   if (!bet || bet.code !== code) return null;
   const result = (results || []).find(r => r.gameNo === bet.gameNo);
   if (!result) return null;
-  if (result.won) profile.chips += bet.stake * 2;
   profile.pendingBet = null;
   save(profile);
   return { ...bet, won: result.won };
