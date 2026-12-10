@@ -1,11 +1,51 @@
 // Starts the server, has two people join a room, and plays Chunk and Spades to the end.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { io } from 'socket.io-client';
 import { scoreSet } from './games/farkle.js';
 import { subsets } from './dice.js';
 
+// A fake chip bank standing in for the Supabase functions, with everyone starting at 100 chips.
+const bank = { balances: new Map(), refs: new Set(), calls: [] };
+const balance = name => bank.balances.get(name.trim().toLowerCase()) ?? 100;
+const move = (name, delta, ref) => {
+  if (ref && bank.refs.has(ref)) return null;
+  const next = balance(name) + delta;
+  if (next < 0) throw new Error('Not enough chips.');
+  bank.balances.set(name.trim().toLowerCase(), next);
+  if (ref) bank.refs.add(ref);
+  return next;
+};
+const bankServer = createServer((req, res) => {
+  let body = '';
+  req.on('data', chunk => { body += chunk; });
+  req.on('end', () => {
+    const fn = req.url.split('/').pop();
+    const a = JSON.parse(body);
+    bank.calls.push({ fn, ...a });
+    const send = (status, out) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(out)); };
+    try {
+      if (a.p_secret !== 'smoke-secret') throw new Error('Not the room server.');
+      if (fn === 'card_srv_bet') {
+        const cap = Math.min(25, Math.floor(balance(a.p_name) * 0.25));
+        if (a.p_stake > cap) throw new Error(`You can bet up to ${cap} chips.`);
+        return send(200, { chips: move(a.p_name, -a.p_stake, a.p_ref) });
+      }
+      if (fn === 'card_srv_pay') {
+        const out = {};
+        for (const item of a.p_items) { const b = move(item.name, item.amount, item.ref); if (b !== null) out[item.name.toLowerCase()] = b; }
+        return send(200, out);
+      }
+      if (fn === 'card_srv_tip') return send(200, { from: move(a.p_from, -a.p_amount, a.p_ref + ':from'), to: move(a.p_to, a.p_amount, a.p_ref + ':to') });
+      send(404, { message: 'no such function' });
+    } catch (error) { send(400, { message: error.message }); }
+  });
+}).listen(0);
+await new Promise(r => bankServer.once('listening', r));
+
 const port = 3999;
-const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02' }, stdio: 'inherit' });
+const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02',
+  CHIPS_SECRET: 'smoke-secret', SUPABASE_URL: `http://localhost:${bankServer.address().port}` }, stdio: 'inherit' });
 await new Promise(r => setTimeout(r, 600));
 const url = `http://localhost:${port}`;
 const connect = id => io(url, { auth: { id }, transports: ['websocket'] });
@@ -15,8 +55,10 @@ const alice = connect('alice-0000000000000000');
 const bob = connect('bob-00000000000000000000');
 const latest = new Map();
 const results = [];
+const chipEvents = [];
 for (const [name, s] of [['alice', alice], ['bob', bob]]) {
   s.on('room', room => latest.set(name, room));
+  s.on('chips', ({ chips }) => chipEvents.push([name, chips]));
   s.on('result', r => results.push([name, r.game, r.summary]));
 }
 const { code } = await call(alice, 'room:create', { profile: { name: 'Alice' } });
@@ -58,8 +100,12 @@ async function checkSpectator() {
   await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 26 }), /between 1 and 25/);
   await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 2.5 }), /between 1 and 25/);
   await refuse(call(alice, 'bet:place', { target: 'bob-00000000000000000000', stake: 5 }), /own game/);
+  bank.balances.set('dave', 20);
+  await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 10 }), /up to 5 chips/);
+  bank.balances.set('dave', 100);
   const placed = await call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 10 });
   if (!placed.gameNo) throw new Error('bet should return the game number');
+  if (placed.chips !== 90) throw new Error('bet should take the stake from the chip bank');
   await refuse(call(dave, 'bet:place', { target: 'bob-00000000000000000000', stake: 5 }), /already/);
   await new Promise(r => setTimeout(r, 60));
   if (seen.myBet?.stake !== 10 || seen.betCount !== 1) throw new Error('bet should show in the room');
@@ -117,6 +163,7 @@ await playOut('chunk');
   const settled = spectator.seen().myBetResults?.find(b => b.id === 'dave-0000000000000000000');
   if (!settled || settled.stake !== 10 || typeof settled.won !== 'boolean') throw new Error('bet should settle when the game ends');
   console.log('bet settled:', settled.won ? 'won' : 'lost');
+  if (balance('dave') !== (settled.won ? 110 : 90)) throw new Error(`a ${settled.won ? 'won' : 'lost'} bet left Dave with ${balance('dave')}`);
   await call(spectator.dave, 'room:leave');
   spectator.dave.close();
 }
@@ -127,6 +174,24 @@ await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
 if (results.length !== 20) throw new Error(`expected 20 result events, got ${results.length}`);
+
+// Chips: every game paid places into the bank once, and each person heard their own balance.
+const paid = bank.calls.filter(c => c.fn === 'card_srv_pay').flatMap(c => c.p_items);
+if (new Set(paid.map(i => i.ref)).size !== paid.length) throw new Error('a payout was sent twice');
+if (paid.some(i => !['Alice', 'Bob', 'Dave'].includes(i.name))) throw new Error('only people get paid');
+if (!paid.filter(i => i.ref.startsWith('game:')).length) throw new Error('games should pay places');
+const lastAlice = chipEvents.filter(([n]) => n === 'alice').pop()?.[1];
+if (lastAlice !== balance('alice')) throw new Error(`Alice was told ${lastAlice}, the bank has ${balance('alice')}`);
+const before = [balance('alice'), balance('bob')];
+await call(alice, 'tip', { to: 'bob-00000000000000000000', amount: 5, reason: 'good-play' });
+await new Promise(r => setTimeout(r, 100));
+if (balance('alice') !== before[0] - 5 || balance('bob') !== before[1] + 5) throw new Error('a tip should move 5 chips in the bank');
+if (chipEvents.filter(([n]) => n === 'bob').pop()?.[1] !== balance('bob')) throw new Error('Bob should hear his balance after a tip');
+bank.balances.set('alice', 3);
+await new Promise(r => setTimeout(r, 3000));
+await call(alice, 'tip', { to: 'bob-00000000000000000000', amount: 5, reason: 'good-play' }).then(() => { throw new Error('tip with 3 chips allowed'); }, e => { if (!/Not enough/.test(e.message)) throw e; });
+console.log('chips ok:', paid.length, 'payouts');
+bankServer.close();
 alice.close(); bob.close(); server.kill();
 console.log('smoke ok');
 process.exit(0);

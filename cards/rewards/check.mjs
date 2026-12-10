@@ -1,9 +1,11 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
 import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS, openPack } from '../progress.js';
-import { describeReward } from './catalog.js';
+import { describeReward, priceOf } from './catalog.js';
+import { tierOf } from './tiers.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
+import { placeChips as serverPlaceChips } from '../../cards-server/chips.js';
 import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './catalog.js';
 
 const ids = BADGES.map(b => b.id);
@@ -71,32 +73,78 @@ assert.equal(record(p, result('mystery', { won: false }), 'me', noon).xp, 30);
 // Chips for places 1 to 5, none for last, half with bots.
 assert.deepEqual([1, 2, 3, 4, 5, 6].map(pl => placeChips(pl, 8, 3)), [25, 15, 10, 6, 3, 0]);
 assert.equal(placeChips(4, 4, 4), 0, 'last place earns nothing');
+// The room server pays places from its own copy of the table. Keep the two the same.
+for (let players = 2; players <= 16; players++)
+  for (let place = 0; place <= players; place++)
+    for (const humans of [1, 2]) assert.equal(serverPlaceChips(place, players, humans), placeChips(place, players, humans), `server pays the same for place ${place} of ${players}`);
 assert.equal(placeChips(1, 4, 1), 12, 'bot-only pays half');
 p = load();
 p.lastDay = '2026-12-10';
 assert.equal(record(p, result('chunk'), 'me', noon).chips, 25, 'a win with no place counts as 1st');
 
-// Allowance once a day.
+// Chips go through the database (supabase/migrations/*chips.sql). This fake chip bank follows its rules,
+// to check the page's side: balances come from the bank, and nothing changes without an account.
+const bank = { chips: 0, day: '', paidBadges: new Set() };
+globalThis.fetch = async (url, init) => {
+  const fn = url.split('/').pop();
+  const a = JSON.parse(init.body);
+  const fail = message => ({ ok: false, status: 400, json: async () => ({ message }) });
+  const ok = body => ({ ok: true, json: async () => body });
+  if (fn === 'card_chips_daily') {
+    const given = bank.day === '2026-12-10' ? 0 : 50;
+    bank.day = '2026-12-10'; bank.chips += given;
+    return ok({ given, chips: bank.chips, allowanceDay: bank.day });
+  }
+  if (fn === 'card_chips_buy') {
+    const price = priceOf(a.p_kind, a.p_id);
+    if (!price) return fail('That isn’t for sale.');
+    if (bank.chips < price) return fail(`You need ${price - bank.chips} more chips.`);
+    bank.chips -= price;
+    return ok({ price, chips: bank.chips });
+  }
+  if (fn === 'card_chips_badge') {
+    const chips = tierOf(BADGES.find(b => b.id === a.p_badge)).chips;
+    const paid = bank.paidBadges.has(a.p_badge) ? 0 : chips;
+    bank.paidBadges.add(a.p_badge); bank.chips += paid;
+    return ok({ paid, chips: bank.chips });
+  }
+  if (fn === 'card_player_save') return ok({ name: a.p_name, profile: a.p_profile, updated_at: 'now' });
+  return ok(null);
+};
+const signedIn = () => Object.assign(load(), { name: 'Tester', linked: true });
+
+// Without an account, chips can't move.
 p = load();
-assert.equal(claimDaily(p, noon), 50);
-assert.equal(claimDaily(p, noon + 3600e3), 0);
-assert.equal(claimDaily(p, noon + 86400e3), 50);
-assert.equal(p.chips, 100);
+await assert.rejects(() => claimDaily(p), /Sign in/);
+
+// Allowance once a day.
+p = signedIn();
+assert.equal(await claimDaily(p), 50);
+assert.equal(await claimDaily(p), 0);
+assert.equal(p.chips, 50);
+bank.chips = 100; bank.day = '';
+assert.equal(await claimDaily(p), 50);
+assert.equal(p.chips, 150, 'the bank’s balance wins over the page’s');
 
 // Store.
-assert.throws(() => buy(p, 'emotes', STARTER_EMOTE_PACK.id), /isn’t for sale/);
-assert.equal(buy(p, 'emotes', 'faces'), 40);
-assert.throws(() => buy(p, 'emotes', 'faces'), /already/);
-assert.throws(() => buy(p, 'backs', 'gold'), /more chips/);
-assert.throws(() => buy(p, 'games', 'bs'), /isn’t for sale/);
+bank.chips = p.chips = 100;
+await assert.rejects(() => buy(p, 'emotes', STARTER_EMOTE_PACK.id), /isn’t for sale/);
+assert.equal(await buy(p, 'emotes', 'faces'), 40);
+await assert.rejects(() => buy(p, 'emotes', 'faces'), /already/);
+await assert.rejects(() => buy(p, 'backs', 'gold'), /more chips/);
+await assert.rejects(() => buy(p, 'games', 'bs'), /isn’t for sale/);
 assert.equal(p.chips, 60);
-p.chips = 400;
-assert.equal(buy(p, 'backs', 'holo'), 100, 'Holo costs 100');
-assert.equal(buy(p, 'backs', 'plaid'), 30);
-assert.equal(buy(p, 'backs', 'circuit'), 50);
-assert.equal(buy(p, 'backs', 'koi'), 65);
-assert.equal(buy(p, 'backs', 'marble'), 65);
-assert.throws(() => buy(p, 'backs', 'red'), /isn’t for sale/, 'starter backs are free');
+assert.ok(p.owned.emotes.includes('faces'));
+p.chips = 10000; // The page's number doesn't buy anything: the bank's does.
+await assert.rejects(() => buy(p, 'backs', 'holo'), /more chips/);
+bank.chips = 400;
+assert.equal(await buy(p, 'backs', 'holo'), 100, 'Holo costs 100');
+assert.equal(await buy(p, 'backs', 'plaid'), 30);
+assert.equal(await buy(p, 'backs', 'circuit'), 50);
+assert.equal(await buy(p, 'backs', 'koi'), 65);
+assert.equal(await buy(p, 'backs', 'marble'), 65);
+await assert.rejects(() => buy(p, 'backs', 'red'), /isn’t for sale/, 'starter backs are free');
+assert.equal(p.chips, 90);
 
 // Pity: a run of non-game rolls ends with a game on the 8th level-up.
 p = load();
@@ -170,17 +218,25 @@ for (const pack of EMOTE_PACKS) {
 
 // Every badge has a tier, and claiming pays it once.
 for (const b of BADGES) assert.ok(TIERS[b.tier], `${b.id} has a tier`);
-p = load();
+p = signedIn();
+bank.chips = 0;
 p.badges['sp-boston'] = 1;
 assert.deepEqual(unclaimed(p).map(b => b.id), ['sp-boston']);
-let c = claimBadge(p, 'sp-boston', noon);
+let c = await claimBadge(p, 'sp-boston', noon);
 assert.equal(c.chips, 100);
 assert.equal(c.xp, 200);
 assert.equal(p.chips, 100);
 assert.equal(c.levelUp, true, '200 XP from 0 is level 2');
 assert.equal(c.rewards.length, 1);
-assert.equal(claimBadge(p, 'sp-boston', noon), null, 'claim once');
-assert.equal(claimBadge(p, 'ch-big', noon), null, 'not earned yet');
+assert.equal(await claimBadge(p, 'sp-boston', noon), null, 'claim once');
+assert.equal(await claimBadge(p, 'ch-big', noon), null, 'not earned yet');
 assert.equal(unclaimed(p).length, 0);
+// Claimed on another device: marked claimed here, with no chips or XP.
+p = signedIn();
+p.badges['sp-boston'] = 1;
+c = await claimBadge(p, 'sp-boston', noon);
+assert.equal(c.chips, 0);
+assert.equal(c.xp, 0);
+assert.equal(p.chips, 100);
 
 console.log(`ok: ${BADGES.length} badges, XP, chips, store and reward pool pass`);
