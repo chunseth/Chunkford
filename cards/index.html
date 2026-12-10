@@ -103,7 +103,7 @@
                 <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="game-title"></div>
                 <label class="field" id="target-field" hidden><span class="sr">Play to</span><select id="target"></select></label>
               </div>
-              <p id="seat-note" class="hint"></p>
+              <p class="seat-row"><span id="seat-note" class="hint"></span><button class="quiet" id="lobby-rules" type="button" aria-haspopup="dialog">How to play</button></p>
               <div class="lobby-actions">
                 <button class="button ghost" id="add-bot" type="button">Add bot</button>
                 <button class="button primary" id="start" type="button">Start game</button>
@@ -132,7 +132,7 @@
       <div class="table-bar wrap">
         <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span></p>
         <div class="table-tools">
-          <button class="quiet" id="table-help" type="button" hidden>Rules</button>
+          <button class="quiet" id="table-help" type="button" aria-haspopup="dialog">How to play</button>
           <button class="quiet" id="show-reactions" type="button" aria-haspopup="dialog">React</button>
           <button class="quiet" id="leave-table" type="button">Leave</button>
         </div>
@@ -178,8 +178,8 @@
 
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <div class="dialog-inner">
-      <h2 id="rules-title">Chunk rules</h2>
-      <p>Down to two cards? Press <b>Chunk!</b> before you play. Anyone who catches you first makes you draw two. Draw twos stack up to +8.</p>
+      <h2 id="rules-title">How to play</h2>
+      <div id="rules-body" class="rules-body"></div>
       <form method="dialog"><button class="button ghost" type="submit">Done</button></form>
     </div>
   </dialog>

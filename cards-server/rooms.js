@@ -1,13 +1,13 @@
 import { randomInt } from 'node:crypto';
 import { games } from './games/index.js';
 
-const MAX_PLAYERS = 6;
+const MAX_PLAYERS = 16;
 // TIME_SCALE lets tests run bots and pauses faster.
 const SCALE = Number(process.env.TIME_SCALE) || 1;
 const BOT_DELAY = 750 * SCALE;
 const AWAY_GRACE = 20000 * SCALE;
 const EMPTY_ROOM_TTL = 30 * 60 * 1000;
-const BOT_NAMES = ['Ace', 'Dealer Dee', 'Jack', 'Queenie', 'Lucky', 'Shuffles'];
+const BOT_NAMES = ['Ace', 'Dealer Dee', 'Jack', 'Queenie', 'Lucky', 'Shuffles', 'Deuce', 'Trey', 'Kingsley', 'Joker', 'Wildcard', 'Snap', 'Riffle', 'Cutter', 'Pip', 'Stacks'];
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 const rooms = new Map();
@@ -231,7 +231,28 @@ export class Room {
     const { state } = this;
     const engine = this.live;
     if (state.pause) {
-      this.timer = setTimeout(() => { engine.advance(state); this.afterMove(); }, state.pause.ms * SCALE);
+      const now = Date.now();
+      state.pause.at ||= now;
+      let wait = Math.max(0, state.pause.ms * SCALE - (now - state.pause.at));
+      let act = () => engine.advance(state);
+      if (state.pause.window) {
+        // An open claim: bots may call, and the window closes early once every person has let it go.
+        const seatOf = id => this.seats.indexOf(id);
+        const people = this.seats.filter(id => { const m = this.members.get(id); return m && !m.bot && m.connected; }).map(seatOf);
+        const waiting = people.filter(seat => seat !== state.claim?.seat && !state.allowed?.includes(seat));
+        if (!waiting.length) wait = Math.min(wait, 400 * SCALE);
+        state.pause.botCall ??= engine.botCall?.(state, this.seats.map((id, seat) => (this.members.get(id)?.bot ? seat : -1)).filter(seat => seat >= 0)) || false;
+        const call = state.pause.botCall;
+        if (call && call.delay * SCALE - (now - state.pause.at) < wait) {
+          wait = Math.max(0, call.delay * SCALE - (now - state.pause.at));
+          act = () => engine.apply(state, call.seat, { type: 'call' });
+        }
+      }
+      this.timer = setTimeout(() => {
+        if (!this.playing || this.state !== state) return;
+        try { act(); } catch (error) { console.error('pause step failed', error); engine.advance(state); }
+        this.afterMove();
+      }, wait);
       return;
     }
     const member = this.members.get(this.seats[state.turn]);

@@ -39,10 +39,20 @@ async function playOut(gameId) {
     for (const [name, s] of [['alice', alice], ['bob', bob]]) {
       const room = latest.get(name);
       const g = room?.game;
-      if (!room?.playing || !g || g.view.turn !== g.seat) continue;
+      if (!room?.playing || !g) continue;
       const v = g.view;
       let action;
-      if (gameId === 'spades' && v.phase === 'bid') action = { type: 'bid', bid: 3 };
+      if (gameId === 'bs') {
+        if (v.myTurn) action = { type: 'play', cards: [v.hand[0]] };
+        else if (v.canCall && !v.allowed) action = { type: Math.random() < 0.2 ? 'call' : 'allow' };
+        else continue;
+        try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn|nothing/.test(e.message)) throw e; }
+        continue;
+      }
+      if (v.turn !== g.seat) continue;
+      if (gameId === 'president') action = v.plays.length ? { type: 'play', cards: v.plays[0] } : { type: 'pass' };
+      else if (gameId === 'oh-hell' && v.phase === 'bid') action = { type: 'bid', bid: v.forbidden === 0 ? 1 : 0 };
+      else if (gameId === 'spades' && v.phase === 'bid') action = { type: 'bid', bid: 3 };
       else if (v.canCall) action = { type: 'call' };
       else if (v.playable.length) action = { type: 'play', card: v.playable[0], color: 'O' };
       else if (v.pending) action = { type: 'take' };
@@ -53,12 +63,11 @@ async function playOut(gameId) {
   }
   throw new Error(`${gameId} did not finish`);
 }
-await playOut('chunk');
-await playOut('spades');
+for (const id of ['chunk', 'spades', 'president', 'oh-hell', 'bs']) await playOut(id);
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 4) throw new Error('expected 4 result events');
+if (results.length !== 10) throw new Error(`expected 10 result events, got ${results.length}`);
 alice.close(); bob.close(); server.kill();
 console.log('smoke ok');
 process.exit(0);

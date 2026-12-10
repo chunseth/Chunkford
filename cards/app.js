@@ -1,4 +1,5 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable } from './progress.js';
+import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 
@@ -14,7 +15,12 @@ const cardLabel = card => `${RANK_NAME[rankOf(card)] || rankOf(card)} of ${SUIT[
 
 // Chunk cards: color letter plus value, or W / W4 for wilds.
 const COLOR = { O: 'orange', T: 'teal', P: 'plum', G: 'gold' };
-const ACTION = { S: { sym: '⊘', name: 'skip' }, R: { sym: '⇄', name: 'reverse' }, D: { sym: '+2', name: 'draw two' } };
+// Skip and reverse are drawn as thick SVG icons so they read at small sizes.
+const ICON = {
+  S: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M6.6 17.4 17.4 6.6" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></svg>',
+  R: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14m-4.5-4.5L18 9l-4.5 4.5M20 15H6m4.5-4.5L6 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+const ACTION = { S: { sym: ICON.S, name: 'skip' }, R: { sym: ICON.R, name: 'reverse' }, D: { sym: '+2', name: 'draw two' } };
 const chunkKind = card => (card[0] === 'W' ? card : card.slice(1));
 function chunkLabel(card) {
   if (card === 'W') return 'Wild';
@@ -24,9 +30,12 @@ function chunkLabel(card) {
 }
 function chunkHTML(card, { button = false, playable = true } = {}) {
   const k = chunkKind(card);
+  const wild = card[0] === 'W';
   const sym = card === 'W' ? '' : card === 'W4' ? '+4' : ACTION[k]?.sym || k;
-  const cls = `card chunk ${card[0] === 'W' ? 'wild' : `c-${COLOR[card[0]]}`} ${k.length > 1 || ACTION[k] ? 'action' : ''}`;
-  const inner = `<span class="corner">${sym || '✱'}</span><span class="face">${card[0] === 'W' ? `<i class="wheel"></i>${sym ? `<b>${sym}</b>` : ''}` : `<b>${sym}</b>`}</span>`;
+  const type = wild ? 'wild' : ACTION[k] ? `action act-${k}` : 'number';
+  const cls = `card chunk ${type} ${wild ? '' : `c-${COLOR[card[0]]}`}`;
+  const corner = sym || '<i class="mini-wheel"></i>';
+  const inner = `<span class="corner">${corner}</span><span class="corner end">${corner}</span><span class="face">${wild ? `<i class="wheel"></i>${sym ? `<b>${sym}</b>` : ''}` : `<b>${sym}</b>`}</span>`;
   if (!button) return `<span class="${cls}" role="img" aria-label="${chunkLabel(card)}">${inner}</span>`;
   return `<button type="button" class="${cls} ${playable ? 'can' : ''}" data-card="${card}" aria-label="${chunkLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
 }
@@ -429,7 +438,8 @@ function renderLobby() {
   $('#lobby-code').textContent = room.code;
   $('#copy-link').setAttribute('aria-label', `Copy invite link for table ${room.code}`);
   $('#player-count').textContent = `${room.players.length} / ${current.max}`;
-  const openSeats = Math.max(0, current.max - room.players.length);
+  // Show at most six seats' worth of tiles so big games don't push Start off screen; the count shows the real limit.
+  const openSeats = Math.max(0, Math.min(current.max, 6) - room.players.length);
   $('#players').innerHTML = room.players.map((player, index) => {
     const manage = host && room.players.length > 1;
     const tag = player.id === room.hostId ? 'Host' : player.bot ? 'Bot' : !player.connected ? 'Away' : '';
@@ -445,12 +455,16 @@ function renderLobby() {
   $('#add-bot').hidden = !host;
   $('#add-bot').disabled = room.players.length >= Math.max(...room.games.map(game => game.max));
 
+  // Only Chunk and Spades are free to host; the rest unlock as the host levels up.
+  const unlocked = new Set(hostable(profile));
   $('#game-options').innerHTML = room.games.map(game => {
     const checked = game.id === room.gameId;
-    const label = game.available ? `${game.max} seats` : `Unavailable with ${room.players.length} players`;
-    return `<label class="game-option ${checked ? 'on' : ''}">
-      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available ? 'disabled' : ''}>
-      <b>${game.name}</b><span class="sr">${label}</span></label>`;
+    const locked = host && !unlocked.has(game.id) && !checked;
+    const seats = game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`;
+    const label = locked ? 'Level up to unlock' : game.available ? seats : `Seats ${game.max}. Too many at the table.`;
+    return `<label class="game-option ${checked ? 'on' : ''} ${locked ? 'locked' : ''} ${game.available ? '' : 'off'}" data-game="${game.id}" title="${label}">
+      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available || locked ? 'disabled' : ''}>
+      <b>${game.name}</b><span class="sr">${label}</span>${locked ? '<i class="lock" aria-hidden="true">🔒</i>' : ''}</label>`;
   }).join('');
   const targets = current.options.target;
   $('#target-field').hidden = !targets;
@@ -460,7 +474,8 @@ function renderLobby() {
   }
   const bots = Math.max(0, current.min - room.players.length);
   const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
-  $('#seat-note').textContent = room.gameId === 'spades' ? `Partners sit across. ${fill}`.trim() : fill;
+  const lockedCount = host ? room.games.filter(game => !unlocked.has(game.id)).length : 0;
+  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
   if ($('#lobby-details').open) renderLobbyDetails();
@@ -531,13 +546,14 @@ $('#leave-table').addEventListener('click', () => {
 
 /* ---------- Table ---------- */
 
-function cardHTML(card, { button = false, playable = true, small = false } = {}) {
+function cardHTML(card, { button = false, playable = true, small = false, index = null, picked: isPicked = false } = {}) {
   const s = suitOf(card), r = rankOf(card);
   const red = s === 'H' || s === 'D';
   const inner = `<span class="corner">${RANK[r] || r}<br>${SUIT[s].sym}</span><span class="pip">${SUIT[s].sym}</span>`;
   const cls = `card ${red ? 'red' : ''} ${small ? 'small' : ''}`;
   if (!button) return `<span class="${cls}" role="img" aria-label="${cardLabel(card)}">${inner}</span>`;
-  return `<button type="button" class="${cls} ${playable ? 'can' : ''}" data-card="${card}" aria-label="${cardLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
+  const pick = index === null ? '' : ` data-i="${index}" aria-pressed="${isPicked}"`;
+  return `<button type="button" class="${cls} ${playable ? 'can' : ''} ${isPicked ? 'picked' : ''}" data-card="${card}"${pick} aria-label="${cardLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
 }
 const backHTML = (back, count) => `<span class="card back back-${esc(back)}" aria-hidden="true">${count != null ? `<b>${count}</b>` : ''}</span>`;
 
@@ -563,17 +579,26 @@ function playerChip(seat, extra = '') {
 function renderTable() {
   const { game } = room;
   const v = game.view;
-  $('#table-game').textContent = game.id === 'spades' ? 'Spades' : 'Chunk';
+  $('#table-game').textContent = room.games.find(g => g.id === game.id)?.name || '';
   $('#table-code').textContent = room.code;
-  $('#table-help').hidden = game.id !== 'chunk';
   $('#prompt').textContent = '';
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
-  if (game.id === 'spades') renderSpades(v, myTurn, watching);
-  else renderChunk(v, myTurn, watching);
-  const draw = game.id === 'chunk' ? chunkHTML : cardHTML;
-  $('#hand').innerHTML = v.hand ? v.hand.map(card => draw(card, { button: true, playable: myTurn && v.playable.includes(card) })).join('') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
-  $('#hand').classList.toggle('my-turn', myTurn);
+  const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS };
+  renderers[game.id](v, myTurn, watching);
+  const handKey = `${game.gameNo}:${(v.hand || []).join()}`;
+  if (handKey !== pickedFor) { picked.clear(); pickedFor = handKey; }
+  if (PICK_GAMES.has(game.id)) {
+    // President and BS: tap cards to pick a set, then press Play.
+    const can = game.id === 'bs' ? v.myTurn : myTurn && v.plays.length > 0;
+    $('#hand').innerHTML = v.hand ? v.hand.map((card, i) => cardHTML(card, { button: true, playable: can, index: i, picked: picked.has(i) })).join('') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
+    $('#hand').classList.toggle('my-turn', can);
+  } else {
+    const draw = game.id === 'chunk' ? chunkHTML : cardHTML;
+    $('#hand').innerHTML = v.hand ? v.hand.map(card => draw(card, { button: true, playable: myTurn && v.playable.includes(card) })).join('') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
+    $('#hand').classList.toggle('my-turn', myTurn);
+  }
+  $('#hand').style.setProperty('--n', Math.max(2, v.hand?.length || 0));
   const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
   if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
   delete $('#prompt').dataset.keep;
@@ -604,8 +629,9 @@ function renderChunk(v, myTurn) {
     catch: () => `${name(l.seat)} caught ${name(l.target) === 'You' ? 'you' : name(l.target)}. Two cards for not calling Chunk!`
   }[l.type]?.() || '';
   if (myTurn) {
+    const stack = v.pendingKind === 'W4' ? '+4' : '+2';
     const ask = v.pending
-      ? v.playable.length ? `Stack a draw two or take ${v.pending} cards.` : `Take ${v.pending} cards.`
+      ? v.playable.length ? `Stack a ${stack} or take ${v.pending} cards.` : `Take ${v.pending} cards.`
       : v.playable.length ? `Your turn: play a card${v.drew ? ' or pass' : ' or draw'}.` : v.drew || !v.stock ? 'Nothing matches. Pass.' : 'Nothing matches. Draw a card.';
     $('#prompt').textContent = `${lastText} ${ask}`.trim();
     $('#prompt').dataset.keep = '1';
@@ -657,6 +683,133 @@ function renderSpades(v, myTurn, watching) {
     }).join('')}`;
 }
 
+
+/* ---------- President, Oh Hell and BS ---------- */
+
+const PICK_GAMES = new Set(['president', 'bs']);
+const picked = new Set();
+let pickedFor = '';
+const RANK_WORD = { 14: 'Aces', 13: 'Kings', 12: 'Queens', 11: 'Jacks' };
+const COUNT_WORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+const claimText = (count, r) => `${COUNT_WORD[count] || count} ${count === 1 ? (RANK_NAME[r] || String(r)) : rankWord(r)}`;
+const rankWord = (r, count = 2) => (count === 1 ? (RANK_NAME[r] || String(r)) : RANK_WORD[r] || `${r}s`);
+const TITLE = { president: 'President', vp: 'VP', citizen: 'Citizen', 'vice-scum': 'Vice-Scum', scum: 'Scum' };
+const seatName = seat => (seat === room.game.seat ? 'You' : room.seats[seat]?.name || 'Someone');
+const setPrompt = text => { $('#prompt').textContent = text; $('#prompt').dataset.keep = '1'; };
+
+function togglePick(button, v) {
+  if (button.getAttribute('aria-disabled')) { status('Wait for your turn.'); return; }
+  const i = Number(button.dataset.i);
+  if (picked.has(i)) picked.delete(i);
+  else {
+    if (room.game.id === 'president') {
+      // A President play is one rank, so picking another rank starts over.
+      const r = rankOf(v.hand[i]);
+      for (const j of [...picked]) if (rankOf(v.hand[j]) !== r) picked.delete(j);
+    }
+    if (room.game.id === 'bs' && picked.size >= 4) { status('You can play up to 4 cards.'); return; }
+    picked.add(i);
+  }
+  status('');
+  renderTable();
+}
+
+function pickedCards(v) { return [...picked].map(i => v.hand[i]); }
+
+function renderPresident(v, myTurn) {
+  $('#opponents').innerHTML = seatOrder().map(seat => {
+    const out = v.finished.indexOf(seat);
+    const title = v.ranks ? TITLE[v.ranks[seat]] : '';
+    const info = out >= 0 ? `Out #${out + 1}` : `${v.handSizes[seat]} cards${v.passed[seat] ? ' · passed' : ''}`;
+    return playerChip(seat, [title, info].filter(Boolean).join(' · '));
+  }).join('');
+  const pile = v.pile;
+  $('#center').innerHTML = `<div class="pile-row">${pile ? `<div class="fan">${pile.cards.map(c => cardHTML(c)).join('')}</div><p class="pile-note">${esc(seatName(pile.seat))} played ${describeSet(pile.cards)}</p>` : '<p class="pile-note">New pile. The leader plays any set.</p>'}</div>`;
+  const me = room.game.seat;
+  if (v.phase === 'handOver' && v.lastOrder) {
+    setPrompt(`Hand ${v.handNo} done: ${v.lastOrder.map((seat, i) => `${i + 1}. ${seatName(seat)}`).join(', ')}`);
+  } else if (myTurn) {
+    const sel = pickedCards(v);
+    const valid = v.plays.some(play => play.length === sel.length && play.every(c => rankOf(c) === rankOf(sel[0] || 'X0')));
+    const need = pile && (pile.cards.length === 1 ? 'one higher card' : `${pile.cards.length} higher cards of one rank`);
+    setPrompt(pile ? (v.plays.length ? `Beat ${describeSet(pile.cards)} with ${need}, or pass.` : `You can’t beat ${describeSet(pile.cards)}. Pass.`) : 'Your lead: tap 1–4 cards of one rank, then Play.');
+    const playButton = v.plays.length ? `<button type="button" class="button primary" id="play-picked" ${valid ? '' : 'disabled'}>Play${sel.length ? ` ${sel.length}` : ''}</button>` : '';
+    $('#actions').innerHTML = `${playButton}${pile ? '<button type="button" class="button ghost" id="pass">Pass</button>' : ''}`;
+  }
+  if (!myTurn) $('#actions').innerHTML = '';
+  const swap = (v.swaps || [])[0];
+  const swapText = swap && v.handNo > 1 && me >= 0 ? (swap.from === me ? ` · You gave ${swap.gave.map(cardShort).join(' ')} and got ${swap.got.map(cardShort).join(' ')}` : ` · You got ${swap.gave.map(cardShort).join(' ')} and gave ${swap.got.map(cardShort).join(' ')}`) : '';
+  $('#score-strip').innerHTML = `<p>Hand <b>${v.handNo}</b> of ${v.totalHands}${me >= 0 && v.ranks ? ` · You’re ${TITLE[v.ranks[me]]}` : ''}${swapText}</p><p>${scoreLine(v.scores)}</p>`;
+}
+
+// "a 7", "a pair of 7s", "three Kings", "four Aces"
+function describeSet(cards) {
+  const r = rankOf(cards[0]);
+  const one = RANK_NAME[r] || String(r);
+  if (cards.length === 1) return `${/^[AE8]/.test(one) ? 'an' : 'a'} ${one}`;
+  return `${cards.length === 2 ? 'a pair of' : ['', '', '', 'three', 'four'][cards.length] || cards.length} ${rankWord(r)}`;
+}
+const cardShort = card => `${RANK[rankOf(card)] || rankOf(card)}${SUIT[suitOf(card)].sym}`;
+const scoreLine = scores => scores.map((score, seat) => ({ score, seat })).sort((a, b) => b.score - a.score).slice(0, 4).map(({ score, seat }) => `${esc(seatName(seat))} <b>${score}</b>`).join(' · ');
+
+function renderOhHell(v, myTurn, watching) {
+  const bidText = seat => (v.bids[seat] === null ? (v.phase === 'bid' ? 'bidding…' : '') : `Bid ${v.bids[seat]} · took ${v.tricks[seat]}`);
+  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${bidText(seat)}${seat === v.dealer ? ' · dealer' : ''}`)).join('');
+  const trumpName = SUIT[v.trump].name;
+  $('#center').innerHTML = `<div class="pile-row">
+      <div class="trump"><span class="pile-note">Trump</span>${cardHTML(v.trumpCard, { small: true })}</div>
+      <div class="trick-row">${v.trick.map(p => `<figure>${cardHTML(p.card)}<figcaption>${esc(seatName(p.seat))}</figcaption></figure>`).join('') || `<p class="pile-note">${v.phase === 'bid' ? `${v.size} card${v.size === 1 ? '' : 's'} each this hand` : 'Waiting for the lead'}</p>`}</div>
+    </div>`;
+  const me = room.game.seat;
+  if (v.trickWinner != null) setPrompt(`${seatName(v.trickWinner)} ${v.trickWinner === me ? 'take' : 'takes'} the trick.`);
+  if (v.phase === 'handOver' && v.handSummary) setPrompt(v.handSummary.map(h => `${seatName(h.seat)} ${h.made ? `+${h.delta}` : 'missed'}`).join(' · '));
+  if (v.phase === 'bid' && myTurn) {
+    setPrompt(`Trump is ${trumpName}. How many tricks will you take?${v.forbidden !== null && v.forbidden >= 0 && v.forbidden <= v.size ? ` As dealer you can’t bid ${v.forbidden}.` : ''}`);
+    const previous = $('#bid')?.value || '';
+    $('#actions').innerHTML = `<form id="bid-form" class="bids"><label class="field"><span class="sr">Number of tricks</span><select id="bid" required>
+      <option value="" disabled>Tricks</option>${Array.from({ length: v.size + 1 }, (_, n) => `<option value="${n}" ${n === v.forbidden ? 'disabled' : ''}>${n}${n === v.forbidden ? ' (not allowed)' : ''}</option>`).join('')}
+      </select></label><button class="button primary" type="submit">Bid</button></form>`;
+    $('#bid').value = previous && Number(previous) !== v.forbidden ? previous : '';
+  } else {
+    if (myTurn) setPrompt(v.trick.length ? `Your turn. Follow ${SUIT[suitOf(v.trick[0].card)].name} if you can.` : `Your lead. Trump is ${trumpName}.`);
+    $('#actions').innerHTML = '';
+  }
+  const mine = me >= 0 && v.bids[me] !== null ? ` · You bid ${v.bids[me]}, took ${v.tricks[me]}` : '';
+  $('#score-strip').innerHTML = `<p>Hand <b>${v.handNo}</b> of ${v.totalHands} · ${v.size} card${v.size === 1 ? '' : 's'}${mine}</p><p>${scoreLine(v.scores)}</p>`;
+}
+
+let bsTimer = null;
+function renderBS(v, myTurn, watching) {
+  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.handSizes[seat]} card${v.handSizes[seat] === 1 ? '' : 's'}`)).join('');
+  const claim = v.claim;
+  const reveal = v.reveal;
+  $('#center').innerHTML = `<div class="pile-row">
+      <div class="pile">${backHTML('blue', v.pile || (reveal ? 0 : null))}<span>${v.pile} in the pile</span></div>
+      ${reveal ? `<div class="fan">${reveal.cards.map(c => cardHTML(c)).join('')}</div>` : claim ? `<p class="claim"><b>${esc(seatName(claim.seat))}</b> ${claim.seat === room.game.seat ? 'say' : 'says'} ${claimText(claim.count, claim.rank)}</p>` : `<p class="claim">Next claim: <b>${rankWord(v.rank)}</b></p>`}
+    </div>`;
+  clearInterval(bsTimer);
+  const buttons = [];
+  if (reveal) {
+    setPrompt(reveal.lie ? `BS! ${seatName(reveal.caller)} caught ${seatName(claim.seat) === 'You' ? 'you' : seatName(claim.seat)}. ${seatName(reveal.loser)} ${reveal.loser === room.game.seat ? 'take' : 'takes'} ${reveal.taken} cards.` : `It was true. ${seatName(reveal.caller)} ${reveal.caller === room.game.seat ? 'take' : 'takes'} ${reveal.taken} cards.`);
+  } else if (claim) {
+    const ends = Date.now() + claim.closesIn;
+    const tick = () => { const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000)); const el = $('#bs-count'); if (el) el.textContent = left; };
+    if (v.canCall) {
+      setPrompt(`Call BS on ${seatName(claim.seat)}?`);
+      buttons.push(`<button type="button" class="button bs-call" id="call-bs">BS! <span class="bs-count" id="bs-count" aria-hidden="true"></span></button>`);
+      if (!v.allowed) buttons.push('<button type="button" class="button ghost" id="allow">Let it go</button>');
+    } else setPrompt(claim.seat === room.game.seat ? 'Waiting to see if anyone calls BS… ' : `Waiting for calls… `);
+    if (!v.canCall) buttons.push('<span class="countdown" id="bs-count"></span>');
+    queueMicrotask(() => { tick(); bsTimer = setInterval(tick, 250); });
+  } else if (v.myTurn) {
+    const n = picked.size;
+    setPrompt(`Your turn: play 1–4 cards as ${rankWord(v.rank).toLowerCase()}. True or not, it’s up to you.`);
+    buttons.push(`<button type="button" class="button primary" id="play-picked" ${n ? '' : 'disabled'}>Play ${n || ''} as ${rankWord(v.rank, n || 2).toLowerCase()}</button>`);
+  }
+  $('#actions').innerHTML = buttons.join('');
+  $('#score-strip').innerHTML = `<p>Claims go A, 2, 3 … K, then back to A.${v.decks > 1 ? ' Two decks: up to 8 of each rank.' : ''}</p>`;
+}
+
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
 
 $('#hand').addEventListener('click', event => {
@@ -664,8 +817,9 @@ $('#hand').addEventListener('click', event => {
   if (!button) return;
   const card = button.dataset.card;
   const v = room.game.view;
+  if (PICK_GAMES.has(room.game.id)) return togglePick(button, v);
   if (button.getAttribute('aria-disabled')) {
-    status(v.turn !== room.game.seat ? 'Wait for your turn.' : room.game.id === 'spades' ? (v.trick.length ? 'Follow the suit that was led.' : 'Spades aren’t broken yet. Lead another suit.') : v.pending ? 'Only a draw two can stack. Otherwise take the cards.' : 'That card doesn’t match the color or symbol.');
+    status(v.turn !== room.game.seat ? 'Wait for your turn.' : room.game.id === 'spades' ? (v.trick.length ? 'Follow the suit that was led.' : 'Spades aren’t broken yet. Lead another suit.') : v.pending ? `Only a ${v.pendingKind === 'W4' ? '+4' : '+2'} can stack. Otherwise take the cards.` : 'That card doesn’t match the color or symbol.');
     return;
   }
   status('');
@@ -692,6 +846,13 @@ $('#actions').addEventListener('click', event => {
   if (event.target.closest('#pass')) act({ type: 'pass' });
   if (event.target.closest('#take')) act({ type: 'take' });
   if (event.target.closest('#call')) act({ type: 'call' });
+  if (event.target.closest('#call-bs')) act({ type: 'call' });
+  if (event.target.closest('#allow')) act({ type: 'allow' });
+  if (event.target.closest('#play-picked')) {
+    const cards = [...picked].sort((a, b) => a - b).map(i => room.game.view.hand[i]);
+    picked.clear();
+    act({ type: 'play', cards });
+  }
 });
 $('#actions').addEventListener('submit', event => {
   if (event.target.id !== 'bid-form') return;
@@ -700,7 +861,13 @@ $('#actions').addEventListener('submit', event => {
   button.disabled = true;
   act({ type: 'bid', bid: Number($('#bid').value) }).finally(() => { button.disabled = false; });
 });
-$('#table-help').addEventListener('click', () => $('#rules-dialog').showModal());
+function showRules(id) {
+  $('#rules-title').textContent = `How to play ${RULES[id]?.name || ''}`.trim();
+  $('#rules-body').innerHTML = rulesHTML(id);
+  $('#rules-dialog').showModal();
+}
+$('#table-help').addEventListener('click', () => showRules(room.game.id));
+$('#lobby-rules').addEventListener('click', () => showRules(room.gameId));
 $('#show-reactions').addEventListener('click', () => {
   $('#emotes').innerHTML = selectedEmoteSet().emotes.map(emoji => `<button class="emoji-choice" type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
   $('#reaction-dialog').showModal();
