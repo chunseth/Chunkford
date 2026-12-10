@@ -78,9 +78,11 @@ assert.throws(() => buy(p, 'emotes', 'faces'), /already/);
 assert.throws(() => buy(p, 'backs', 'gold'), /more chips/);
 assert.throws(() => buy(p, 'games', 'bs'), /isn’t for sale/);
 assert.equal(p.chips, 60);
-p.chips = 300;
+p.chips = 400;
 assert.equal(buy(p, 'backs', 'holo'), 100, 'Holo costs 100');
-assert.equal(buy(p, 'backs', 'plaid'), 50);
+assert.equal(buy(p, 'backs', 'plaid'), 30);
+assert.equal(buy(p, 'backs', 'circuit'), 50);
+assert.equal(buy(p, 'backs', 'koi'), 65);
 assert.equal(buy(p, 'backs', 'marble'), 65);
 assert.throws(() => buy(p, 'backs', 'red'), /isn’t for sale/, 'starter backs are free');
 
