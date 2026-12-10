@@ -787,6 +787,11 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 .center.nz-tiny .card .pip{display:none}
 .center.nz-tiny .card .corner{position:static;font-size:calc(var(--w)*.38);line-height:1.05}
 .center.nz-tiny .card{border-radius:5px;box-shadow:0 0 0 2px var(--pc,#fff3),0 2px 4px #0006}
+.nz-pile.nz-incoming .card{visibility:hidden}
+.nz-flyer{position:fixed;z-index:40;pointer-events:none;filter:drop-shadow(0 10px 14px #0009)}
+.nz-flyer .card{--w:var(--pw,60px)}
+.nz-flyer.tiny .card .pip{display:none}.nz-flyer.tiny .card .corner{position:static;font-size:calc(var(--w)*.38);line-height:1.05}
+.nz-stack{display:inline-grid;place-items:center;min-width:1.6em;height:1.5em;margin-right:5px;padding:0 3px;border-radius:4px;background:#fffaf0;color:#24222e;font:800 .8rem var(--font);box-shadow:2px 2px 0 #fffaf0aa,4px 4px 0 #fffaf055;vertical-align:middle}
 .nz-toasts{position:absolute;inset:0;pointer-events:none}
 .nz-toast{position:absolute;translate:-50% -110%;margin:0;padding:4px 10px;border-radius:9px;background:#120f22ee;color:#fff;font-weight:800;font-size:.8rem;white-space:nowrap;box-shadow:0 6px 16px #0008;animation:nz-rise 2.6s ease-out forwards}
 .nz-toast.win{background:var(--gold);color:#241b00}

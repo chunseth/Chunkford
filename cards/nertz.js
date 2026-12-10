@@ -47,7 +47,7 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
 
   function centerHTML(v) {
     // Each pile sits where its ace was dropped, stored as fractions of the board.
-    const piles = v.piles.map(p => `<div class="nz-pile" data-pile="${p.id}" data-top="${p.top}" data-seat="${p.by % 6}" style="--x:${p.x ?? 0.5};--y:${p.y ?? 0.5}" title="${esc(short(p.top))}, ${p.count} card${p.count === 1 ? '' : 's'}">${cardHTML(p.top)}</div>`).join('');
+    const piles = v.piles.map(p => `<div class="nz-pile ${landing.has(p.id) ? 'nz-incoming' : ''}" data-pile="${p.id}" data-top="${p.top}" data-seat="${p.by % 6}" style="--x:${p.x ?? 0.5};--y:${p.y ?? 0.5}" title="${esc(short(p.top))}, ${p.count} card${p.count === 1 ? '' : 's'}">${cardHTML(p.top)}</div>`).join('');
     const empty = !v.piles.length ? '<p class="nz-hint">Drop an ace anywhere here to start a pile. It stays where you put it.</p>' : '';
     return `<div class="nz-board" role="group" aria-label="Middle piles">${piles}${empty}</div>${v.paused && v.summary ? summaryHTML(v) : ''}<div class="nz-toasts" aria-live="polite"></div>`;
   }
@@ -75,8 +75,11 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     const others = r.seats.map((_, i) => i).filter(i => i !== viewing);
     $('#opponents').innerHTML = others.map(seat => {
       const p = v.players[seat];
-      return playerChip(seat, `${p.nertz} left · ${v.scores[seat]} pts${p.stuck ? ' · stuck' : ''}`);
+      // Just their Nertz pile count and score: nobody needs to see anyone else's solitaire.
+      const stack = `<span class="nz-stack" title="Cards left in ${esc(r.seats[seat]?.name || 'their')}’s Nertz pile">${p.nertz}<span class="sr"> cards left in Nertz pile</span></span>`;
+      return playerChip(seat, `${stack}${v.scores[seat]} pts${p.stuck ? ' · stuck' : ''}`);
     }).join('');
+    const flights = incomingPiles(v, watching);
     $('#center').innerHTML = centerHTML(v);
     const h = v.hand;
     $('#hand').innerHTML = h ? handHTML(h, watching, r.seats[viewing]?.back || 'red') : '';
@@ -92,6 +95,7 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     $('#prompt').dataset.keep = '1';
     $('#score-strip').textContent = '';
     layout(v);
+    flights.forEach(fly);
     if (drag) relift();
     showFeed(v);
   }
@@ -126,6 +130,55 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     center.classList.toggle('nz-tiny', w < 46);
   }
   addEventListener('resize', () => { if (room()?.game?.id === 'nertz') layout(); });
+
+  /* ---------- Cards flying in ---------- */
+
+  // Every card someone else puts in the middle flies from their seat to the pile.
+  let seen = null; // { key, counts: Map(pileId -> count) }
+  const landing = new Map(); // pileId -> { flyer, timer } while a card is in the air
+  function incomingPiles(v, watching) {
+    const key = `${game().gameNo}:${v.round}`;
+    const counts = new Map(v.piles.map(p => [p.id, p.count]));
+    const before = seen?.key === key ? seen.counts : null;
+    seen = { key, counts };
+    if (!before || matchMedia('(prefers-reduced-motion: reduce)').matches) return [];
+    // Your own drops already land under your finger.
+    return v.piles.filter(p => p.count > (before.get(p.id) || 0) && (watching || p.by !== mySeat()));
+  }
+
+  function fly(pile) {
+    const target = document.querySelector(`#center [data-pile="${pile.id}"]`);
+    if (!target) return;
+    const who = room().seats[pile.by];
+    const from = document.querySelector(`#opponents [data-player="${CSS.escape(who?.id || '')}"] .avatar`) || document.querySelector('#hand .nz-nertz');
+    if (!from) return;
+    const a = from.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    const flyer = document.createElement('div');
+    flyer.className = `nz-flyer ${b.width < 46 ? 'tiny' : ''}`;
+    flyer.style.setProperty('--pw', `${b.width}px`);
+    flyer.style.left = `${b.left}px`;
+    flyer.style.top = `${b.top}px`;
+    flyer.innerHTML = cardHTML(pile.top);
+    document.body.append(flyer);
+    // A newer card on the same pile replaces the one still in the air.
+    const prior = landing.get(pile.id);
+    if (prior) { clearTimeout(prior.timer); prior.flyer.remove(); }
+    target.classList.add('nz-incoming');
+    const dx = a.left + a.width / 2 - (b.left + b.width / 2);
+    const dy = a.top + a.height / 2 - (b.top + b.height / 2);
+    const ms = Math.min(520, 260 + Math.hypot(dx, dy) * 0.4);
+    flyer.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(.45) rotate(${dx > 0 ? 18 : -18}deg)`, opacity: 0.6 },
+      { transform: 'translate(0, 0) scale(1.12) rotate(0deg)', opacity: 1, offset: 0.85 },
+      { transform: 'none', opacity: 1 }
+    ], { duration: ms, easing: 'cubic-bezier(.25,.8,.35,1)' });
+    landing.set(pile.id, { flyer, timer: setTimeout(() => {
+      flyer.remove();
+      landing.delete(pile.id);
+      document.querySelector(`#center [data-pile="${pile.id}"]`)?.classList.remove('nz-incoming');
+    }, ms) });
+  }
 
   /* ---------- Callouts ---------- */
 
