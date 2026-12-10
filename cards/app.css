@@ -454,14 +454,19 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 /* Chunk cards: flat colour, inset frame, big centre symbol. */
 .c-orange{--c:#e8622c}.c-teal{--c:#13857f}.c-plum{--c:#7a4aa0}.c-gold{--c:#c99415}
 .card.chunk{background:var(--c,#26241f);color:#fff;border:0;box-shadow:inset 0 0 0 4px #fffaf0,inset 0 0 0 5px #0002,0 4px 0 #0003,0 8px 16px #0006;font-family:var(--font)}
-.card.chunk .corner{top:9px;left:10px;font-size:calc(var(--w)*.2)}
-.card.chunk .face b{font-size:calc(var(--w)*.48);font-weight:900;letter-spacing:-.04em;text-shadow:0 2px 0 #0003}
-.card.chunk.action .face b{font-size:calc(var(--w)*.4)}
+/* Corners: big, heavy and outlined so the value reads even when cards overlap. */
+.card.chunk .corner{top:8px;left:9px;display:grid;place-items:center;min-width:calc(var(--w)*.3);font-size:calc(var(--w)*.3);font-weight:900;letter-spacing:-.05em;line-height:1;-webkit-text-stroke:.5px #0004;text-shadow:0 1px 0 #0005}
+.card.chunk .corner.end{top:auto;left:auto;right:9px;bottom:8px;transform:rotate(180deg)}
+.card.chunk .face b{display:grid;place-items:center;font-size:calc(var(--w)*.62);font-weight:900;letter-spacing:-.05em;line-height:1;text-shadow:0 3px 0 #0004}
+.card.chunk.action .face b{font-size:calc(var(--w)*.5)}
+.card.chunk .icon{width:1em;height:1em;display:block;filter:drop-shadow(0 2px 0 #0004)}
+.card.chunk .corner .icon{width:.95em;height:.95em}
 .card.chunk.wild{--c:#26241f}
 .card.chunk .face{display:grid;place-items:center}
 .card.chunk .face>*{grid-area:1/1}
+.mini-wheel{display:block;width:.8em;height:.8em;border-radius:50%;background:conic-gradient(#e8622c 0 25%,#13857f 0 50%,#7a4aa0 0 75%,#c99415 0);box-shadow:0 0 0 2px #fffaf0}
 .wheel{display:block;width:calc(var(--w)*.56);aspect-ratio:1;border-radius:50%;background:conic-gradient(#e8622c 0 25%,#13857f 0 50%,#7a4aa0 0 75%,#c99415 0);box-shadow:0 0 0 3px #fffaf0}
-.card.chunk.wild .face b{font-size:calc(var(--w)*.34);text-shadow:0 0 6px #000}
+.card.chunk.wild .face b{font-size:calc(var(--w)*.4);text-shadow:0 0 6px #000,0 0 2px #000}
 .hand.my-turn .card.chunk.can{box-shadow:inset 0 0 0 4px #fffaf0,0 0 0 3px var(--gold),0 8px 18px #0007}
 .swatch{display:inline-block;padding:0 8px;border-radius:5px;background:var(--c);color:#fff;text-transform:capitalize}
 .dir{font-size:2rem;opacity:.85;align-self:center;margin:0;animation:spin 6s linear infinite}
@@ -471,11 +476,48 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 @keyframes shake{0%,80%,100%{transform:none}84%{transform:rotate(-4deg) scale(1.05)}88%{transform:rotate(4deg) scale(1.05)}92%{transform:rotate(-2deg)}}
 .catch{position:absolute;bottom:-16px;right:-6px;z-index:2;border:0;border-radius:10px;padding:4px 12px;background:var(--pink);color:#2a0612;font-weight:900;font-size:.8rem;min-height:30px;box-shadow:0 3px 0 #a3304e,0 0 16px #ff6b8f88;animation:nudge .6s ease-in-out infinite alternate}
 @keyframes nudge{to{transform:translateY(-3px) rotate(-3deg)}}
-@media(max-width:680px){.hand .card.chunk .face{visibility:hidden}.hand .card.chunk .corner{left:8px;top:8px}}
+@media(max-width:680px){.hand .card.chunk .face,.hand .card.chunk .corner.end{visibility:hidden}.hand .card.chunk .corner{left:6px;top:7px;font-size:calc(var(--w)*.4)}.card.chunk .corner.end{right:6px;bottom:7px}}
 
 /* Emote bubbles keep a short fade so a reaction is still seen. */
 @media(prefers-reduced-motion:reduce){
   .cr *,.cr *::before,.cr *::after{animation-iteration-count:1!important;transition-duration:.01ms!important}
   .seat.turn::after,.dir,.chunk-call,.catch,button.pile .card{animation:none!important}
   .cr dialog[open],.played .card{animation:none!important}
+}
+
+/* Phase 2: locks, how-to-play, President, Oh Hell and BS. */
+.game-option.locked{opacity:.55}
+.game-option.off{opacity:.4}
+.game-option .lock{font-style:normal;font-size:.72rem;margin-left:2px}
+.game-option:has(input[value=president])::before{content:"♛";background:#7a4aa0}
+.game-option:has(input[value=oh-hell])::before{content:"!";background:#13857f}
+.game-option:has(input[value=bs])::before{content:"?";background:#c99415}
+.seat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
+.seat-row #seat-note:empty{display:block}
+.seat-row .quiet{white-space:nowrap}
+.rules-body{display:grid;gap:10px;max-width:56ch;font-size:.92rem;line-height:1.45}
+.rules-goal{margin:0}
+.rules-steps{margin:0;padding-left:1.3em;display:grid;gap:7px}
+.rules-steps li::marker{color:var(--gold);font-weight:900}
+.hand .card.picked{transform:translateY(-16px)!important;box-shadow:0 0 0 3px var(--teal),0 10px 20px #0008!important}
+.pile-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 22px}
+.fan{display:flex}
+.fan .card+.card{margin-left:calc(var(--w)*-.45)}
+.pile-note,.claim{margin:0;font-size:.88rem;font-weight:700;text-align:center}
+.claim{font-size:1.05rem;padding:8px 14px;border-radius:12px;background:#0005}
+.claim b{color:var(--gold)}
+.trump{display:grid;gap:4px;justify-items:center}
+.trick-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.trick-row figure{margin:0;display:grid;gap:3px;justify-items:center}
+.trick-row figcaption{font-size:.72rem;font-weight:700;max-width:9ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr .button.bs-call{background:linear-gradient(180deg,#ff8fab,var(--pink));color:#2a0612;--b-edge:#a3304e;font-size:1.15rem;min-width:128px;gap:10px}
+.bs-count{display:inline-grid;place-items:center;min-width:1.6em;height:1.6em;border-radius:50%;background:#2a0612;color:#fff;font-size:.8em}
+.bs-count:empty{display:none}
+.countdown{font:900 1.4rem var(--font);color:var(--gold);min-width:2ch;text-align:center}
+@media(max-width:680px){.trick-row figcaption{font-size:.62rem}.claim{font-size:.9rem}.hand .card.picked{transform:translateY(-10px)!important}}
+
+/* Phones: squeeze the hand so every card fits, however many there are. */
+@media(max-width:680px){
+  .hand{flex-wrap:nowrap;overflow:visible;min-width:0;width:100%;justify-content:center;padding-inline:4px;box-sizing:border-box}
+  .hand .card+.card{margin-left:min(-14px,calc((100% - var(--n,7) * var(--w)) / (var(--n,7) - 1)))}
 }

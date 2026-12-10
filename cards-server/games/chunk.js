@@ -4,9 +4,12 @@ import { shuffle } from '../deck.js';
 // 'O7' orange seven, 'TS' teal skip, 'PR' plum reverse, 'GD' gold draw two, 'W' wild, 'W4' wild draw four.
 export const COLORS = ['O', 'T', 'P', 'G'];
 const STACK_CAP = 8;
+// Draw cards: +2 and +4 both make the next player take cards unless they stack the same kind.
+const DRAWS = { D: 2, W4: 4 };
 const color = card => (card[0] === 'W' ? null : card[0]);
 const kind = card => (card === 'W' || card === 'W4' ? card : card.slice(1));
 const isWild = card => card[0] === 'W';
+const isNumber = card => !isWild(card) && /^\d$/.test(kind(card));
 const value = card => (isWild(card) ? 50 : /\d/.test(kind(card)) ? Number(kind(card)) : 20);
 
 function makeDeck() {
@@ -24,7 +27,7 @@ const order = ['O', 'T', 'P', 'G', 'W'];
 const sortHand = hand => hand.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]) || value(a) - value(b) || a.localeCompare(b));
 
 function playable(state, card) {
-  if (state.pending) return kind(card) === 'D' && state.pending + 2 <= STACK_CAP;
+  if (state.pending) return kind(card) === state.pendingKind && state.pending + DRAWS[state.pendingKind] <= STACK_CAP;
   return isWild(card) || color(card) === state.color || kind(card) === kind(state.discard.at(-1));
 }
 
@@ -73,15 +76,15 @@ export default {
   id: 'chunk',
   name: 'Chunk',
   minPlayers: 2,
-  maxPlayers: 6,
+  maxPlayers: 10,
 
   setup(n) {
     const stock = shuffle(makeDeck());
     const hands = Array.from({ length: n }, () => sortHand(stock.splice(0, 7)));
-    // Start on a number card so the first turn is plain.
-    while (!/\d/.test(kind(stock[0]))) stock.push(stock.shift());
+    // Start on a number card so the first turn is plain and has a color.
+    while (!isNumber(stock[0])) stock.push(stock.shift());
     const first = stock.shift();
-    return { n, hands, stock, discard: [first], color: color(first), turn: Math.floor(Math.random() * n), dir: 1, pending: 0, drew: false, passes: 0,
+    return { n, hands, stock, discard: [first], color: color(first), turn: Math.floor(Math.random() * n), dir: 1, pending: 0, pendingKind: null, drew: false, passes: 0,
       called: Array(n).fill(false), calledEver: Array(n).fill(false), catches: Array(n).fill(0), over: false, log: [] };
   },
 
@@ -121,7 +124,7 @@ export default {
     if (action.type === 'play') {
       const index = hand.indexOf(action.card);
       if (index < 0) throw new Error("That card isn't in your hand.");
-      if (!playable(state, action.card)) throw new Error(state.pending ? 'Stack a draw two or take the cards.' : 'That card doesn’t match the color or symbol.');
+      if (!playable(state, action.card)) throw new Error(state.pending ? `Stack a ${state.pendingKind === 'D' ? '+2' : '+4'} or take the cards.` : 'That card doesn’t match the color or symbol.');
       const card = action.card;
       if (isWild(card) && !COLORS.includes(action.color)) throw new Error('Pick a color for your wild.');
       hand.splice(index, 1);
@@ -136,12 +139,10 @@ export default {
         return advance(state, state.n === 2 ? 2 : 1);
       }
       if (k === 'S') return advance(state, 2);
-      if (k === 'D') { state.pending += 2; return advance(state); }
-      if (k === 'W4') {
-        const victim = step(state, seat);
-        draw(state, victim, 4);
-        state.log.push({ seat: victim, type: 'took', count: 4 });
-        return advance(state, 2);
+      if (DRAWS[k]) {
+        state.pending += DRAWS[k];
+        state.pendingKind = k;
+        return advance(state);
       }
       return advance(state);
     }
@@ -150,10 +151,11 @@ export default {
       const count = draw(state, seat, state.pending);
       state.log.push({ seat, type: 'took', count });
       state.pending = 0;
+      state.pendingKind = null;
       return advance(state);
     }
     if (action.type === 'draw') {
-      if (state.pending) throw new Error('Stack a draw two or take the cards.');
+      if (state.pending) throw new Error('Take the cards or stack another one.');
       if (state.drew) throw new Error('You already drew this turn.');
       if (!draw(state, seat, 1)) throw new Error('There are no cards left to draw.');
       state.drew = true;
@@ -161,7 +163,7 @@ export default {
       return;
     }
     if (action.type === 'pass') {
-      if (state.pending) throw new Error('Stack a draw two or take the cards.');
+      if (state.pending) throw new Error('Take the cards or stack another one.');
       if (!state.drew && canDraw(state)) throw new Error('Draw a card before you pass.');
       state.passes += 1;
       state.log.push({ seat, type: 'pass' });
@@ -188,7 +190,7 @@ export default {
     const counts = Object.fromEntries(COLORS.map(c => [c, hand.filter(x => color(x) === c).length]));
     const best = COLORS.reduce((a, b) => (counts[b] > counts[a] ? b : a));
     const plays = hand.filter(c => playable(state, c));
-    if (state.pending) return plays.length ? { type: 'play', card: plays[0] } : { type: 'take' };
+    if (state.pending) return plays.length ? { type: 'play', card: plays[0], color: best } : { type: 'take' };
     const nextSize = state.hands[step(state, seat)].length;
     const rank = c => {
       if (isWild(c)) return kind(c) === 'W4' && nextSize <= 2 ? 90 : -50;
@@ -214,6 +216,7 @@ export default {
       turn: state.turn,
       dir: state.dir,
       pending: state.pending,
+      pendingKind: state.pendingKind,
       drew: state.drew,
       called: state.called,
       over: state.over,
