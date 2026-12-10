@@ -131,9 +131,10 @@
       </section>
     </div>
 
+    <div id="emote-layer" class="emote-layer" aria-hidden="true"></div>
     <section id="table" class="cr-table" hidden aria-label="Card table">
       <div class="table-bar wrap">
-        <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span></p>
+        <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span> <span class="table-watchers" id="table-watchers" hidden></span></p>
         <div class="table-tools">
           <button class="quiet" id="table-help" type="button" aria-haspopup="dialog">How to play</button>
           <button class="quiet" id="show-reactions" type="button" aria-haspopup="dialog">React</button>
@@ -169,6 +170,22 @@
       </div>
       <form method="dialog"><button class="quiet" type="submit">Cancel</button></form>
     </div>
+  </dialog>
+
+  <dialog id="bet-dialog" class="player-dialog" aria-labelledby="bet-title">
+    <form id="bet-form" class="dialog-inner" novalidate>
+      <h2 id="bet-title">Bet on this game</h2>
+      <fieldset class="bet-picks"><legend>Who wins?</legend><div id="bet-players" class="bet-players"></div></fieldset>
+      <label class="field">Chips
+        <input id="bet-stake" name="stake" type="number" inputmode="numeric" min="1" step="1" required aria-describedby="bet-note bet-error">
+      </label>
+      <p id="bet-note" class="bet-note"></p>
+      <p id="bet-error" class="field-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button class="button ghost" id="bet-cancel" type="button">Cancel</button>
+        <button class="button primary" id="bet-submit" type="submit">Place bet</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="reaction-dialog" aria-labelledby="reaction-title">

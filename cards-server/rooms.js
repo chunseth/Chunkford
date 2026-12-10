@@ -29,6 +29,23 @@ function cleanProfile(profile = {}) {
   return { name: clean(profile.name, 20) || 'Player', emoji: isEmoji(profile.emoji) ? profile.emoji : '🙂', back: clean(profile.back, 20) || 'red' };
 }
 
+// Spectator bets: even money on who wins the game, in whole chips. Chips live on each player's
+// device, so the page caps a stake at 25% of the stack; the server holds the hard cap.
+export const MAX_BET = 25;
+// Bets close once a game is nearly decided, so nobody bets on a sure thing.
+const BETS_OPEN = {
+  chunk: state => state.hands.every(h => h.length > 2),
+  bs: state => state.hands.every(h => h.length > 3),
+  spades: state => Math.max(...state.scores) < state.target * 0.75,
+  president: state => state.handNo < state.totalHands,
+  'oh-hell': state => state.handNo < state.sizes.length - 1,
+  'liars-dice': state => state.dice.filter(d => d.length).length > 2,
+  'pass-the-chunk': state => state.chips.filter(c => c > 0).length > 2,
+  bunco: state => state.round < 5,
+  farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
+  yacht: state => state.cards.every(card => Object.keys(card).length < 9)
+};
+
 export class Room {
   constructor(io, host) {
     this.io = io;
@@ -42,6 +59,8 @@ export class Room {
     this.seats = null;
     this.tally = {};
     this.history = [];
+    this.bets = new Map();
+    this.betLog = [];
     this.timer = null;
     this.botCount = 0;
     rooms.set(this.code, this);
@@ -181,6 +200,7 @@ export class Room {
     this.liveId = this.gameId;
     this.state = engine.setup(this.seats.length, this.options);
     this.gameNo = (this.gameNo || 0) + 1;
+    this.bets = new Map();
     this.broadcast();
     this.schedule();
   }
@@ -191,6 +211,43 @@ export class Room {
     this.state = null;
     this.addBot(host);
     this.state = playing;
+  }
+
+  // A spectator picks which seated player to follow. Their hand is shown read-only.
+  follow(id, target) {
+    if (!this.playing) throw new Error('No game is running.');
+    if (this.seats.includes(id)) throw new Error("You're playing in this game.");
+    const member = this.members.get(id);
+    if (!member || !this.seats.includes(target)) throw new Error('Pick a player at the table.');
+    member.follow = target;
+    this.broadcast();
+  }
+
+  // The seat a spectator follows: their pick if it's still seated, else the first person, else seat 0.
+  followSeat(member) {
+    const picked = this.seats.indexOf(member.follow);
+    if (picked >= 0) return picked;
+    const person = this.seats.findIndex(p => !this.members.get(p)?.bot);
+    return Math.max(0, person);
+  }
+
+  get betsOpen() {
+    return this.playing && (BETS_OPEN[this.liveId]?.(this.state) ?? true);
+  }
+
+  bet(id, target, stake) {
+    if (!this.playing) throw new Error('No game is running.');
+    if (this.seats.includes(id)) throw new Error('Players can’t bet on their own game.');
+    if (!this.seats.includes(target)) throw new Error('Pick a player at the table.');
+    if (this.bets.has(id)) throw new Error('You already have a bet on this game.');
+    if (!this.betsOpen) throw new Error('Bets are closed. This game is nearly over.');
+    if (!Number.isInteger(stake) || stake < 1 || stake > MAX_BET) throw new Error(`Bet between 1 and ${MAX_BET} chips.`);
+    const member = this.members.get(id);
+    if (!member) throw new Error('Join the table first.');
+    this.bets.set(id, { target, stake });
+    this.io.to(this.code).emit('bet', { from: id, target, stake });
+    this.broadcast();
+    return { gameNo: this.gameNo };
   }
 
   act(id, action) {
@@ -222,7 +279,10 @@ export class Room {
       row.points += this.liveId === 'chunk' ? player.points : 0;
     }
     const humans = entry.players.filter(p => !this.members.get(p.id)?.bot).length;
-    this.io.to(this.code).emit('result', { ...entry, humans });
+    const bets = [...this.bets].map(([id, bet]) => ({ id, gameNo: this.gameNo, target: bet.target, stake: bet.stake, won: entry.winners.includes(bet.target) }));
+    // Kept briefly so someone who drops and reconnects before the next game still gets paid.
+    this.betLog = [...bets, ...this.betLog].slice(0, 40);
+    this.io.to(this.code).emit('result', { ...entry, humans, bets });
   }
 
   // Runs bots, players who stepped away, and pauses between tricks and hands.
@@ -287,6 +347,8 @@ export class Room {
       seats: this.seats ? this.seats.map(id => this.publicMember(id)) : null,
       playing: this.playing,
       gameName: engine.name,
+      betsOpen: this.betsOpen,
+      betCount: this.playing ? this.bets.size : 0,
       tally: Object.entries(this.tally).map(([id, row]) => ({ id, ...row, bot: Boolean(this.members.get(id)?.bot) })).sort((a, b) => b.wins - a.wins || b.points - a.points),
       history: this.history.slice(0, 8).map(({ game, summary, winners, at }) => ({ game, summary, at, winners: winners.map(w => this.members.get(w)?.name || 'Someone') }))
     };
@@ -303,13 +365,21 @@ export class Room {
       if (member.bot || !member.connected) continue;
       const socket = this.io.sockets.sockets.get(member.socketId);
       if (!socket) continue;
-      const seat = this.seats ? this.seats.indexOf(member.id) : -1;
-      socket.emit('room', {
-        ...lobby,
-        you: member.id,
-        game: this.state ? { id: this.liveId, gameNo: this.gameNo, seat, view: this.live.view(this.state, seat) } : null
-      });
+      socket.emit('room', { ...lobby, you: member.id, game: this.state ? this.gameFor(member) : null,
+        myBet: this.playing ? this.bets.get(member.id) || null : null,
+        myBetResults: this.betLog.filter(b => b.id === member.id) });
     }
+  }
+
+  gameFor(member) {
+    const seat = this.seats.indexOf(member.id);
+    const game = { id: this.liveId, gameNo: this.gameNo, seat };
+    if (seat >= 0) return { ...game, view: this.live.view(this.state, seat) };
+    // Spectators see the game through the player they follow, with nothing they can act on.
+    // The table comes from the no-seat view, so no game's turn or call options leak in; only the hand is theirs.
+    const watching = this.followSeat(member);
+    const view = this.live.view(this.state, -1);
+    return { ...game, watching, view: { ...view, hand: this.live.view(this.state, watching).hand ?? null } };
   }
 
   emote(id, emoji) {
