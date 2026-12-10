@@ -4,7 +4,7 @@ import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBad
 import { describeReward } from './catalog.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
-import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './catalog.js';
+import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK, FREE_GAMES } from './catalog.js';
 
 const ids = BADGES.map(b => b.id);
 assert.equal(new Set(ids).size, ids.length, 'badge ids are unique');
@@ -93,7 +93,7 @@ const noGame = () => 0.99; // Always lands past the games slice.
 for (let i = 1; i < PITY; i++) assert.notEqual(rollReward(p, noGame).kind, 'games');
 assert.equal(rollReward(p, noGame).kind, 'games');
 assert.equal(p.levelsSinceGame, 0);
-assert.equal(hostable(p).length, 3);
+assert.equal(hostable(p).length, FREE_GAMES.length + 1);
 
 // Rolling never repeats and runs out cleanly.
 p = load();

@@ -1,0 +1,298 @@
+import { makeDeck, shuffle, suit, rank } from '../deck.js';
+
+// Nertz: everyone plays solitaire with their own deck at once, racing to put cards on shared piles in the middle.
+// No turns. Each player has a Nertz pile (13 cards, top face up), four work piles, and a stock they flip 3 at a time.
+// The middle: an ace starts a pile, then each card is the same suit and one rank up or down. Aces wrap, so an ace
+// takes a king or a two, and a seven takes a six or an eight.
+// A round ends the moment someone empties their Nertz pile. Score +1 per card you put in the middle and
+// -2 per card left in your Nertz pile. First to the target (50) at the end of a round wins.
+const NERTZ = 13;
+const WORK = 4;
+const FLIP = 3;
+const TARGET = 50;
+// Two drops on one pile this close together count as a race: the loser sees who beat them.
+const RACE_MS = 3000;
+const ROUND_PAUSE = 7000;
+// If everyone is stuck this many times in a row with no card reaching the middle, the round ends.
+const MAX_SHIFTS = 10;
+const FEED = 16;
+
+const low = card => (rank(card) === 14 ? 1 : rank(card));
+const red = card => suit(card) === 'H' || suit(card) === 'D';
+const top = cards => cards[cards.length - 1];
+
+// The middle: same suit, one rank up or down, aces wrap both ways.
+export const fitsCenter = (card, under) => {
+  if (!under) return rank(card) === 14;
+  if (suit(card) !== suit(under)) return false;
+  const gap = (low(card) - low(under) + 13) % 13;
+  return gap === 1 || gap === 12;
+};
+// Work piles: one lower and the other color. Anything goes on an empty pile.
+export const fitsWork = (card, under) => !under || (low(card) === low(under) - 1 && red(card) !== red(under));
+
+function deal() {
+  const deck = shuffle(makeDeck());
+  return {
+    nertz: deck.splice(0, NERTZ),
+    work: Array.from({ length: WORK }, () => deck.splice(0, 1)),
+    stock: deck,
+    waste: [],
+    played: 0,
+    // Bot bookkeeping: flips since its last useful move.
+    idleFlips: 0
+  };
+}
+
+function newRound(state) {
+  state.round += 1;
+  state.players = Array.from({ length: state.n }, deal);
+  state.piles = [];
+  state.stuck = Array(state.n).fill(false);
+  state.shifts = 0;
+  state.pause = null;
+  state.summary = null;
+  state.startedAt = Date.now();
+}
+
+function log(state, event) {
+  state.seq += 1;
+  state.feed.push({ seq: state.seq, at: Date.now(), ...event });
+  if (state.feed.length > FEED) state.feed.shift();
+}
+
+// The card a move takes, or an error if the source no longer holds it there.
+function source(p, from) {
+  if (!from || typeof from !== 'object') throw new Error('Pick up a card first.');
+  if (from.zone === 'nertz') return { cards: p.nertz.length ? [top(p.nertz)] : [], take: () => [p.nertz.pop()] };
+  if (from.zone === 'waste') return { cards: p.waste.length ? [top(p.waste)] : [], take: () => [p.waste.pop()] };
+  if (from.zone === 'work') {
+    const col = p.work[from.col];
+    const i = Number(from.index);
+    if (!col || !Number.isInteger(i) || i < 0 || i >= col.length) return { cards: [] };
+    return { cards: col.slice(i), take: () => col.splice(i) };
+  }
+  throw new Error('You can only move your own cards.');
+}
+
+function endRound(state, caller = null) {
+  const deltas = state.players.map(p => p.played - 2 * p.nertz.length);
+  deltas.forEach((d, seat) => {
+    state.scores[seat] += d;
+    state.stats[seat].cardsPlayed += state.players[seat].played;
+  });
+  if (caller !== null) state.stats[caller].nertzCalls += 1;
+  state.summary = { caller, rows: state.players.map((p, seat) => ({ played: p.played, left: p.nertz.length, delta: deltas[seat], total: state.scores[seat] })) };
+  state.pause = { ms: ROUND_PAUSE, kind: 'round' };
+  if (caller !== null) log(state, { type: 'nertz', seat: caller });
+  else log(state, { type: 'stalled' });
+}
+
+const progress = state => { state.stuck.fill(false); state.shifts = 0; };
+
+// Someone is stuck when they say so, or when they're away from the table.
+function checkStuck(state) {
+  const all = state.stuck.every((s, seat) => s || state.idle.includes(seat));
+  if (!all || state.idle.length === state.n) return false;
+  state.shifts += 1;
+  if (state.shifts > MAX_SHIFTS) { endRound(state); return true; }
+  // Everyone turns their waste back into the stock and moves the top card to the bottom.
+  for (const p of state.players) {
+    const stock = [...p.waste.reverse(), ...p.stock];
+    p.waste = [];
+    if (stock.length > 1) stock.unshift(stock.pop());
+    p.stock = stock;
+    p.idleFlips = 0;
+  }
+  state.stuck.fill(false);
+  log(state, { type: 'shift' });
+  return true;
+}
+
+function afterPlay(state, seat) {
+  const p = state.players[seat];
+  p.idleFlips = 0;
+  if (!p.nertz.length) endRound(state, seat);
+}
+
+export default {
+  id: 'nertz',
+  name: 'Nertz',
+  minPlayers: 1,
+  maxPlayers: 10,
+  realtime: true,
+
+  setup(n) {
+    const state = { n, target: TARGET, round: 0, scores: Array(n).fill(0), seq: 0, feed: [], idle: [], over: false, turn: null, pause: null,
+      stats: Array.from({ length: n }, () => ({ cardsPlayed: 0, nertzCalls: 0, beats: 0, beaten: 0 })) };
+    newRound(state);
+    return state;
+  },
+
+  // Seats the room says are away. Returns true if that changed the game.
+  presence(state, idle) {
+    state.idle = idle;
+    if (state.pause || state.over) return false;
+    return checkStuck(state);
+  },
+
+  apply(state, seat, action) {
+    if (state.over) throw new Error('This game is over.');
+    if (state.pause) throw new Error('This round is over. The next one starts in a moment.');
+    const p = state.players[seat];
+    const type = action.type;
+
+    if (type === 'flip') {
+      if (p.stock.length) for (let i = 0; i < FLIP && p.stock.length; i++) p.waste.push(p.stock.pop());
+      else if (p.waste.length) { p.stock = p.waste.reverse(); p.waste = []; }
+      else throw new Error('Your stock is empty.');
+      p.idleFlips += 1;
+      return {};
+    }
+
+    if (type === 'stuck') {
+      state.stuck[seat] = action.on !== false;
+      checkStuck(state);
+      return {};
+    }
+
+    if (type === 'center') {
+      const src = source(p, action.from);
+      const card = src.cards[0];
+      if (src.cards.length !== 1 || (action.card && card !== action.card)) throw Object.assign(new Error('Only the top card can go in the middle.'), { code: 'stale' });
+      if (action.pile === 'new' || action.pile == null) {
+        if (rank(card) !== 14) throw Object.assign(new Error('Only an ace starts a new pile.'), { code: 'illegal' });
+        state.piles.push({ id: state.piles.length, cards: [], by: seat, at: Date.now() });
+        const pile = top(state.piles);
+        pile.cards.push(src.take()[0]);
+        p.played += 1;
+        progress(state);
+        afterPlay(state, seat);
+        return { pile: pile.id };
+      }
+      const pile = state.piles[Number(action.pile)];
+      if (!pile) throw new Error('That pile is gone.');
+      const under = top(pile.cards);
+      if (!fitsCenter(card, under)) {
+        // The pile changed since this player saw it, and someone else just played there: they were beaten.
+        const now = Date.now();
+        if (action.top && action.top !== under && pile.by !== seat && now - pile.at < RACE_MS) {
+          state.stats[seat].beaten += 1;
+          state.stats[pile.by].beats += 1;
+          log(state, { type: 'beat', winner: pile.by, loser: seat, card, pile: pile.id, onto: under });
+          return { beat: { by: pile.by, card: under } };
+        }
+        throw Object.assign(new Error('That card doesn’t go there.'), { code: 'illegal' });
+      }
+      pile.cards.push(src.take()[0]);
+      pile.by = seat;
+      pile.at = Date.now();
+      p.played += 1;
+      progress(state);
+      afterPlay(state, seat);
+      return { pile: pile.id };
+    }
+
+    if (type === 'work') {
+      const src = source(p, action.from);
+      if (!src.cards.length || (action.card && src.cards[0] !== action.card)) throw Object.assign(new Error('That card moved.'), { code: 'stale' });
+      const dest = p.work[Number(action.col)];
+      if (!dest) throw new Error('Pick one of your four piles.');
+      if (action.from.zone === 'work' && Number(action.from.col) === Number(action.col)) throw Object.assign(new Error('It’s already there.'), { code: 'illegal' });
+      if (!fitsWork(src.cards[0], top(dest))) throw Object.assign(new Error('That card doesn’t go there.'), { code: 'illegal' });
+      dest.push(...src.take());
+      afterPlay(state, seat);
+      return {};
+    }
+
+    throw new Error('Drag a card to play it.');
+  },
+
+  advance(state) {
+    state.pause = null;
+    const best = Math.max(...state.scores);
+    if (best < state.target) return newRound(state);
+    state.over = true;
+    const order = [...new Set(state.scores)].sort((a, b) => b - a);
+    const winners = state.scores.map((s, i) => (s === best ? i : -1)).filter(i => i >= 0);
+    state.result = {
+      winners,
+      points: state.scores.slice(),
+      stats: state.stats.map((st, seat) => ({ ...st, place: order.indexOf(state.scores[seat]) + 1, rounds: state.round })),
+      summary: `reached ${best} points`
+    };
+  },
+
+  // How long a bot waits before its next move. Flipping is quick, real plays take a beat.
+  botPace(state, seat, action) {
+    const base = !action ? 1200 : action.type === 'flip' ? 550 : action.type === 'stuck' ? 1500 : 1100;
+    return base + Math.random() * 900;
+  },
+
+  botAction(state, seat) {
+    const p = state.players[seat];
+    const tops = [];
+    if (p.nertz.length) tops.push({ from: { zone: 'nertz' }, card: top(p.nertz) });
+    if (p.waste.length) tops.push({ from: { zone: 'waste' }, card: top(p.waste) });
+    p.work.forEach((col, c) => { if (col.length) tops.push({ from: { zone: 'work', col: c, index: col.length - 1 }, card: top(col) }); });
+    // 1. Anything that goes in the middle, Nertz pile first.
+    for (const t of tops) {
+      if (rank(t.card) === 14) return { type: 'center', from: t.from, card: t.card, pile: 'new' };
+      const pile = state.piles.find(pl => fitsCenter(t.card, top(pl.cards)));
+      if (pile) return { type: 'center', from: t.from, card: t.card, pile: pile.id };
+    }
+    // 2. The Nertz card onto a work pile.
+    if (p.nertz.length) {
+      const c = p.work.findIndex(col => fitsWork(top(p.nertz), top(col)));
+      if (c >= 0) return { type: 'work', from: { zone: 'nertz' }, card: top(p.nertz), col: c };
+    }
+    // 3. Move a whole work pile onto another to free a spot for the Nertz card.
+    if (p.nertz.length) {
+      for (let a = 0; a < WORK; a++) {
+        const run = p.work[a];
+        if (!run.length) continue;
+        const b = p.work.findIndex((col, i) => i !== a && col.length && fitsWork(run[0], top(col)));
+        if (b >= 0) return { type: 'work', from: { zone: 'work', col: a, index: 0 }, card: run[0], col: b };
+      }
+    }
+    // 4. Uncover a work card that can go in the middle.
+    for (let a = 0; a < WORK; a++) {
+      const col = p.work[a];
+      for (let i = col.length - 1; i > 0; i--) {
+        const below = col[i - 1];
+        if (!(rank(below) === 14 || state.piles.some(pl => fitsCenter(below, top(pl.cards))))) continue;
+        const b = p.work.findIndex((d, j) => j !== a && fitsWork(col[i], top(d)) && d.length);
+        if (b >= 0) return { type: 'work', from: { zone: 'work', col: a, index: i }, card: col[i], col: b };
+      }
+    }
+    // 5. The waste card onto a work pile.
+    if (p.waste.length) {
+      const c = p.work.findIndex(col => col.length && fitsWork(top(p.waste), top(col)));
+      if (c >= 0) return { type: 'work', from: { zone: 'waste' }, card: top(p.waste), col: c };
+    }
+    // 6. Flip. After a full pass through the stock with nothing to do, say stuck.
+    const passes = Math.ceil((p.stock.length + p.waste.length) / FLIP) + 1;
+    if ((p.stock.length || p.waste.length) && p.idleFlips <= passes) return { type: 'flip' };
+    return state.stuck[seat] ? null : { type: 'stuck' };
+  },
+
+  view(state, seat) {
+    const me = state.players[seat];
+    return {
+      round: state.round,
+      target: state.target,
+      scores: state.scores,
+      startedAt: state.startedAt,
+      players: state.players.map((p, i) => ({ nertz: p.nertz.length, nertzTop: top(p.nertz) || null, played: p.played, stuck: state.stuck[i] || state.idle.includes(i) })),
+      piles: state.piles.map(pl => ({ id: pl.id, top: top(pl.cards), count: pl.cards.length, by: pl.by })),
+      slots: WORK * state.n,
+      feed: state.feed,
+      summary: state.summary,
+      paused: Boolean(state.pause),
+      pauseMs: state.pause ? ROUND_PAUSE : 0,
+      hand: me ? { nertz: me.nertz.length, nertzTop: top(me.nertz) || null, work: me.work, stock: me.stock.length, waste: me.waste.slice(-FLIP), wasteCount: me.waste.length, stuck: state.stuck[seat] } : null,
+      turn: null,
+      over: state.over
+    };
+  }
+};

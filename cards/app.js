@@ -3,6 +3,7 @@ import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
+import { createNertz } from './nertz.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -532,11 +533,16 @@ $('#room-form').addEventListener('submit', async event => {
   if (intent === 'join' && code.length !== 4) { status('Enter the 4-letter table code.', 'error'); return $('#code').focus(); }
   const form = event.currentTarget;
   form.setAttribute('aria-busy', 'true');
-  $('#host').disabled = $('#join').disabled = true;
-  status(intent === 'host' ? 'Setting up your table…' : 'Joining…');
+  $('#host').disabled = $('#join').disabled = $('#solo').disabled = true;
+  status(intent === 'join' ? 'Joining…' : 'Setting up your table…');
   try {
     await connect();
-    const res = await call(intent === 'host' ? 'room:create' : 'room:join', { code, profile: publicProfile() });
+    const res = await call(intent === 'join' ? 'room:join' : 'room:create', { code, profile: publicProfile() });
+    if (intent === 'solo') {
+      // Solo Nertz: a private table with just you, started right away.
+      await call('room:game', { gameId: 'nertz', options: {} });
+      await call('room:start');
+    }
     sessionStorage.setItem('chunkford.cards.room', res.code);
     history.replaceState(null, '', `/cards/r/${res.code}`);
     status('');
@@ -546,7 +552,7 @@ $('#room-form').addEventListener('submit', async event => {
     else status(error.message, 'error');
   } finally {
     form.removeAttribute('aria-busy');
-    $('#host').disabled = $('#join').disabled = false;
+    $('#host').disabled = $('#join').disabled = $('#solo').disabled = false;
   }
 });
 
@@ -703,6 +709,8 @@ function playerChip(seat, extra = '') {
   </div>`;
 }
 
+const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, renderSpectate: () => renderSpectate() });
+
 function renderTable() {
   const { game } = room;
   const v = game.view;
@@ -710,6 +718,13 @@ function renderTable() {
   $('#table-code').textContent = room.code;
   $('#prompt').textContent = '';
   const watching = game.seat < 0;
+  if (game.id === 'nertz') {
+    // Nertz is real time with drag and drop, so it draws its own table.
+    nertz.render(v, watching);
+    renderWatchers();
+    return maybeShowResult();
+  }
+  nertz.reset();
   const myTurn = !watching && v.turn === game.seat && !v.over;
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
     'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch };

@@ -120,6 +120,18 @@ export const RULES = {
       'Throw away a card you just drew to use its power: <b>7 or 8</b> look at one of your cards, <b>9 or 10</b> look at someone else’s, <b>Jack or Queen</b> swap one of yours with someone else’s without looking.',
       'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn and the caller’s cards are locked. Then all cards flip and the lowest total wins.'
     ]
+  },
+  nertz: {
+    name: 'Nertz',
+    goal: 'Be first to 50 points. There are no turns: everyone plays at once.',
+    steps: [
+      'You have a <b>Nertz pile</b> of 13 cards, four <b>work piles</b>, and a <b>stock</b>. Tap the stock to flip 3 cards onto your waste.',
+      '<b>Drag</b> cards to play them. Work piles go down in alternating colors, like solitaire. Any card can go on an empty work pile, and you can drag a run of cards together.',
+      'Drag an <b>ace</b> into the middle to start a pile. Anyone can add to any pile: same suit, one up or one down. Aces go both ways, so an ace takes a king or a two, and a 7 takes a 6 or an 8.',
+      'Nothing lights up to tell you what plays. Watch the middle. If someone drops on a pile a split second before you, your card goes back and the table shows who beat you.',
+      'The round ends the moment someone empties their Nertz pile. You score <b>+1</b> for every card you put in the middle and <b>−2</b> for every card left in your Nertz pile.',
+      'If you can’t move, press <b>Stuck</b>. When everyone is stuck, each stock shifts one card and play goes on. Playing alone is solo Nertz: same rules, just you against your deck.'
+    ]
   }
 };
 

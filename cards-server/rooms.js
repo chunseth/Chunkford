@@ -45,7 +45,8 @@ const BETS_OPEN = {
   'pass-the-chunk': state => state.chips.filter(c => c > 0).length > 2,
   bunco: state => state.round < 5,
   farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
-  yacht: state => state.cards.every(card => Object.keys(card).length < 9)
+  yacht: state => state.cards.every(card => Object.keys(card).length < 9),
+  nertz: state => Math.max(...state.scores) < state.target * 0.6
 };
 
 export class Room {
@@ -203,6 +204,7 @@ export class Room {
     this.state = engine.setup(this.seats.length, this.options);
     this.gameNo = (this.gameNo || 0) + 1;
     this.bets = new Map();
+    this.botNext = new Map();
     this.broadcast();
     this.schedule();
   }
@@ -256,8 +258,9 @@ export class Room {
     if (!this.playing) throw new Error('No game is running.');
     const seat = this.seats.indexOf(id);
     if (seat < 0) throw new Error("You're watching this game.");
-    this.live.apply(this.state, seat, action ?? {});
+    const out = this.live.apply(this.state, seat, action ?? {});
     this.afterMove();
+    return out;
   }
 
   afterMove() {
@@ -318,6 +321,7 @@ export class Room {
       }, wait);
       return;
     }
+    if (engine.realtime) return this.scheduleRealtime();
     const member = this.members.get(this.seats[state.turn]);
     if (!member) return;
     let wait = null;
@@ -334,6 +338,33 @@ export class Room {
       engine.apply(state, seat, engine.botAction(state, seat));
       this.afterMove();
     }, wait);
+  }
+
+  // Real-time games (Nertz) have no turns: every bot runs on its own clock, and people who are away
+  // count as stuck so the table never waits on them.
+  scheduleRealtime() {
+    const { state } = this;
+    const engine = this.live;
+    const idle = this.seats.map((id, seat) => { const m = this.members.get(id); return m && !m.bot && !m.connected ? seat : -1; }).filter(seat => seat >= 0);
+    if (engine.presence(state, idle)) return this.afterMove();
+    const now = Date.now();
+    // A fresh round gives every bot a fresh start, so they don't all pounce at once.
+    if (this.botRound !== state.round) { this.botRound = state.round; this.botNext = new Map(); }
+    let next = null;
+    this.seats.forEach((id, seat) => {
+      if (!this.members.get(id)?.bot) return;
+      if (!this.botNext.has(seat)) this.botNext.set(seat, now + engine.botPace(state, seat, null) * SCALE);
+      if (next === null || this.botNext.get(seat) < this.botNext.get(next)) next = seat;
+    });
+    if (next === null) return;
+    this.timer = setTimeout(() => {
+      if (!this.playing || this.state !== state || state.pause) return;
+      const action = engine.botAction(state, next);
+      try { if (action) engine.apply(state, next, action); }
+      catch (error) { if (process.env.DEBUG) console.error('bot move failed', error); }
+      this.botNext.set(next, Date.now() + engine.botPace(state, next, action) * SCALE);
+      this.afterMove();
+    }, Math.max(0, this.botNext.get(next) - now));
   }
 
   lobby() {

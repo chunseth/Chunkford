@@ -2,7 +2,7 @@
 // Cosmetics can be bought in the store or rolled on level-up. Games and titles only come from level-ups.
 
 // Free for everyone. Every other game starts locked, and only the host needs it.
-export const FREE_GAMES = ['chunk', 'spades'];
+export const FREE_GAMES = ['chunk', 'spades', 'nertz'];
 export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht', 'dutch'];
 
 export const TITLES = [
