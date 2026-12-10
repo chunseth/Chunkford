@@ -115,8 +115,8 @@ button.pile:not(:disabled) .card{box-shadow:0 0 0 3px #f9c869}
 .back-checker{background:url(/cards/backs/back-checker.svg) center/cover no-repeat,#f4eedd!important}
 .back-flames{background:url(/cards/backs/back-flames.svg) center/cover no-repeat,#0c0c0f!important}
 .back-denim{background:url(/cards/backs/back-denim.svg) center/cover no-repeat,#2c4a80!important}
-.back-holo{background:url(/cards/backs/back-holo.svg) center/cover no-repeat,linear-gradient(115deg,#ff4fa8,#ffb935,#5fe08a,#36a8ff,#8b5cff,#ff4fa8,#ffb935) 0 0/300% 300%!important;animation:holo 6s linear infinite alternate}
-@keyframes holo{to{background-position:center,100% 100%}}
+.back-holo{background:linear-gradient(115deg,transparent 30%,#ff3b5c55 38%,#ffe14a66 44%,#4be38a55 50%,#35b8ff66 56%,#b25bff55 62%,transparent 70%) 0 0/250% 250%,url(/cards/backs/back-holo.svg) center/cover no-repeat,#ffffff1a!important;backdrop-filter:blur(3px);animation:holo 5s ease-in-out infinite alternate}
+@keyframes holo{to{background-position:100% 100%,center,0 0}}
 @media(prefers-reduced-motion:reduce){.back-holo{animation:none}}
 .mini-back{display:inline-block;border:2px solid #fffaf0;box-shadow:0 0 0 1px #d6d1c1}
 .prompt{text-align:center;font-size:1rem;min-height:1.6em}
