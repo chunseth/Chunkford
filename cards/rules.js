@@ -109,6 +109,17 @@ export const RULES = {
       '<b>Choice</b> is the total of all dice. <b>Four of a kind</b> scores those four dice. <b>Full house</b> (three plus two) scores all five.',
       '<b>Small straight</b> (4 in a row) is 15, <b>big straight</b> (5 in a row) is 30, and a <b>Yacht</b> (five of a kind) is 50. You can score 0 in a box if nothing fits.'
     ]
+  },
+  dutch: {
+    name: 'Dutch',
+    goal: 'End with the lowest total in your four cards.',
+    steps: [
+      'Everyone gets four cards face down in a 2×2 grid. At the start you get a few seconds to look at your <b>bottom two</b>. Remember them, because they flip back over.',
+      'Cards score: <b>King 0</b>, Ace 1, 2–10 face value, Jack and Queen 10.',
+      'On your turn draw from the stock or take the top discard. Swap it with any card in your grid (the old card goes on the discard), or throw a card from the stock straight onto the discard.',
+      'Throw away a card you just drew to use its power: <b>7 or 8</b> look at one of your cards, <b>9 or 10</b> look at someone else’s, <b>Jack or Queen</b> swap one of yours with someone else’s without looking.',
+      'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn and the caller’s cards are locked. Then all cards flip and the lowest total wins.'
+    ]
   }
 };
 

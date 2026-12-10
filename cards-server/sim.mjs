@@ -53,3 +53,21 @@ console.log('chunk start ok');
   if (s.hands[1].length !== 6 || s.pending !== 0 || s.turn !== 2) throw new Error('take 4 failed');
   console.log('chunk +4 ok');
 }
+
+// Dutch: kings 0, aces 1, 2–10 face value, jacks and queens 10. Calling Dutch gives everyone else one more turn.
+{
+  const { value } = await import('./games/dutch.js');
+  if (['S13', 'H13', 'D14', 'C2', 'S10', 'H11', 'D12'].map(value).join() !== '0,0,1,2,10,10,10') throw new Error('dutch card values wrong');
+  const d = games.dutch;
+  const s = d.setup(3);
+  if (!d.view(s, 0).grids[0][2] || d.view(s, 0).grids[0][0] || d.view(s, 1).grids[0][2]) throw new Error('dutch should show only your bottom two while memorizing');
+  d.advance(s);
+  if (d.view(s, 0).grids[0][2]) throw new Error('dutch bottom row should hide after memorizing');
+  s.turns = 3;
+  d.apply(s, 0, { type: 'dutch' });
+  d.apply(s, 1, { type: 'draw' }); d.apply(s, 1, { type: 'swap', slot: 0 });
+  if (s.over) throw new Error('dutch ended too early');
+  d.apply(s, 2, { type: 'take' }); d.apply(s, 2, { type: 'swap', slot: 1 });
+  if (!s.over || s.result.stats[0].calledDutch !== true) throw new Error('dutch should end after one more turn each');
+  console.log('dutch rules ok');
+}

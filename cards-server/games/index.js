@@ -8,5 +8,6 @@ import bunco from './bunco.js';
 import passTheChunk from './pass-the-chunk.js';
 import farkle from './farkle.js';
 import yacht from './yacht.js';
+import dutch from './dutch.js';
 
-export const games = Object.fromEntries([chunk, spades, president, ohHell, bs, liarsDice, bunco, passTheChunk, farkle, yacht].map(game => [game.id, game]));
+export const games = Object.fromEntries([chunk, spades, president, ohHell, bs, liarsDice, bunco, passTheChunk, farkle, yacht, dutch].map(game => [game.id, game]));

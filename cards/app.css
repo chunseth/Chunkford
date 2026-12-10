@@ -725,3 +725,22 @@ button.die.dv[aria-disabled]{cursor:not-allowed}
 .bet-player:has(input:checked){border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f33}
 .bet-player small{opacity:.7}
 .bet-note{font-size:.8rem;color:var(--soft);margin:0}
+
+/* Dutch: a 2×2 grid of face-down cards for each player */
+.dutch-grid{display:grid;grid-template-columns:repeat(2,auto);gap:8px 10px;margin-inline:auto}
+.dutch-grid .card{--w:clamp(40px,10.5dvh,74px)}
+.dutch-slot{display:inline-grid;padding:0;border:0;background:none;border-radius:10px;color:inherit;transition:transform .14s cubic-bezier(.2,1.4,.4,1)}
+button.dutch-slot{cursor:pointer}
+button.dutch-slot .card{box-shadow:0 0 0 3px var(--gold),0 8px 18px #0007}
+button.dutch-slot:hover{transform:translateY(-4px)}
+.dutch-slot.picked{transform:translateY(-6px)}
+.dutch-slot.picked .card{box-shadow:0 0 0 4px #fff,0 0 22px #ffd23f}
+.dutch-mini{display:inline-grid;grid-template-columns:repeat(2,auto);gap:3px;margin:3px 6px 0 0;vertical-align:middle}
+.dutch-mini .card.small{--w:22px;border-width:1.5px;border-radius:4px;box-shadow:0 2px 4px #0006}
+.dutch-mini .card.small .corner{top:1px;left:2px;font-size:8px}
+.dutch-mini .card.small .pip{font-size:10px}
+.dutch-mini button.dutch-slot .card{box-shadow:0 0 0 2px var(--gold)}
+.dutch-tag{color:var(--gold)}
+.dutch-held{opacity:.95}
+.card.empty-pile{background:#0003;border:2px dashed #ffffff40;box-shadow:none}
+.dutch-call{background:var(--gold);color:#241b00}
