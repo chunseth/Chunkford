@@ -55,6 +55,7 @@ let pendingWild = null;
 let profileUpdatePending = false;
 const results = new Map();
 
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const status = (text, kind = '') => { const el = $('#status'); el.textContent = text; el.dataset.kind = kind; };
 
 /* ---------- Connection ---------- */
@@ -163,10 +164,6 @@ function paginate(selector, label, fullSize, compactSize = fullSize, shortSize =
   return update;
 }
 
-const pageBadges = paginate('#badges', 'badges', 4, 3, 2);
-const pageShop = paginate('#shop-stock', 'shop items', 3, 2);
-const pageBacks = paginate('#back-options', 'card backs', 8, 6, 3);
-const pageEmoteSets = paginate('#emote-sets', 'emoji sets', 4, 2);
 const pageAvatars = paginate('#emoji-options', 'avatar emoji', 12, 12, 8);
 const pageLobbyEntries = paginate('#lobby-entries', 'lobby details', 6, 4, 3);
 const pageResultBadges = paginate('#result-badges', 'new badges', 2, 1);
@@ -182,22 +179,25 @@ function renderDailyChips() {
   button.textContent = button.disabled ? 'Claimed today' : `Claim ${ALLOWANCE} chips`;
 }
 
+const shopItemOf = id => shopCatalog[shopKind].find(entry => entry.id === id);
+const shopPreview = (kind, item) => kind === 'backs'
+  ? `<span class="back-preview back-${item.id}" aria-hidden="true"></span>`
+  : `<span class="shop-emojis" aria-hidden="true">${item.emotes.map(emoji => `<span>${esc(emoji)}</span>`).join('')}</span>`;
+
 function renderShop(reset = false) {
   renderDailyChips();
-  const isBack = shopKind === 'backs';
+  $('#shop-stock').classList.toggle('shop-stock-emotes', shopKind !== 'backs');
   $('#shop-stock').innerHTML = shopCatalog[shopKind].map(item => {
     const price = priceOf(shopKind, item.id);
     const owned = profile.owned[shopKind].includes(item.id);
-    const short = Math.max(0, price - profile.chips);
-    const preview = isBack ? `<span class="back-preview back-${item.id}" aria-hidden="true"></span>` : '';
-    const emoji = isBack ? '' : `<span class="shop-emojis">${item.emotes.map(esc).join(' ')}</span>`;
-    const action = owned ? '<span class="shop-owned">Owned</span>' : `<div class="shop-purchase">
-      <button class="button primary" type="button" data-buy="${item.id}" aria-label="Buy ${esc(item.name)} for ${price} chips" ${short ? 'disabled' : ''}>${price} chips</button>
-      ${short ? `<small>${short} more needed</small>` : ''}</div>`;
-    return `<li class="shop-item${isBack ? ' shop-item-back' : ''}" data-item="${item.id}" tabindex="-1">
-      ${preview}<div class="shop-item-detail"><b>${esc(item.name)}</b>${emoji}</div>${action}</li>`;
+    return `<li class="shop-item${owned ? ' owned' : ''}" data-item="${item.id}">
+      <button type="button" class="shop-tile" data-open="${item.id}" aria-haspopup="dialog"
+        aria-label="${esc(item.name)}, ${owned ? 'owned' : `${price} chips`}">
+        <span class="shop-art">${shopPreview(shopKind, item)}</span>
+        <span class="shop-price">${owned ? 'Owned' : `<i class="chip-coin" aria-hidden="true"></i>${price}`}</span>
+      </button></li>`;
   }).join('');
-  pageShop({ reset });
+  if (reset) $('#shop-stock').scrollTop = 0;
 }
 
 $('#shop-switch').addEventListener('click', event => {
@@ -216,20 +216,90 @@ $('#daily-chips').addEventListener('click', () => {
 });
 window.addEventListener('focus', renderDailyChips);
 
-$('#shop-stock').addEventListener('click', event => {
-  const button = event.target.closest('[data-buy]');
-  if (!button || button.disabled) return;
-  const item = shopCatalog[shopKind].find(entry => entry.id === button.dataset.buy);
+// Buying: tap an item to see it up close, then press its price to buy it.
+let buying = null;
+
+function openBuyDialog(id) {
+  const item = shopItemOf(id);
   if (!item) return;
-  try {
-    buy(profile, shopKind, item.id);
-    renderProfile();
-    $('#shop-feedback').textContent = `${item.name} added to your profile.`;
-    $(`#shop-stock [data-item="${item.id}"]`).focus({ preventScroll: true });
-  } catch (error) {
-    status(error.message, 'error');
-  }
+  buying = { kind: shopKind, item };
+  const price = priceOf(shopKind, item.id);
+  const owned = profile.owned[shopKind].includes(item.id);
+  $('#buy-title').textContent = item.name;
+  $('#buy-kind').textContent = shopKind === 'backs' ? 'Card back' : 'Emoji set';
+  $('#buy-art').innerHTML = shopPreview(shopKind, item);
+  $('#buy-art').classList.toggle('buy-art-emotes', shopKind !== 'backs');
+  $('#buy-confirm').hidden = owned;
+  $('#buy-owned').hidden = !owned;
+  $('#buy-confirm').innerHTML = `<i class="chip-coin" aria-hidden="true"></i>${price}<span class="sr"> chips, buy ${esc(item.name)}</span>`;
+  const short = price > profile.chips;
+  $('#buy-confirm').disabled = short;
+  $('#buy-note').textContent = owned ? 'You own this. Pick it on your Profile.' : '';
+  $('#buy-dialog').showModal();
+  (owned ? $('#buy-owned') : short ? $('#buy-dialog .buy-close') : $('#buy-confirm')).focus();
+}
+
+$('#shop-stock').addEventListener('click', event => {
+  const tile = event.target.closest('[data-open]');
+  if (tile) openBuyDialog(tile.dataset.open);
 });
+
+// Tapping outside the dialog closes it.
+$('#buy-dialog').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
+
+$('#buy-owned').addEventListener('click', () => {
+  $('#buy-dialog').close();
+  selectTab('profile');
+  const target = buying?.kind === 'emotes' ? 'emote-picker' : 'back-picker';
+  $(`#profile-switch [aria-controls="${target}"]`)?.click();
+});
+
+$('#buy-confirm').addEventListener('click', () => {
+  if (!buying) return;
+  const { kind, item } = buying;
+  if (priceOf(kind, item.id) > profile.chips) return;
+  const art = $('#buy-art').firstElementChild;
+  const from = art.getBoundingClientRect();
+  try {
+    buy(profile, kind, item.id);
+  } catch (error) {
+    $('#buy-note').textContent = error.message;
+    return;
+  }
+  const flyer = art.cloneNode(true);
+  flyer.style.fontSize = getComputedStyle(art).fontSize;
+  $('#buy-dialog').close();
+  renderProfile();
+  $('#shop-feedback').textContent = `${item.name} added to your profile.`;
+  flyToProfile(flyer, from);
+  $(`#shop-stock [data-open="${item.id}"]`)?.focus({ preventScroll: true });
+});
+
+// The bought item flies down to the Profile tab, shrinking as it goes, then vanishes.
+function flyToProfile(flyer, from) {
+  const tab = $('#tab-profile');
+  const label = tab.querySelector('svg') || tab;
+  const to = label.getBoundingClientRect();
+  const bump = () => {
+    tab.classList.remove('tab-bump');
+    void tab.offsetWidth;
+    tab.classList.add('tab-bump');
+  };
+  if (reducedMotion()) return bump();
+  flyer.classList.add('shop-flyer');
+  Object.assign(flyer.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+  document.body.append(flyer);
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const end = Math.max(0.08, Math.min(0.3, to.width / from.width));
+  const flight = flyer.animate([
+    { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 },
+    { transform: `translate(${dx * 0.35}px,${dy * 0.15 - 60}px) scale(${(1 + end) / 1.6}) rotate(-8deg)`, opacity: 1, offset: 0.4 },
+    { transform: `translate(${dx}px,${dy}px) scale(${end}) rotate(6deg)`, opacity: 0.9, offset: 0.92 },
+    { transform: `translate(${dx}px,${dy}px) scale(0) rotate(6deg)`, opacity: 0 }
+  ], { duration: 760, easing: 'cubic-bezier(.45,0,.3,1)' });
+  flight.finished.catch(() => {}).finally(() => { flyer.remove(); bump(); });
+}
 
 function renderProfile() {
   const level = levelOf(profile.xp);
@@ -269,9 +339,6 @@ function renderProfile() {
       : `<small class="tier">${tier.name}${profile.claimed[b.id] ? ' · claimed' : ` · ${pay}`}</small>`;
     return `<li class="${profile.badges[b.id] ? 'earned' : ''}"><b>${esc(b.name)}</b><span>${esc(b.text)}</span>${claim}</li>`;
   }).join('');
-  pageBadges();
-  pageBacks({ revealSelection: true });
-  pageEmoteSets({ revealSelection: true });
   renderShop();
 }
 
@@ -1157,31 +1224,106 @@ $('#game-dock').addEventListener('keydown', event => {
 });
 
 const menuPages = $('#menu-pages');
-let swipe = null;
-menuPages.addEventListener('touchstart', event => {
-  swipe = null;
-  if (event.touches.length !== 1 || event.target.closest('input, select, button, a, label')) return;
-  const { identifier, clientX, clientY } = event.touches[0];
-  swipe = { identifier, clientX, clientY };
-}, { passive: true });
-menuPages.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
-menuPages.addEventListener('touchend', event => {
-  if (!swipe) return;
-  const start = swipe;
-  swipe = null;
-  const end = [...event.changedTouches].find(touch => touch.identifier === start.identifier);
-  if (!end) return;
-  const dx = end.clientX - start.clientX;
-  const dy = end.clientY - start.clientY;
-  if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-  const next = activeTab - Math.sign(dx);
-  if (next < 0 || next >= tabs.length) return;
-  selectTabAt(next);
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const page = document.getElementById(tabs[next].getAttribute('aria-controls'));
-    page.animate({ transform: [`translateX(${-Math.sign(dx) * 20}px)`, 'none'] }, { duration: 150, easing: 'ease-out' });
+const pageAt = index => document.getElementById(tabs[index].getAttribute('aria-controls'));
+
+// Swipe between tabs: the page follows your finger, with the next page sliding in beside it.
+let drag = null;
+let swallowClick = false;
+
+function placePages(dx) {
+  drag.page.style.transform = `translate3d(${dx}px,0,0)`;
+  if (drag.peek) drag.peek.style.transform = `translate3d(${drag.dir * drag.width + dx}px,0,0)`;
+}
+
+function setPeek(dir) {
+  if (drag.dir === dir) return;
+  if (drag.peek) clearPage(drag.peek, true);
+  drag.dir = dir;
+  const index = activeTab + dir;
+  drag.peek = index >= 0 && index < tabs.length ? pageAt(index) : null;
+  drag.peekIndex = index;
+  if (drag.peek) {
+    drag.peek.hidden = false;
+    drag.peek.inert = true;
+    drag.peek.classList.add('page-peek');
   }
+}
+
+function clearPage(page, hide) {
+  page.style.transform = page.style.transition = '';
+  page.classList.remove('page-peek', 'page-dragging');
+  page.inert = false;
+  if (hide) page.hidden = true;
+}
+
+function settle(commit) {
+  const current = drag;
+  current.settling = true;
+  const to = commit ? -current.dir * current.width : 0;
+  const duration = reducedMotion() ? 0 : Math.round(Math.min(320, Math.max(160, Math.abs(to - current.dx) * 0.6)));
+  const finish = () => {
+    if (current.done) return;
+    current.done = true;
+    clearPage(current.page, false);
+    if (current.peek) clearPage(current.peek, !commit);
+    if (commit) selectTabAt(current.peekIndex);
+    if (drag === current) drag = null;
+  };
+  if (!duration) return finish();
+  for (const page of [current.page, current.peek].filter(Boolean)) page.style.transition = `transform ${duration}ms cubic-bezier(.22,.8,.26,1)`;
+  current.dx = to;
+  requestAnimationFrame(() => placePages(to));
+  setTimeout(finish, duration + 40);
+}
+
+menuPages.addEventListener('touchstart', event => {
+  if (drag || event.touches.length !== 1 || event.target.closest('input, select, textarea, [contenteditable]')) return;
+  const { identifier, clientX, clientY } = event.touches[0];
+  drag = { identifier, x0: clientX, y0: clientY, dx: 0, axis: null, dir: 0, peek: null, page: pageAt(activeTab),
+    width: menuPages.clientWidth, lastX: clientX, lastT: event.timeStamp, velocity: 0 };
 }, { passive: true });
+
+menuPages.addEventListener('touchmove', event => {
+  if (!drag || drag.settling || drag.axis === 'y') return;
+  const touch = [...event.changedTouches].find(t => t.identifier === drag.identifier);
+  if (!touch) return;
+  const dx = touch.clientX - drag.x0;
+  const dy = touch.clientY - drag.y0;
+  if (!drag.axis) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+    drag.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+    if (drag.axis === 'y') return;
+    drag.page.classList.add('page-dragging');
+  }
+  const dt = event.timeStamp - drag.lastT;
+  if (dt > 0) drag.velocity = 0.8 * ((touch.clientX - drag.lastX) / dt) + 0.2 * drag.velocity;
+  drag.lastX = touch.clientX;
+  drag.lastT = event.timeStamp;
+  if (dx) setPeek(dx < 0 ? 1 : -1);
+  // Past the first or last tab the page only gives a little.
+  drag.dx = drag.peek ? Math.max(-drag.width, Math.min(drag.width, dx)) : dx * 0.25;
+  placePages(drag.dx);
+}, { passive: true });
+
+function endDrag(event, cancelled) {
+  if (!drag || drag.settling) return;
+  const touch = [...event.changedTouches].find(t => t.identifier === drag.identifier);
+  if (!touch && !cancelled) return;
+  if (drag.axis !== 'x') { drag = null; return; }
+  swallowClick = true;
+  setTimeout(() => { swallowClick = false; }, 350);
+  const flick = Math.abs(drag.velocity) > 0.45 && Math.sign(drag.velocity) === Math.sign(drag.dx);
+  settle(!cancelled && Boolean(drag.peek) && (Math.abs(drag.dx) > drag.width * 0.3 || flick));
+}
+menuPages.addEventListener('touchend', event => endDrag(event, false), { passive: true });
+menuPages.addEventListener('touchcancel', event => endDrag(event, true), { passive: true });
+// A drag that ends on a button shouldn't also press it.
+menuPages.addEventListener('click', event => {
+  if (!swallowClick) return;
+  swallowClick = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
 
 function render() {
   const game = room?.game;
