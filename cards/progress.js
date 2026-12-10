@@ -147,3 +147,34 @@ export function claimBadge(profile, id, now = Date.now(), rng = Math.random) {
   save(profile);
   return { chips, xp, level, levelUp: level > beforeLevel, rewards };
 }
+
+// Spectator bets: even money, whole chips, up to 25% of your stack or 25 chips, whichever is less.
+// The stake leaves your stack when you bet. A win pays it back plus the same again.
+export const MAX_BET = 25;
+export const betCap = profile => Math.max(0, Math.min(Math.floor(profile.chips * 0.25), MAX_BET));
+
+export function placeBet(profile, bet) {
+  if (!Number.isInteger(bet.stake) || bet.stake < 1 || bet.stake > betCap(profile)) throw new Error(`Bet between 1 and ${betCap(profile)} chips.`);
+  profile.chips -= bet.stake;
+  profile.pendingBet = bet;
+  save(profile);
+}
+
+// Pays out the pending bet if one of these results is for it. Returns the result, or null.
+export function settleBet(profile, results, code) {
+  const bet = profile.pendingBet;
+  if (!bet || bet.code !== code) return null;
+  const result = (results || []).find(r => r.gameNo === bet.gameNo);
+  if (!result) return null;
+  if (result.won) profile.chips += bet.stake * 2;
+  profile.pendingBet = null;
+  save(profile);
+  return { ...bet, won: result.won };
+}
+
+// Leaving the table before the game ends gives up the stake.
+export function forfeitBet(profile) {
+  if (!profile.pendingBet) return;
+  profile.pendingBet = null;
+  save(profile);
+}

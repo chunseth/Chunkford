@@ -51,15 +51,25 @@ async function checkSpectator() {
   await call(dave, 'emote', { emoji: '🔥' });
   await new Promise(r => setTimeout(r, 60));
   if (emotes.filter(e => e.from === 'dave-0000000000000000000').length !== 2) throw new Error('spectator emote should reach players and spectators');
-  await call(dave, 'room:leave');
-  dave.close();
+  // Bets: whole chips up to 25, one per game, spectators only.
+  const refuse = (p, pattern) => p.then(() => { throw new Error(`bet allowed: ${pattern}`); }, e => { if (!pattern.test(e.message)) throw e; });
+  await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 26 }), /between 1 and 25/);
+  await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 2.5 }), /between 1 and 25/);
+  await refuse(call(alice, 'bet:place', { target: 'bob-00000000000000000000', stake: 5 }), /own game/);
+  const placed = await call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 10 });
+  if (!placed.gameNo) throw new Error('bet should return the game number');
+  await refuse(call(dave, 'bet:place', { target: 'bob-00000000000000000000', stake: 5 }), /already/);
+  await new Promise(r => setTimeout(r, 60));
+  if (seen.myBet?.stake !== 10 || seen.betCount !== 1) throw new Error('bet should show in the room');
   console.log('spectator ok');
+  return { dave, seen: () => seen };
 }
 
+let spectator = null;
 async function playOut(gameId) {
   await call(alice, 'room:game', { gameId, options: { target: 200 } });
   await call(alice, 'room:start');
-  if (gameId === 'chunk') await checkSpectator();
+  if (gameId === 'chunk') spectator = await checkSpectator();
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 40));
@@ -90,7 +100,17 @@ async function playOut(gameId) {
   }
   throw new Error(`${gameId} did not finish`);
 }
-for (const id of ['chunk', 'spades', 'president', 'oh-hell', 'bs']) await playOut(id);
+await playOut('chunk');
+{
+  // Dave's bet on Alice settles when Chunk ends. He leaves so he isn't dealt into the next game.
+  await new Promise(r => setTimeout(r, 100));
+  const settled = spectator.seen().myBetResults?.find(b => b.id === 'dave-0000000000000000000');
+  if (!settled || settled.stake !== 10 || typeof settled.won !== 'boolean') throw new Error('bet should settle when the game ends');
+  console.log('bet settled:', settled.won ? 'won' : 'lost');
+  await call(spectator.dave, 'room:leave');
+  spectator.dave.close();
+}
+for (const id of ['spades', 'president', 'oh-hell', 'bs']) await playOut(id);
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));

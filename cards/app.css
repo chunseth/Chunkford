@@ -614,3 +614,14 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 .float-emote b{font-size:2.4rem;line-height:1;filter:drop-shadow(0 4px 8px #0008)}
 .float-emote.word b{font:900 1.3rem var(--mono);padding:4px 12px;border-radius:14px;background:#fff;color:#1d1b2b;box-shadow:0 6px 16px #0007}
 .float-emote small{font:700 .66rem var(--mono);padding:1px 7px;border-radius:999px;background:#0b0918cc;color:#f4f8f6;white-space:nowrap}
+
+/* Spectator bets */
+.bet-row{flex-basis:100%;margin:2px 0 0;text-align:center;font-size:.8rem;opacity:.9}
+.bet-row .bet-open{min-height:38px;padding:0 14px;font-size:.82rem}
+.bet-chip{font:800 .78rem var(--mono);padding:1px 8px;border-radius:999px;background:var(--gold);color:#241b00}
+.bet-picks{border:0;padding:0;margin:0}.bet-picks legend{font-weight:700;font-size:.92rem;color:var(--soft);margin-bottom:8px}
+.bet-players{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;max-height:40dvh;overflow:auto}
+.bet-player{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:2px solid var(--edge);border-radius:10px;cursor:pointer}
+.bet-player:has(input:checked){border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f33}
+.bet-player small{opacity:.7}
+.bet-note{font-size:.8rem;color:var(--soft);margin:0}

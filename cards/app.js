@@ -1,4 +1,4 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
@@ -75,20 +75,27 @@ async function connect() {
   await loadClient();
   socket = window.io(SERVER, { auth: { id: myId }, transports: ['websocket', 'polling'] });
   socket.on('room', next => {
+    if (profile.pendingBet && profile.pendingBet.code !== next.code) forfeitBet(profile);
     if (room?.code !== next.code) {
       seenResult = 0;
       results.clear();
       selectTab('play');
     }
     room = next;
+    if (next.myBetResults?.length) announceBet(settleBet(profile, next.myBetResults, next.code));
     render();
   });
   socket.on('result', result => {
+    announceBet(settleBet(profile, (result.bets || []).filter(b => b.id === myId), room?.code));
     results.set(result.gameNo, { result, earned: record(profile, result, myId) });
     renderProfile();
     if (room?.game?.view.over && room.game.gameNo === result.gameNo) render();
   });
   socket.on('emote', ({ from, emoji }) => showEmote(from, emoji));
+  socket.on('bet', ({ from, target, stake }) => {
+    const who = memberName(target)?.name || 'someone';
+    floatEmote(from, '🪙', `${from === room?.you ? 'You' : memberName(from)?.name || 'Someone'} bet ${stake} on ${who}`);
+  });
   socket.on('disconnect', () => { if (room) status('Connection lost. Reconnecting…', 'warn'); });
   socket.on('connect', () => {
     const code = sessionStorage.getItem('chunkford.cards.room');
@@ -117,6 +124,7 @@ const publicProfile = () => ({ name: profile.name, emoji: profile.emoji, back: p
 
 function goHome(error) {
   room = null;
+  forfeitBet(profile);
   sessionStorage.removeItem('chunkford.cards.room');
   history.replaceState(null, '', '/cards/');
   selectTab('play');
@@ -607,8 +615,8 @@ function renderTable() {
   if (watching) renderSpectate();
   const watchers = room.watchers.filter(w => w.connected).length;
   $('#table-watchers').hidden = !watchers;
-  $('#table-watchers').textContent = `👀 ${watchers}`;
-  $('#table-watchers').title = `${watchers} watching`;
+  $('#table-watchers').textContent = `👀 ${watchers}${room.betCount ? ` · 🪙 ${room.betCount}` : ''}`;
+  $('#table-watchers').title = `${watchers} watching${room.betCount ? `, ${room.betCount} ${room.betCount === 1 ? 'bet' : 'bets'} on this game` : ''}`;
   const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
   if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = watching ? `${turnName}’s turn.` : `Waiting for ${turnName}…`;
   delete $('#prompt').dataset.keep;
@@ -827,7 +835,86 @@ function renderSpectate() {
     <span class="spectate-label">Watching</span>
     ${room.seats.map((p, seat) => `<button type="button" class="spectate-pick" data-follow="${esc(p.id)}" data-player="${esc(p.id)}" data-seat="${seat % 6}" aria-pressed="${seat === me}">
       <span aria-hidden="true">${esc(p.emoji)}</span>${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</button>`).join('')}
-  </div>`);
+  </div>${betRow()}`);
+  if ($('#bet-dialog').open && (room.myBet || !room.betsOpen)) $('#bet-dialog').close();
+}
+
+/* ---------- Spectator bets ---------- */
+
+function betRow() {
+  const bet = room.myBet;
+  if (bet) return `<p class="bet-row"><span class="bet-chip">🪙 ${bet.stake}</span> on <b>${esc(memberName(bet.target)?.name || 'someone')}</b>. Win ${bet.stake * 2} back if they win.</p>`;
+  if (!room.betsOpen) return '<p class="bet-row">Bets are closed for this game.</p>';
+  const cap = betCap(profile);
+  if (cap < 1) return `<p class="bet-row">You need 4 chips to bet. You have ${profile.chips}.</p>`;
+  return `<p class="bet-row"><button type="button" class="button ghost bet-open" id="bet-open">🪙 Bet up to ${cap} chips</button></p>`;
+}
+
+function stakeError(value, cap) {
+  if (!/^\d+$/.test(value)) return 'Enter a whole number of chips.';
+  const stake = Number(value);
+  if (stake < 1) return 'Bet at least 1 chip.';
+  if (stake > cap) return `You can bet up to ${cap} chips.`;
+  return '';
+}
+
+function openBetDialog() {
+  const cap = betCap(profile);
+  const follow = viewSeat();
+  $('#bet-players').innerHTML = room.seats.map((p, seat) => `<label class="bet-player">
+    <input type="radio" name="bet-target" value="${esc(p.id)}" ${seat === follow ? 'checked' : ''}>
+    <span><span aria-hidden="true">${esc(p.emoji)}</span> ${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</span></label>`).join('');
+  const stake = $('#bet-stake');
+  stake.max = cap;
+  stake.value = Math.min(cap, Math.max(1, Math.floor(cap / 2)));
+  $('#bet-note').textContent = `Up to ${cap} chips: 25% of your ${profile.chips}, and never more than 25. Win and you get double back. Lose and the chips are gone.`;
+  fieldError('bet');
+  updateBetButton();
+  $('#bet-dialog').showModal();
+  $('#bet-players input:checked')?.focus();
+}
+
+function updateBetButton() {
+  const value = $('#bet-stake').value;
+  const stake = Number(value);
+  $('#bet-submit').textContent = /^\d+$/.test(value) && stake >= 1 ? `Bet ${stake} chip${stake === 1 ? '' : 's'}` : 'Place bet';
+}
+
+$('#actions').addEventListener('click', event => { if (event.target.closest('#bet-open')) openBetDialog(); });
+$('#bet-stake').addEventListener('input', () => { fieldError('bet'); updateBetButton(); });
+$('#bet-cancel').addEventListener('click', () => $('#bet-dialog').close());
+$('#bet-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (form.getAttribute('aria-busy') === 'true') return;
+  const cap = betCap(profile);
+  const value = $('#bet-stake').value.trim();
+  const problem = stakeError(value, cap);
+  if (problem) { fieldError('bet', problem); $('#bet-stake').focus(); return; }
+  const target = form.elements['bet-target'].value;
+  const stake = Number(value);
+  form.setAttribute('aria-busy', 'true');
+  $('#bet-submit').disabled = true;
+  try {
+    const { gameNo } = await call('bet:place', { target, stake });
+    placeBet(profile, { code: room.code, gameNo, target, stake });
+    renderProfile();
+    $('#bet-dialog').close();
+    if (room?.playing) renderTable();
+  } catch (error) {
+    fieldError('bet', error.message);
+  } finally {
+    form.removeAttribute('aria-busy');
+    $('#bet-submit').disabled = false;
+  }
+});
+
+function announceBet(settled) {
+  if (!settled) return;
+  const name = memberName(settled.target)?.name || 'Your pick';
+  renderProfile();
+  status(settled.won ? `${name} won! Your bet paid ${settled.stake * 2} chips.` : `${name} didn’t win. You lost ${settled.stake} chips.`, settled.won ? '' : 'warn');
+  floatEmote(room?.you, settled.won ? '🤑' : '💸', settled.won ? `+${settled.stake}` : `−${settled.stake}`);
 }
 
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
@@ -917,14 +1004,15 @@ function emoteOrigin(from) {
   return { x: width * (0.2 + Math.random() * 0.6), y: innerHeight - 90 };
 }
 
-function floatEmote(from, emoji) {
+function floatEmote(from, emoji, label) {
   const layer = $('#emote-layer');
   if (layer.childElementCount > 24) layer.firstElementChild.remove();
   const sender = memberName(from);
   const { x, y } = emoteOrigin(from);
   const el = document.createElement('div');
   el.className = `float-emote${emoji.length > 2 && !/\p{Extended_Pictographic}/u.test(emoji) ? ' word' : ''}`;
-  el.innerHTML = `<b>${esc(emoji)}</b>${sender ? `<small>${esc(sender.name)}</small>` : ''}`;
+  const caption = label ?? sender?.name;
+  el.innerHTML = `<b>${esc(emoji)}</b>${caption ? `<small>${esc(caption)}</small>` : ''}`;
   el.style.left = `${Math.min(Math.max(x, 32), innerWidth - 32)}px`;
   el.style.top = `${y}px`;
   layer.append(el);

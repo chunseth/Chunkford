@@ -169,6 +169,22 @@
     </div>
   </dialog>
 
+  <dialog id="bet-dialog" class="player-dialog" aria-labelledby="bet-title">
+    <form id="bet-form" class="dialog-inner" novalidate>
+      <h2 id="bet-title">Bet on this game</h2>
+      <fieldset class="bet-picks"><legend>Who wins?</legend><div id="bet-players" class="bet-players"></div></fieldset>
+      <label class="field">Chips
+        <input id="bet-stake" name="stake" type="number" inputmode="numeric" min="1" step="1" required aria-describedby="bet-note bet-error">
+      </label>
+      <p id="bet-note" class="bet-note"></p>
+      <p id="bet-error" class="field-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button class="button ghost" id="bet-cancel" type="button">Cancel</button>
+        <button class="button primary" id="bet-submit" type="submit">Place bet</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="reaction-dialog" aria-labelledby="reaction-title">
     <div class="dialog-inner">
       <h2 id="reaction-title">Send a reaction</h2>
