@@ -2030,6 +2030,54 @@ function renderPassTheChunk(v, myTurn) {
   if (myTurn) setPrompt(`Your turn: roll ${Math.min(3, v.chips[me])} ${Math.min(3, v.chips[me]) === 1 ? 'die' : 'dice'}.`);
   $('#actions').innerHTML = myTurn ? '<button type="button" class="button primary" id="roll-dice">Roll</button>' : '';
   $('#score-strip').innerHTML = '<p>1–2 left · 3–4 right · 5 middle · 6 keep</p>';
+  passChips(v);
+}
+
+// After every Pass the Chunk roll, a chip flies from the roller to the left or right neighbour or into the
+// middle, one per die, each leaving as its die lands. The receiver's count gives a little bump.
+let chipRollShown = '';
+function passChips(v) {
+  const key = `${room.game.gameNo}:${v.rollNo}`;
+  if (!v.last || key === chipRollShown) return;
+  chipRollShown = key;
+  if (reducedMotion()) return;
+  const { seat, dice, left, right } = v.last;
+  const spot = s => (s === room.game.seat ? $('#hand .my-chips')
+    : document.querySelector(`#opponents [data-player="${CSS.escape(room.seats[s]?.id || '')}"] .avatar`));
+  const fresh = throwElapsed !== null;
+  dice.forEach((d, i) => {
+    const to = d <= 2 ? spot(left) : d <= 4 ? spot(right) : d === 5 ? $('#center .pot') : null;
+    if (!to) return;
+    const delay = fresh ? Math.max(0, i * THROW_STAGGER + THROW_MS * LAND_AT - throwElapsed) : i * 120;
+    flyChip(spot(seat), to, delay);
+  });
+}
+function flyChip(from, to, delay) {
+  const a = from?.getBoundingClientRect();
+  const b = to?.getBoundingClientRect();
+  if (!a?.width || !b?.width) return;
+  const x = a.left + a.width / 2;
+  const y = a.top + a.height / 2;
+  const dx = b.left + b.width / 2 - x;
+  const dy = b.top + b.height / 2 - y;
+  const lift = Math.min(90, 30 + Math.hypot(dx, dy) * 0.25);
+  const chip = document.createElement('span');
+  chip.className = 'fly-chip';
+  Object.assign(chip.style, { left: `${x}px`, top: `${y}px` });
+  $('#emote-layer').append(chip);
+  const anim = chip.animate([
+    { transform: 'translate(-50%,-50%) scale(.5)', opacity: 0 },
+    { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: 0.12 },
+    { transform: `translate(calc(-50% + ${dx / 2}px),calc(-50% + ${dy / 2 - lift}px)) scale(1.2)`, opacity: 1, offset: 0.55 },
+    { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.85)`, opacity: 1 }
+  ], { duration: 700, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
+  anim.onfinish = () => {
+    chip.remove();
+    // The table may have redrawn meanwhile, so bump whatever now stands where the chip landed.
+    const landed = to.isConnected ? to : document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.avatar,.pot,.my-chips');
+    landed?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
+  };
+  anim.oncancel = () => chip.remove();
 }
 
 function renderFarkle(v, myTurn) {
