@@ -120,6 +120,17 @@ export const RULES = {
       'Throw away a card you just drew to use its power: <b>7 or 8</b> look at one of your cards, <b>9 or 10</b> look at someone else’s, <b>Jack or Queen</b> swap one of yours with someone else’s without looking.',
       'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn and the caller’s cards are locked. Then all cards flip and the lowest total wins.'
     ]
+  },
+  imposter: {
+    name: 'Imposter',
+    goal: 'Everyone shares a secret word except the imposter. Catch the imposter, or, as the imposter, don’t get caught.',
+    steps: [
+      'Everyone sees the same secret word and its category, except one player: the <b>imposter</b>, who only sees the category.',
+      'Take turns giving a <b>one-word clue</b> for the word. Show you know it without making it easy for the imposter to work out.',
+      'After the clue rounds, everyone votes for who they think the imposter is. A <b>tie</b> means nobody is caught, and the imposter wins.',
+      'If the table catches the imposter, the imposter gets <b>one guess</b> at the word. A right guess steals the win.',
+      'With <b>decoy word</b> on, the imposter gets a different word from the same category and doesn’t know they’re the imposter. The host can also type the table’s own custom words.'
+    ]
   }
 };
 

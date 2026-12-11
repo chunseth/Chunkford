@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { games } from './games/index.js';
 import * as chips from './chips.js';
+import * as wordBank from './imposter-bank.js';
 
 const MAX_PLAYERS = 16;
 export const TIP_AMOUNTS = [5, 10, 25];
@@ -46,7 +47,8 @@ const BETS_OPEN = {
   'pass-the-chunk': state => state.chips.filter(c => c > 0).length > 2,
   bunco: state => state.round < 5,
   farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
-  yacht: state => state.cards.every(card => Object.keys(card).length < 9)
+  yacht: state => state.cards.every(card => Object.keys(card).length < 9),
+  imposter: state => state.phase === 'clue'
 };
 
 export class Room {
@@ -66,6 +68,8 @@ export class Room {
     this.betLog = [];
     this.timer = null;
     this.botCount = 0;
+    // Imposter words people suggested at this table that haven't been dealt yet: [{ word, by }].
+    this.wordIdeas = [];
     rooms.set(this.code, this);
   }
 
@@ -139,6 +143,8 @@ export class Room {
     this.gameId = gameId;
     const targets = games[gameId].options?.target;
     if (targets && targets.includes(Number(options.target))) this.options.target = Number(options.target);
+    // Games with their own settings (like Imposter's word list) keep them tidy themselves.
+    if (games[gameId].cleanOptions) this.options = { ...this.options, ...games[gameId].cleanOptions(options, this.options) };
     this.broadcast();
   }
 
@@ -186,6 +192,8 @@ export class Room {
   start(id) {
     this.requireHost(id);
     const engine = this.engine;
+    const problem = engine.checkOptions?.(this.options);
+    if (problem) throw new Error(problem);
     // Bring everyone who is here and not seated into the lobby list first.
     for (const member of this.members.values()) {
       if (!member.bot && member.connected && !this.players.includes(member.id) && this.players.length < MAX_PLAYERS) this.players.push(member.id);
@@ -201,7 +209,11 @@ export class Room {
     while (this.players.length < want) this.addBotUnchecked();
     this.seats = this.players.slice();
     this.liveId = this.gameId;
-    this.state = engine.setup(this.seats.length, this.options);
+    const seatOfName = name => this.seats.findIndex(id => chips.nameKey(this.members.get(id)?.name) === chips.nameKey(name));
+    this.state = engine.setup(this.seats.length, this.options, { bots: this.seats.map(id => Boolean(this.members.get(id)?.bot)),
+      ideas: this.wordIdeas.map(w => ({ word: w.word, seat: this.seats.indexOf(w.by) })),
+      library: engine.id === 'imposter' ? wordBank.saved().map(w => ({ word: w.word, seat: seatOfName(w.by) })) : [] });
+    if (this.state.dealt?.fresh) this.wordIdeas = this.wordIdeas.filter(w => w.word !== this.state.dealt.word);
     this.gameNo = (this.gameNo || 0) + 1;
     // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.
     this.gameKey = `${this.code}:${Date.now().toString(36)}:${this.gameNo}`;
@@ -388,7 +400,8 @@ export class Room {
       code: this.code,
       hostId: this.hostId,
       gameId: this.gameId,
-      options: this.options,
+      // Custom words stay with the host, so nobody else sees the list.
+      options: { ...this.options, words: undefined, used: undefined, wordCount: this.options.words?.length || 0 },
       games: Object.values(games).map(g => ({ id: g.id, name: g.name, min: g.minPlayers, max: g.maxPlayers, options: g.options || {}, available: this.available(g) })),
       players: this.players.map(id => this.publicMember(id)),
       watchers: [...this.members.values()].filter(m => !m.bot && !this.players.includes(m.id)).map(m => this.publicMember(m.id)),
@@ -413,7 +426,7 @@ export class Room {
       if (member.bot || !member.connected) continue;
       const socket = this.io.sockets.sockets.get(member.socketId);
       if (!socket) continue;
-      socket.emit('room', { ...lobby, you: member.id, game: this.state ? this.gameFor(member) : null,
+      socket.emit('room', { ...lobby, you: member.id, customWords: member.id === this.hostId ? this.options.words || [] : null, game: this.state ? this.gameFor(member) : null,
         myBet: this.playing ? this.bets.get(member.id) || null : null,
         myBetResults: this.betLog.filter(b => b.id === member.id) });
     }
@@ -428,6 +441,21 @@ export class Room {
     const watching = this.followSeat(member);
     const view = this.live.view(this.state, -1);
     return { ...game, watching, view: { ...view, hand: this.live.view(this.state, watching).hand ?? null } };
+  }
+
+  // Someone suggests an Imposter word for a future round, once per game.
+  suggestWord(id, input) {
+    const member = this.members.get(id);
+    if (!member || member.bot) throw new Error('Join the table first.');
+    if (this.liveId !== 'imposter' && this.gameId !== 'imposter') throw new Error('Suggestions are for Imposter.');
+    if (this.playing && this.liveId === 'imposter') throw new Error('Suggest a word when this round ends.');
+    if (member.suggestedFor === this.gameNo) throw new Error('You already suggested a word this round.');
+    const word = clean(input, 30);
+    if (!/[\p{L}\p{N}]/u.test(word)) throw new Error('Type a word or short phrase.');
+    member.suggestedFor = this.gameNo;
+    if (!this.wordIdeas.some(w => w.word.toLowerCase() === word.toLowerCase())) this.wordIdeas.push({ word, by: id });
+    wordBank.add(word, member.name);
+    return { word };
   }
 
   emote(id, emoji) {

@@ -165,7 +165,7 @@ const noGame = () => 0.99; // Always lands past the games slice.
 for (let i = 1; i < PITY; i++) assert.notEqual(rollReward(p, noGame).kind, 'games');
 assert.equal(rollReward(p, noGame).kind, 'games');
 assert.equal(p.levelsSinceGame, 0);
-assert.equal(hostable(p).length, 3);
+assert.equal(hostable(p).length, 4); // Chunk, Spades and Imposter are free, plus the game just rolled.
 
 // Rolling never repeats and runs out cleanly.
 p = load();

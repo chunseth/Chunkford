@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { Room, findRoom, roomCount } from './rooms.js';
+import * as wordBank from './imposter-bank.js';
 
 const port = Number(process.env.PORT) || 3002;
 const origins = (process.env.ALLOWED_ORIGINS || 'https://chunkford.us,https://www.chunkford.us,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8080,http://localhost:8080').split(',');
@@ -61,7 +62,9 @@ io.on('connection', socket => {
   handle('game:act', inRoom(({ action }) => room.act(id, action)));
   handle('emote', inRoom(({ emoji }) => room.emote(id, emoji)));
   handle('tip', inRoom(payload => room.tip(id, payload || {})));
+  handle('imposter:suggest', inRoom(({ word }) => room.suggestWord(id, word)));
   socket.on('disconnect', () => room?.disconnect(id));
 });
 
 http.listen(port, () => console.log(`Card room server on :${port}`));
+wordBank.load();
