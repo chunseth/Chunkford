@@ -51,7 +51,8 @@ const BETS_OPEN = {
   imposter: state => state.phase === 'clue',
   chunkergories: state => state.round < state.rounds,
   chuggle: state => state.round < state.rounds,
-  chunknames: state => state.left.every(left => left > 2)
+  chunknames: state => state.left.every(left => left > 2),
+  nertz: state => Math.max(...state.scores) < state.target * 0.6
 };
 
 export class Room {
@@ -232,6 +233,7 @@ export class Room {
     // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.
     this.gameKey = `${this.code}:${Date.now().toString(36)}:${this.gameNo}`;
     this.bets = new Map();
+    this.botNext = new Map();
     this.broadcast();
     this.schedule();
   }
@@ -296,8 +298,9 @@ export class Room {
     if (!this.playing) throw new Error('No game is running.');
     const seat = this.seats.indexOf(id);
     if (seat < 0) throw new Error("You're watching this game.");
-    this.live.apply(this.state, seat, action ?? {});
+    const out = this.live.apply(this.state, seat, action ?? {});
     this.afterMove();
+    return out;
   }
 
   afterMove() {
@@ -390,6 +393,7 @@ export class Room {
       }, wait);
       return;
     }
+    if (engine.realtime) return this.scheduleRealtime();
     const member = this.members.get(this.seats[state.turn]);
     if (!member) return;
     let wait = null;
@@ -406,6 +410,39 @@ export class Room {
       engine.apply(state, seat, engine.botAction(state, seat));
       this.afterMove();
     }, wait);
+  }
+
+  // Real-time games (Nertz) have no turns: every bot runs on its own clock, and people who are away
+  // count as stuck so the table never waits on them.
+  scheduleRealtime() {
+    const { state } = this;
+    const engine = this.live;
+    const idle = this.seats.map((id, seat) => { const m = this.members.get(id); return m && !m.bot && !m.connected ? seat : -1; }).filter(seat => seat >= 0);
+    if (engine.presence(state, idle)) return this.afterMove();
+    const now = Date.now();
+    // A fresh round gives every bot a fresh start, so they don't all pounce at once.
+    if (this.botRound !== state.round) { this.botRound = state.round; this.botNext = new Map(); }
+    let next = null;
+    this.seats.forEach((id, seat) => {
+      if (!this.members.get(id)?.bot) return;
+      if (!this.botNext.has(seat)) this.botNext.set(seat, now + engine.botPace(state, seat, null) * SCALE);
+      if (next === null || this.botNext.get(seat) < this.botNext.get(next)) next = seat;
+    });
+    // With no bot due sooner, still wake for the end of a stall countdown.
+    const wake = engine.wakeAt?.(state);
+    if (wake && (next === null || wake < this.botNext.get(next))) {
+      this.timer = setTimeout(() => { if (this.playing && this.state === state) this.schedule(); }, Math.max(0, wake - now) + 20);
+      return;
+    }
+    if (next === null) return;
+    this.timer = setTimeout(() => {
+      if (!this.playing || this.state !== state || state.pause) return;
+      const action = engine.botAction(state, next);
+      try { if (action) engine.apply(state, next, action); }
+      catch (error) { if (process.env.DEBUG) console.error('bot move failed', error); }
+      this.botNext.set(next, Date.now() + engine.botPace(state, next, action) * SCALE);
+      this.afterMove();
+    }, Math.max(0, this.botNext.get(next) - now));
   }
 
   lobby() {

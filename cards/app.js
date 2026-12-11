@@ -5,6 +5,7 @@ import { ALLOWANCE } from './rewards/chips.js';
 import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
 import * as imposter from './imposter.js';
 import { renderChunkergories } from './chunkergories.js';
+import { createNertz } from './nertz.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -572,13 +573,19 @@ $('#room-form').addEventListener('submit', async event => {
   if (!profile.name) return openNameDialog();
   const code = $('#code').value;
   if (intent === 'join' && code.length !== 4) { status('Enter the 4-letter table code.', 'error'); return $('#code').focus(); }
+  if (intent === 'solo' && !hostable(profile).includes('nertz')) { status('Unlock Nertz in the shop to play it solo.', 'error'); return; }
   const form = event.currentTarget;
   form.setAttribute('aria-busy', 'true');
-  $('#host').disabled = $('#join').disabled = true;
-  status(intent === 'host' ? 'Setting up your table…' : 'Joining…');
+  $('#host').disabled = $('#join').disabled = $('#solo').disabled = true;
+  status(intent === 'join' ? 'Joining…' : 'Setting up your table…');
   try {
     await connect();
-    const res = await call(intent === 'host' ? 'room:create' : 'room:join', { code, profile: publicProfile() });
+    const res = await call(intent === 'join' ? 'room:join' : 'room:create', { code, profile: publicProfile() });
+    if (intent === 'solo') {
+      // Solo Nertz: a private table with just you, started right away.
+      await call('room:game', { gameId: 'nertz', options: {} });
+      await call('room:start');
+    }
     sessionStorage.setItem('chunkford.cards.room', res.code);
     history.replaceState(null, '', `/cards/r/${res.code}`);
     status('');
@@ -588,7 +595,7 @@ $('#room-form').addEventListener('submit', async event => {
     else status(error.message, 'error');
   } finally {
     form.removeAttribute('aria-busy');
-    $('#host').disabled = $('#join').disabled = false;
+    $('#host').disabled = $('#join').disabled = $('#solo').disabled = false;
   }
 });
 
@@ -756,6 +763,8 @@ const SHARED_TABLE = new Set(['dutch', 'imposter', 'chunkergories', 'chuggle', '
 // Of those, games where the hand area never lights up for your turn.
 const NO_TURN_GLOW = new Set(['dutch', 'chunkergories', 'chunknames']);
 
+const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, renderSpectate: () => renderSpectate() });
+
 function renderTable() {
   const { game } = room;
   const v = game.view;
@@ -763,6 +772,13 @@ function renderTable() {
   $('#table-code').textContent = room.code;
   $('#prompt').textContent = '';
   const watching = game.seat < 0;
+  if (game.id === 'nertz') {
+    // Nertz is real time with drag and drop, so it draws its own table.
+    nertz.render(v, watching);
+    renderWatchers();
+    return maybeShowResult();
+  }
+  nertz.reset();
   const myTurn = !watching && v.turn === game.seat && !v.over;
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
     'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch, imposter: imposter.renderTable, chuggle: renderChuggle, chunknames: renderChunknames,
@@ -1977,7 +1993,7 @@ const strip = $('#pack-strip');
 const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
 const SLICES = 16;
-const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', chuggle: '🔠', chunknames: '🔑' };
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', chuggle: '🔠', chunknames: '🔑', nertz: '⚡' };
 let tearState = null;
 
 // Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.

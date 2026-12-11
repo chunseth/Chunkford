@@ -7,7 +7,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node sim.mjs && node smoke.mjs && node imposter-smoke.mjs && node chuggle-check.mjs"
+    "test": "node sim.mjs && node smoke.mjs && node imposter-smoke.mjs && node chuggle-check.mjs && node nertz-smoke.mjs"
   },
   "engines": { "node": ">=20" },
   "dependencies": { "socket.io": "^4.8.1" },

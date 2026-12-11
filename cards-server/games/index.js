@@ -13,6 +13,7 @@ import imposter from './imposter.js';
 import chunkergories from './chunkergories.js';
 import chuggle from './chuggle.js';
 import chunknames from './chunknames.js';
+import nertz from './nertz.js';
 
 export const games = Object.fromEntries([chunk, spades, president, ohHell, bs, liarsDice, bunco, passTheChunk, farkle, yacht, dutch, imposter, chunkergories, chuggle,
-  chunknames].map(game => [game.id, game]));
+  chunknames, nertz].map(game => [game.id, game]));

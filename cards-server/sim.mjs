@@ -3,6 +3,7 @@ import { games } from './games/index.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 for (const game of Object.values(games)) {
+  if (game.realtime) continue;
   const rounds = game.id === 'president' || game.id === 'oh-hell' ? 150 : game.dice ? 120 : 400;
   for (let g = 0; g < rounds; g++) {
     const raw = game.minPlayers + (g % (game.maxPlayers - game.minPlayers + 1));
@@ -162,4 +163,68 @@ console.log('chunk start ok');
     if (/board/.test(String((await import('./games/chunknames.js')).clueProblem(b, clue.word)))) throw new Error(`bot clue ${clue.word} is on the board`);
   }
   console.log('chunknames rules ok');
+}
+
+// Nertz is real time: bots take moves in a shuffled order until someone reaches the target.
+{
+  const nertz = games.nertz;
+  const { fitsCenter, fitsWork } = await import('./games/nertz.js');
+  if (!fitsCenter('H2', 'H14') || !fitsCenter('H13', 'H14') || !fitsCenter('S6', 'S7') || !fitsCenter('S8', 'S7')) throw new Error('nertz: up or down, aces wrap');
+  if (fitsCenter('H3', 'H14') || fitsCenter('D6', 'S7') || !fitsCenter('C14') || fitsCenter('C5')) throw new Error('nertz: center rules');
+  if (!fitsWork('H6', 'S7') || fitsWork('D6', 'H7') || !fitsWork('S13') || !fitsWork('H14', 'C2')) throw new Error('nertz: work pile rules');
+  let rounds = 0;
+  for (let g = 0; g < 60; g++) {
+    const n = 1 + (g % 10);
+    const state = nertz.setup(n, {});
+    let steps = 0;
+    while (!state.over) {
+      if (++steps > 400000) throw new Error(`nertz stuck with ${n} players`);
+      if (state.pause) { nertz.advance(state); rounds++; continue; }
+      const seat = [...Array(n).keys()].sort(() => Math.random() - 0.5).find(s => nertz.botAction(state, s));
+      if (seat === undefined) {
+        // Nobody can move: the countdown runs out and every stock shifts (or the round ends).
+        nertz.presence(state, [], Date.now());
+        if (!state.pause) { if (!state.stallSince) throw new Error('nertz: bots idle but table not stalled'); nertz.presence(state, [], state.stallSince + 5000); }
+        continue;
+      }
+      const action = nertz.botAction(state, seat);
+      if (action) {
+        const before = JSON.stringify(state.players[seat]);
+        nertz.apply(state, seat, action);
+        const total = [...state.players[seat].nertz, ...state.players[seat].stock, ...state.players[seat].waste, ...state.players[seat].work.flat()].length;
+        if (state.players[seat].played + total !== 52 && !state.pause) throw new Error(`nertz: cards lost ${before}`);
+      }
+    }
+    const { result } = state;
+    if (!result.winners.length || result.stats.length !== n || result.points.length !== n) throw new Error('nertz: bad result');
+    if (Math.max(...result.points) < 50) throw new Error('nertz: ended early');
+    if (g === 0) console.log('nertz', n, JSON.stringify(result).slice(0, 300));
+  }
+  console.log('nertz ok', rounds, 'rounds');
+
+  // Two players race for the same pile: the second drop is told who beat them, and their card stays put.
+  const s = nertz.setup(2, {});
+  s.piles.push({ id: 0, cards: ['H14', 'H2'], by: 0, at: Date.now() });
+  s.players[0].nertz.push('H3');
+  s.players[1].nertz.push('H3');
+  nertz.apply(s, 0, { type: 'center', from: { zone: 'nertz' }, card: 'H3', pile: 0, top: 'H2' });
+  const left = s.players[1].nertz.length;
+  const out = nertz.apply(s, 1, { type: 'center', from: { zone: 'nertz' }, card: 'H3', pile: 0, top: 'H2' });
+  if (out.beat?.by !== 0 || s.players[1].nertz.length !== left || s.feed.at(-1).type !== 'beat') throw new Error('nertz: race not reported');
+  // The same card still fits after someone went down, so it plays: H3 on H2 then H2... a 2 on a 3 is fine.
+  s.players[1].nertz.push('H2');
+  nertz.apply(s, 1, { type: 'center', from: { zone: 'nertz' }, card: 'H2', pile: 0, top: 'H2' });
+  if (s.piles[0].cards.at(-1) !== 'H2') throw new Error('nertz: a card that still fits should play');
+  console.log('nertz race ok');
+
+  // An ace stays where it's dropped; a second ace dropped on the same spot slides to open space.
+  const t = nertz.setup(3, {});
+  t.players[0].nertz.push('S14');
+  t.players[1].nertz.push('D14');
+  nertz.apply(t, 0, { type: 'center', from: { zone: 'nertz' }, card: 'S14', pile: 'new', at: { x: 0.3, y: 0.7 } });
+  nertz.apply(t, 1, { type: 'center', from: { zone: 'nertz' }, card: 'D14', pile: 'new', at: { x: 0.3, y: 0.7 } });
+  const [a, b] = t.piles;
+  if (a.x !== 0.3 || a.y !== 0.7) throw new Error('nertz: ace should stay where it was dropped');
+  if (Math.hypot(a.x - b.x, a.y - b.y) < 0.05) throw new Error('nertz: second ace should not cover the first');
+  console.log('nertz ace spots ok');
 }

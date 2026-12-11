@@ -165,6 +165,18 @@ export const RULES = {
       'Tap a blank or the other team’s word and your turn ends (and theirs gets closer). Tap the <b>trap word</b> and your team loses on the spot.',
       'The team that starts has 9 words and the other has 8. Find all of yours first to win.'
     ]
+  },
+  nertz: {
+    name: 'Nertz',
+    goal: 'Be first to 50 points. There are no turns: everyone plays at once.',
+    steps: [
+      'You have a <b>Nertz pile</b> of 10 cards (the top one face up), four <b>work piles</b>, and a <b>stock</b>. Tap the stock to flip 3 cards onto your waste.',
+      '<b>Drag</b> cards to play them. Work piles go down in alternating colors, like solitaire. Any card can go on an empty work pile, and you can drag a run of cards together.',
+      'Drag an <b>ace</b> anywhere in the middle to start a pile. It stays where you drop it. Anyone can add to any pile: same suit, one up or one down. Aces go both ways, so an ace takes a king or a two, and a 7 takes a 6 or an 8.',
+      'Nothing lights up to tell you what plays. Watch the middle. If someone drops on a pile a split second before you, your card goes back and the table shows who beat you.',
+      'The round ends the moment someone empties their Nertz pile. You score <b>+1</b> for every card you put in the middle and <b>−2</b> for every card left in your Nertz pile.',
+      'If nobody at the table can move, a short countdown runs and every stock shifts one card. Playing alone is solo Nertz: same rules, just you against your deck.'
+    ]
   }
 };
 
