@@ -786,12 +786,27 @@ function playerChip(seat, extra = '') {
   </div>`;
 }
 
+// Upright phones: past three other players, one row of seats would scroll sideways and hide where cards
+// come from. Instead the seats wrap around the felt: up the left side, across the top and down the right,
+// in play order from the seat after yours.
+const ringScreen = matchMedia('(max-width: 680px) and (orientation: portrait)');
+function seatRing(seats, chip) {
+  const ring = ringScreen.matches && seats.length > 3;
+  $('#table .felt').classList.toggle('ring', ring);
+  $('#opponents').classList.toggle('ring', ring);
+  if (!ring) return seats.map(chip).join('');
+  const side = Math.ceil((seats.length - 3) / 2);
+  const group = (name, list) => `<div class="ring-${name}">${list.map(chip).join('')}</div>`;
+  return group('top', seats.slice(side, seats.length - side)) + group('left', seats.slice(0, side).reverse()) + group('right', seats.slice(seats.length - side));
+}
+ringScreen.addEventListener('change', () => { if (room?.game && !$('#table').hidden) renderTable(); });
+
 // Games where the whole table is on show and there's no hand to follow.
 const SHARED_TABLE = new Set(['dutch', 'imposter', 'chunkergories', 'chuggle', 'chunknames']);
 // Of those, games where the hand area never lights up for your turn.
 const NO_TURN_GLOW = new Set(['dutch', 'chunkergories', 'chunknames']);
 
-const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, renderSpectate: () => renderSpectate() });
+const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, seatRing, renderSpectate: () => renderSpectate() });
 
 // Cards and tiles fly between the hand, the seats and the board instead of popping in.
 // Every element with data-fly="key" is measured before a redraw. Afterwards, an element whose key
@@ -883,6 +898,9 @@ function drawTable() {
   $('#table-code').textContent = room.code;
   $('#prompt').textContent = '';
   const watching = game.seat < 0;
+  $('#table .felt').classList.remove('ring');
+  $('#opponents').classList.remove('ring');
+  renderReactBar(watching);
   if (game.id === 'nertz') {
     // Nertz is real time with drag and drop, so it draws its own table.
     nertz.render(v, watching);
@@ -962,12 +980,12 @@ function chunkTopAttrs(v) {
 }
 
 function renderChunk(v, myTurn) {
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const n = v.handSizes[seat];
     const tag = n === 1 ? (v.called[seat] ? ' · Chunk!' : ' · last card') : '';
     const chip = playerChip(seat, `${n} card${n === 1 ? '' : 's'}${tag}`);
     return v.catchable.includes(seat) ? chip.replace('<span class="bubble"', `<button type="button" class="catch" data-catch="${seat}">Catch!</button><span class="bubble"`) : chip;
-  }).join('');
+  });
   const colorName = COLOR[v.color];
   $('#center').innerHTML = `<div class="piles">
       <button type="button" class="pile" id="draw" ${myTurn && !v.drew && !v.pending && v.stock ? '' : 'disabled'} aria-label="Draw a card. ${v.stock} left">${backHTML('blue', v.stock)}<span>Draw</span></button>
@@ -1000,6 +1018,54 @@ function renderChunk(v, myTurn) {
   $('#score-strip').textContent = '';
 }
 
+// Bids pick a number on a scroll wheel built into the page: flick or drag it, tap a number, or use the arrow keys.
+// The number in the middle band is the bid. The wheel is only rebuilt when its numbers change, so a room
+// update mid-scroll doesn't snap it back.
+function showBidWheel(max, { start = 0, nil = false, forbidden = null } = {}) {
+  const key = `${max}:${forbidden}`;
+  if ($('#bid-wheel')?.dataset.key === key) return;
+  const items = Array.from({ length: max + 1 }, (_, n) => {
+    const off = n === forbidden;
+    return `<div class="bid-item" role="option" id="bid-opt-${n}" data-value="${n}" aria-selected="false" ${off ? 'aria-disabled="true"' : ''}>${n === 0 && nil ? 'Nil' : n}${off ? '<span class="sr"> (not allowed)</span>' : ''}</div>`;
+  }).join('');
+  $('#actions').innerHTML = `<form id="bid-form" class="bids">
+    <input type="hidden" id="bid" value="">
+    <div class="bid-wheel" id="bid-wheel" data-key="${key}" role="listbox" tabindex="0" aria-label="Number of tricks">
+      <div class="bid-pad" aria-hidden="true"></div>${items}<div class="bid-pad" aria-hidden="true"></div>
+    </div>
+    <button class="button primary" type="submit">Bid</button></form>`;
+  const wheel = $('#bid-wheel');
+  const options = [...wheel.querySelectorAll('.bid-item')];
+  const row = () => options[0].offsetHeight || 1;
+  const choose = index => {
+    options.forEach((o, i) => o.setAttribute('aria-selected', String(i === index)));
+    const off = options[index].getAttribute('aria-disabled') === 'true';
+    $('#bid').value = off ? '' : options[index].dataset.value;
+    wheel.setAttribute('aria-activedescendant', options[index].id);
+    $('#bid-form button[type=submit]').disabled = off;
+  };
+  const scrollTo = (index, smooth = true) => wheel.scrollTo({ top: index * row(), behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
+  const current = () => Math.max(0, Math.min(max, Math.round(wheel.scrollTop / row())));
+  let first = Math.min(max, start);
+  if (first === forbidden) first = first < max ? first + 1 : first - 1;
+  scrollTo(first, false);
+  choose(first);
+  let frame = 0;
+  wheel.addEventListener('scroll', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => choose(current())); });
+  wheel.addEventListener('click', event => {
+    const item = event.target.closest('.bid-item');
+    if (item) scrollTo(options.indexOf(item));
+  });
+  wheel.addEventListener('keydown', event => {
+    const step = { ArrowUp: -1, ArrowDown: 1, PageUp: -3, PageDown: 3 }[event.key];
+    const to = event.key === 'Home' ? 0 : event.key === 'End' ? max : step ? Math.max(0, Math.min(max, current() + step)) : null;
+    if (to === null) return;
+    event.preventDefault();
+    scrollTo(to);
+    choose(to);
+  });
+}
+
 function renderSpades(v, myTurn, watching) {
   const me = viewSeat();
   const pos = seat => ['bottom', 'left', 'top', 'right'][(seat - me + 4) % 4];
@@ -1017,12 +1083,7 @@ function renderSpades(v, myTurn, watching) {
     const partner = v.bids[(me + 2) % 4];
     $('#prompt').textContent = `Your bid: how many tricks will you take?${partner !== null ? ` Your partner bid ${partner === 0 ? 'nil' : partner}.` : ''}`;
     $('#prompt').dataset.keep = '1';
-    const previousBid = $('#bid')?.value || '';
-    $('#actions').innerHTML = `<form id="bid-form" class="bids">
-      <label class="field"><span class="sr">Number of tricks</span><select id="bid" required>
-      <option value="" disabled>Tricks</option>${Array.from({ length: 14 }, (_, n) => `<option value="${n}">${n === 0 ? 'Nil' : n}</option>`).join('')}
-      </select></label><button class="button primary" type="submit">Bid</button></form>`;
-    $('#bid').value = previousBid;
+    showBidWheel(13, { start: 1, nil: true });
   } else {
     if (myTurn) { $('#prompt').textContent = v.trick.length ? 'Your turn. Follow suit if you can.' : v.broken ? 'Your lead.' : 'Your lead. Spades aren’t broken yet.'; $('#prompt').dataset.keep = '1'; }
     $('#actions').innerHTML = '';
@@ -1291,11 +1352,7 @@ function renderOhHell(v, myTurn, watching) {
   if (v.phase === 'handOver' && v.handSummary) setPrompt(v.handSummary.map(h => `${seatName(h.seat)} ${h.made ? `+${h.delta}` : 'missed'}`).join(' · '));
   if (v.phase === 'bid' && myTurn) {
     setPrompt(`Trump is ${trumpName}. How many tricks will you take?${v.forbidden !== null && v.forbidden >= 0 && v.forbidden <= v.size ? ` As dealer you can’t bid ${v.forbidden}.` : ''}`);
-    const previous = $('#bid')?.value || '';
-    $('#actions').innerHTML = `<form id="bid-form" class="bids"><label class="field"><span class="sr">Number of tricks</span><select id="bid" required>
-      <option value="" disabled>Tricks</option>${Array.from({ length: v.size + 1 }, (_, n) => `<option value="${n}" ${n === v.forbidden ? 'disabled' : ''}>${n}${n === v.forbidden ? ' (not allowed)' : ''}</option>`).join('')}
-      </select></label><button class="button primary" type="submit">Bid</button></form>`;
-    $('#bid').value = previous && Number(previous) !== v.forbidden ? previous : '';
+    showBidWheel(v.size, { start: 0, forbidden: v.forbidden });
   } else {
     if (myTurn) setPrompt(v.trick.length ? `Your turn. Follow ${SUIT[suitOf(v.trick[0].card)].name} if you can.` : `Your lead. Trump is ${trumpName}.`);
     $('#actions').innerHTML = '';
@@ -2163,7 +2220,8 @@ $('#actions').addEventListener('click', event => {
 $('#actions').addEventListener('submit', event => {
   if (event.target.id !== 'bid-form') return;
   event.preventDefault();
-  const button = event.target.querySelector('button');
+  const button = event.target.querySelector('button[type=submit]');
+  if ($('#bid').value === '' || button.disabled) return;
   button.disabled = true;
   act({ type: 'bid', bid: Number($('#bid').value) }).finally(() => { button.disabled = false; });
 });
@@ -2180,6 +2238,22 @@ $('#show-reactions').addEventListener('click', () => {
   $('#emotes').innerHTML = selectedEmoteSet().emotes.map(emoji => `<button class="emoji-choice" type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
   renderTipBox();
   $('#reaction-dialog').showModal();
+});
+
+// Spectators keep their six reactions on screen in a row at the bottom, so they can react as often as they like.
+function renderReactBar(watching) {
+  const bar = $('#react-bar');
+  bar.hidden = !watching;
+  $('#show-reactions').hidden = watching;
+  if (!watching) return;
+  const emotes = selectedEmoteSet().emotes;
+  if (bar.dataset.set === emotes.join()) return;
+  bar.dataset.set = emotes.join();
+  bar.innerHTML = emotes.map(emoji => `<button type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
+}
+$('#react-bar').addEventListener('click', event => {
+  const button = event.target.closest('[data-emote]');
+  if (button) call('emote', { emoji: button.dataset.emote }).catch(error => status(error.message, 'error'));
 });
 
 // Tipping: a player in the current game sends another player chips for a bad beat or a good play.

@@ -4,7 +4,7 @@
 const $ = selector => document.querySelector(selector);
 const FLIP = 3;
 
-export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, playerChip, renderSpectate }) {
+export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, playerChip, seatRing, renderSpectate }) {
   let lastSeq = 0;
   let seqGame = null;
   let drag = null; // { from, card, els, ghost, x0, y0, dx, dy, started, tops, state }
@@ -73,13 +73,14 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     $('#table').classList.add('nz-on');
     $('#table').style.setProperty('--n', r.seats.length);
     const viewing = watching ? g.watching ?? 0 : g.seat;
-    const others = r.seats.map((_, i) => i).filter(i => i !== viewing);
-    $('#opponents').innerHTML = others.map(seat => {
+    // Everyone else in play order, starting with the seat after the one on screen.
+    const others = r.seats.map((_, i) => (viewing + 1 + i) % r.seats.length).filter(i => i !== viewing);
+    $('#opponents').innerHTML = seatRing(others, seat => {
       const p = v.players[seat];
       // Just their Nertz pile count and score: nobody needs to see anyone else's solitaire.
       const stack = `<span class="nz-stack" title="Cards left in ${esc(r.seats[seat]?.name || 'their')}’s Nertz pile">${p.nertz}<span class="sr"> cards left in Nertz pile</span></span>`;
       return playerChip(seat, `${stack}${v.scores[seat]} pts`);
-    }).join('');
+    });
     const flights = incomingPiles(v, watching);
     $('#center').innerHTML = centerHTML(v);
     const h = v.hand;

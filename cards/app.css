@@ -323,7 +323,7 @@ button.current-game:disabled{opacity:1;border-color:var(--edge);background:var(-
 .cr dialog form[method=dialog] button{min-height:44px}
 
 /* ---------- Table ---------- */
-.cr-table{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.cr-table{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 .table-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0;width:min(1240px,100% - 24px)}
 .table-bar p{display:flex;align-items:center;gap:6px;font-size:.82rem;font-weight:700;white-space:nowrap}
 #table-game{padding:3px 8px;border-radius:8px;background:var(--orange);color:#1d0c04;font-weight:900;box-shadow:0 2px 0 var(--orange-edge)}
@@ -338,6 +338,18 @@ button.current-game:disabled{opacity:1;border-color:var(--edge);background:var(-
 .opponents .seat{flex:0 0 auto;max-width:150px}
 .opponents .catch{position:static;grid-column:1/-1;justify-self:end;margin-top:2px}
 .opponents .bubble{top:-6px;right:0}
+/* Upright phones with four or more opponents: seats wrap around the felt (see seatRing in app.js). */
+.felt.ring{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"opponents opponents opponents" "left center right" "prompt prompt prompt" "actions actions actions" "hand hand hand"}
+#table .felt .opponents.ring{display:contents}
+.ring-top{grid-area:opponents;display:flex;justify-content:center;gap:4px;min-width:0;padding-top:10px}
+.ring-left,.ring-right{display:flex;flex-direction:column;justify-content:space-evenly;gap:12px;min-height:0;padding-block:8px}
+.ring-left{grid-area:left}.ring-right{grid-area:right}
+.ring-top .seat{flex:0 1 auto;min-width:0}
+#table .felt.ring :is(.ring-left,.ring-right) .seat{width:62px;min-width:0;max-width:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;justify-items:center;gap:1px;padding:4px 2px;border-radius:14px;text-align:center}
+#table .felt.ring :is(.ring-left,.ring-right) .seat .avatar{grid-column:1;grid-row:auto;width:26px;height:26px;font-size:.95rem}
+#table .felt.ring :is(.ring-left,.ring-right) .seat-name{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.68rem}
+#table .felt.ring :is(.ring-left,.ring-right) .seat-info{font-size:.6rem;line-height:1.1;white-space:normal}
+#table .felt.ring :is(.ring-left,.ring-right) .catch{justify-self:center}
 .seat{position:relative;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:8px 14px 8px 8px;border-radius:999px;background:#0a1f1ccc;border:2px solid #ffffff1c;min-width:150px;transition:box-shadow .2s,border-color .2s,transform .2s}
 .seat .avatar{grid-row:span 2;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#0b0918;box-shadow:0 0 0 3px var(--pc,#ffffff44);font-size:1.4rem}
 .seat-name{font-weight:800;font-size:.95rem;line-height:1.2}.seat-name small{font-weight:500;opacity:.7}
@@ -398,6 +410,16 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 .cr .table-actions .button{min-height:42px;padding:6px 12px;font-size:.92rem}
 .table-actions .ghost{background:#0b0918cc}
 .bids{display:flex;gap:8px;align-items:center}
+/* The bid wheel: three numbers show, the middle band is the pick, and it snaps to a number. */
+.bid-wheel{--row:34px;height:calc(var(--row)*3);width:88px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;border-radius:14px;border:1px solid #ffffff2e;
+  background:linear-gradient(transparent var(--row),#ffd23f24 0 calc(var(--row)*2),transparent 0),#0b0918b3;
+  -webkit-mask-image:linear-gradient(#0006,#000 30%,#000 70%,#0006);mask-image:linear-gradient(#0006,#000 30%,#000 70%,#0006)}
+.bid-wheel::-webkit-scrollbar{display:none}
+.bid-wheel:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.bid-pad{height:var(--row)}
+.bid-item{display:grid;place-items:center;height:var(--row);scroll-snap-align:center;font:800 1.05rem var(--mono);color:#ffffffa0;cursor:pointer;transition:color .15s,font-size .15s}
+.bid-item[aria-selected=true]{color:var(--gold);font-size:1.3rem}
+.bid-item[aria-disabled=true]{color:#ffffff50;text-decoration:line-through}
 .cr .bids select{min-height:42px;padding-block:4px}
 .hand{display:flex;justify-content:safe center;align-items:center;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;gap:4px;padding:13px 8px 5px;border-radius:14px;background:linear-gradient(180deg,transparent,#0005)}
 .hand .card{cursor:default;transition:transform .14s cubic-bezier(.2,1.4,.4,1),box-shadow .14s,filter .14s}
@@ -416,6 +438,11 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 @keyframes deal{from{opacity:0;transform:translateY(-20px) scale(.8) rotate(-8deg)}}
 .trick-note{grid-area:note;font:700 .8rem var(--mono);text-align:center;min-width:120px;color:var(--gold)}
 
+/* Spectators' reactions: their six emojis in a row along the bottom, ready to tap any time. */
+.react-bar{display:flex;justify-content:center;gap:6px;width:min(100% - 24px,420px);margin-inline:auto}
+.react-bar button{flex:1;max-width:60px;min-height:48px;border:1px solid var(--edge);border-radius:14px;background:var(--panel);font-size:1.5rem;line-height:1;touch-action:manipulation;transition:transform .1s}
+.react-bar button:hover{background:var(--panel-2)}
+.react-bar button:active{transform:scale(.88)}
 .score-strip{display:flex;align-items:center;justify-content:safe center;gap:5px;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 .score-strip>p{flex:none;padding:4px 7px;border-radius:8px;background:var(--panel);border:1px solid var(--edge);color:var(--soft);font-size:.71rem;line-height:1.15;white-space:nowrap}
 .score-strip .mine{border-color:var(--orange)}
@@ -464,19 +491,20 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
   .hand .card .pip{visibility:hidden}
 }
 @media(max-width:680px),(max-height:760px){
-  .spades-table{grid-template-areas:"left top right bottom" "note note note note";grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;width:min(100%,530px);align-items:start}
-  .spot{width:100%;min-width:0;gap:4px;grid-template-rows:auto auto}
-  .spot-bottom .played{order:0}
-  .spades-table .seat{width:100%;min-width:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;justify-items:center;padding:4px 2px;gap:2px;text-align:center}
+  /* Small screens keep the cross: partners face each other, and each played card sits toward the middle. */
+  .spades-table{--sw:clamp(30px,7dvh,48px);grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px 6px;width:min(100%,460px)}
+  .spot{min-width:0;gap:4px}
+  .spot-left,.spot-right{grid-template-columns:auto auto;align-items:center}
+  .spot-right .played{order:-1}
+  .spades-table .seat{width:68px;min-width:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;justify-items:center;padding:4px 2px;gap:1px;border-radius:14px;text-align:center}
   .spades-table .seat :is(.avatar,.seat-name,.seat-info){grid-column:1;grid-row:auto;max-width:100%}
   .spades-table .seat-name{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .spades-table .seat-info{line-height:1.1;min-height:2.2em}
+  .spades-table .seat-info{line-height:1.1;white-space:normal}
   .spades-table .seat.turn::after{content:none}
   .spades-table .seat.turn{transform:none}
-  .spades-table .played{min-height:0}
-  .spades-table .played .card{--w:clamp(30px,8dvh,54px)}
-  .trick-note{min-width:0;font-size:.7rem;line-height:1.15}
-  .trick-note:empty{display:none}
+  .spades-table .played{min-width:var(--sw);min-height:calc(var(--sw)*1.4)}
+  .spades-table .played .card{--w:var(--sw)}
+  .trick-note{min-width:0;max-width:84px;font-size:.7rem;line-height:1.15}
 }
 @media(max-height:620px){
   .player-header-inner{min-height:54px}.player-avatar{width:40px;height:40px;font-size:1.42rem}
