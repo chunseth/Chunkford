@@ -2017,45 +2017,71 @@ function renderLiarsDice(v, myTurn, watching) {
 }
 
 function renderPassTheChunk(v, myTurn) {
+  const moves = planChips(v);
+  const shown = shownChips(v);
   const chips = n => (n ? `${'●'.repeat(Math.min(n, 6))}${n > 6 ? ` ${n}` : ''}` : 'no chips');
-  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, chips(v.chips[seat])));
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, chips(shown.chips[seat])));
   const l = v.last;
   const OUT = d => (d <= 2 ? '← left' : d <= 4 ? 'right →' : d === 5 ? 'middle' : 'keep');
   $('#center').innerHTML = `<div class="pile-row">
-      <div class="pot"><span class="pot-chips">${v.middle}</span><span>in the middle</span></div>
+      <div class="pot"><span class="pot-chips">${shown.middle}</span><span>in the middle</span></div>
       ${l ? `<div class="last-roll"><p class="pile-note">${esc(seatName(l.seat))} rolled</p><div class="dice-row">${l.dice.map((d, i) => `<figure>${dieHTML(d, { small: true, thrown: i })}<figcaption>${OUT(d)}</figcaption></figure>`).join('')}</div></div>` : ''}
     </div>`;
   const me = room.game.seat;
-  $('#hand').innerHTML = me >= 0 ? `<p class="my-chips"><b>${v.chips[me]}</b> chip${v.chips[me] === 1 ? '' : 's'}</p>` : '';
+  $('#hand').innerHTML = me >= 0 ? `<p class="my-chips"><b>${shown.chips[me]}</b> chip${shown.chips[me] === 1 ? '' : 's'}</p>` : '';
   if (myTurn) setPrompt(`Your turn: roll ${Math.min(3, v.chips[me])} ${Math.min(3, v.chips[me]) === 1 ? 'die' : 'dice'}.`);
   $('#actions').innerHTML = myTurn ? '<button type="button" class="button primary" id="roll-dice">Roll</button>' : '';
   $('#score-strip').innerHTML = '<p>1–2 left · 3–4 right · 5 middle · 6 keep</p>';
-  passChips(v);
+  launchChips(moves);
 }
 
 // After every Pass the Chunk roll, a chip flies from the roller to the left or right neighbour or into the
-// middle, one per die, each leaving as its die lands. The receiver's count gives a little bump.
+// middle, one per die, each leaving as its die lands. The counts follow the chips: the roller's goes down
+// as a chip leaves and the receiver's goes up as it lands, so the numbers on screen run a beat behind the
+// server's until every chip is home.
 let chipRollShown = '';
-function passChips(v) {
+let chipGame = null;
+let chipMoves = []; // chips still on their way: { from, to (a seat or 'middle'), launched }
+function planChips(v) {
+  if (chipGame !== room.game.gameNo) { chipGame = room.game.gameNo; chipMoves = []; chipRollShown = ''; }
   const key = `${room.game.gameNo}:${v.rollNo}`;
-  if (!v.last || key === chipRollShown) return;
+  if (!v.last || key === chipRollShown) return [];
   chipRollShown = key;
-  if (reducedMotion()) return;
+  if (reducedMotion()) return [];
   const { seat, dice, left, right } = v.last;
-  const spot = s => (s === room.game.seat ? $('#hand .my-chips')
+  const moves = dice.map((d, i) => ({ from: seat, to: d <= 2 ? left : d <= 4 ? right : d === 5 ? 'middle' : null, i, launched: false })).filter(m => m.to !== null);
+  chipMoves.push(...moves);
+  return moves;
+}
+function shownChips(v) {
+  const chips = v.chips.slice();
+  let middle = v.middle;
+  for (const m of chipMoves) {
+    if (m.to === 'middle') middle -= 1;
+    else chips[m.to] -= 1;
+    if (!m.launched) chips[m.from] += 1;
+  }
+  return { chips: chips.map(c => Math.max(0, c)), middle: Math.max(0, middle) };
+}
+const redrawChips = () => { if (room?.game?.id === 'pass-the-chunk' && !$('#table').hidden) renderTable(); };
+function launchChips(moves) {
+  const spot = s => (s === 'middle' ? $('#center .pot') : s === room.game.seat ? $('#hand .my-chips')
     : document.querySelector(`#opponents [data-player="${CSS.escape(room.seats[s]?.id || '')}"] .avatar`));
   const fresh = throwElapsed !== null;
-  dice.forEach((d, i) => {
-    const to = d <= 2 ? spot(left) : d <= 4 ? spot(right) : d === 5 ? $('#center .pot') : null;
-    if (!to) return;
-    const delay = fresh ? Math.max(0, i * THROW_STAGGER + THROW_MS * LAND_AT - throwElapsed) : i * 120;
-    flyChip(spot(seat), to, delay);
-  });
+  for (const m of moves) {
+    const delay = fresh ? Math.max(0, m.i * THROW_STAGGER + THROW_MS * LAND_AT - throwElapsed) : m.i * 120;
+    const done = () => { chipMoves = chipMoves.filter(x => x !== m); redrawChips(); };
+    const flown = flyChip(spot(m.from), spot(m.to), delay, {
+      leave: () => { m.launched = true; redrawChips(); },
+      land: done
+    });
+    if (!flown) done();
+  }
 }
-function flyChip(from, to, delay) {
+function flyChip(from, to, delay, { leave, land }) {
   const a = from?.getBoundingClientRect();
   const b = to?.getBoundingClientRect();
-  if (!a?.width || !b?.width) return;
+  if (!a?.width || !b?.width) return false;
   const x = a.left + a.width / 2;
   const y = a.top + a.height / 2;
   const dx = b.left + b.width / 2 - x;
@@ -2071,13 +2097,16 @@ function flyChip(from, to, delay) {
     { transform: `translate(calc(-50% + ${dx / 2}px),calc(-50% + ${dy / 2 - lift}px)) scale(1.2)`, opacity: 1, offset: 0.55 },
     { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.85)`, opacity: 1 }
   ], { duration: 700, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
+  const leaving = setTimeout(leave, delay);
   anim.onfinish = () => {
     chip.remove();
-    // The table may have redrawn meanwhile, so bump whatever now stands where the chip landed.
-    const landed = to.isConnected ? to : document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.avatar,.pot,.my-chips');
+    land();
+    // The table redraws as counts change, so bump whatever now stands where the chip landed.
+    const landed = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.avatar,.pot,.my-chips');
     landed?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
   };
-  anim.oncancel = () => chip.remove();
+  anim.oncancel = () => { clearTimeout(leaving); chip.remove(); land(); };
+  return true;
 }
 
 function renderFarkle(v, myTurn) {
