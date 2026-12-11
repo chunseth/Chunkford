@@ -141,6 +141,8 @@ html:has(body.cr){overflow:hidden;overscroll-behavior:none}
 .page-heading{display:grid;gap:4px;margin-bottom:12px}
 .profile-heading{grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px}
 .exit-link{display:inline-flex;align-items:center;min-height:44px;color:var(--soft);text-underline-offset:.22em;font-size:.78rem}
+.profile-links{display:flex;align-items:center;gap:14px}
+.sign-out{padding:0;border:0;background:none;font-family:inherit;text-decoration:underline;cursor:pointer}
 .section-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:12px;padding:3px;border:1px solid var(--edge);border-radius:12px;background:var(--edge-2)}
 .section-switch button,.pager button{border:1px solid transparent;border-radius:8px;background:transparent;color:var(--soft);font-weight:700}
 .section-switch button{min-height:40px;padding:4px 10px;font-size:.88rem}

@@ -139,6 +139,19 @@ export async function signIn(profile, name) {
   return { returning: false };
 }
 
+// Signs this browser out: saves anything not yet sent, then starts a fresh guest profile here.
+// The account keeps its progress, and signing in with the same name brings it back.
+// Throws if unsaved progress couldn't reach the account, so nothing is lost.
+export async function signOut(profile) {
+  await sync(profile);
+  if (profile.linked && profile.dirty) throw new Error('Couldn’t save your progress before signing out. Check your connection and try again.');
+  clearTimeout(syncTimer);
+  const next = upgrade({});
+  for (const key of Object.keys(profile)) delete profile[key];
+  Object.assign(profile, next);
+  keep(profile);
+}
+
 // Brings this browser up to date with its account. Returns true if the profile changed.
 export async function refresh(profile) {
   if (!profile.name) return false;

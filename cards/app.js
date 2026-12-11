@@ -1,4 +1,4 @@
-import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, refresh, sync, setChips } from './progress.js';
+import { BADGES, levelOf, levelStart, load, save, record, buy, claimDaily, localDay, ownedEmotePacks, ownedAvatars, claimBadge, unclaimed, tierOf, openPack, hostable, betCap, placeBet, settleBet, forfeitBet, signIn, signOut, refresh, sync, setChips } from './progress.js';
 import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
@@ -343,6 +343,7 @@ function renderProfile() {
   const meter = $('#player-meter');
   $('#edit-avatar').textContent = profile.emoji;
   $('#player-name').textContent = profile.name || 'Choose name';
+  $('#sign-out').hidden = !profile.name;
   $('#player-level').textContent = `Level ${level}`;
   $('#player-xp').textContent = `${earned} / ${needed} XP`;
   $('#player-chips').textContent = profile.chips.toLocaleString();
@@ -452,6 +453,19 @@ function bindPlayerDialog(id, update) {
 }
 
 $('#edit-name').addEventListener('click', () => openNameDialog());
+$('#sign-out').addEventListener('click', async () => {
+  if (room) { status('Leave the table before you sign out.', 'error'); return; }
+  if (profileUpdatePending) return;
+  const name = profile.name;
+  const button = $('#sign-out');
+  button.disabled = true;
+  try { await signOut(profile); }
+  catch (error) { status(error.message, 'error'); return; }
+  finally { button.disabled = false; }
+  renderProfile();
+  status(`Signed out of ${name}. Type that name again to pick up where you left off.`);
+  openNameDialog();
+});
 $('#name').addEventListener('input', () => fieldError('name'));
 bindPlayerDialog('name', async () => {
   const name = $('#name').value.replace(/\s+/g, ' ').trim().slice(0, 20);
