@@ -128,14 +128,14 @@ export function renderTable(v, myTurn, watching) {
   const Who = seat => (seat === me ? 'You' : esc(room.seats[seat]?.name || 'Someone'));
   const voteCount = seat => (v.votes ? v.votes.filter(t => t === seat).length : 0);
 
-  $('#opponents').innerHTML = app.seatOrder().map(seat => {
+  $('#opponents').innerHTML = app.seatRing(app.seatOrder(), seat => {
     const clues = v.clues[seat];
     let info = clues.length ? clues.map(esc).join(' · ') : 'no clue yet';
     if (v.phase === 'vote' && !v.votes) info += v.voted[seat] ? ' · voted' : ' · voting';
     if (v.votes) info = `${voteCount(seat)} ${voteCount(seat) === 1 ? 'vote' : 'votes'} · ${info}`;
     if (v.imposter === seat) info = `imposter · ${info}`;
     return app.playerChip(seat, info);
-  }).join('');
+  });
 
   // The middle of the table: your word (or that you're the imposter), then what happened.
   let card;

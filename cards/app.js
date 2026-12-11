@@ -792,7 +792,8 @@ function playerChip(seat, extra = '') {
 }
 
 // Upright phones: past three other players, one row of seats would scroll sideways and hide where cards
-// come from. Instead the seats wrap around the felt: up the left side, across the top and down the right,
+// come from. Every game with a row of players up top uses this, except the ones whose middle needs the
+// full width (Chuggle's grid, Tile Rummy's board, Chunkergories' sheet, Yacht's score card). Instead the seats wrap around the felt: up the left side, across the top and down the right,
 // in play order from the seat after yours.
 const ringScreen = matchMedia('(max-width: 680px) and (orientation: portrait)');
 function seatRing(seats, chip) {
@@ -1309,12 +1310,12 @@ function togglePick(button, v) {
 function pickedCards(v) { return [...picked].map(i => v.hand[i]); }
 
 function renderPresident(v, myTurn) {
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const out = v.finished.indexOf(seat);
     const title = v.ranks ? TITLE[v.ranks[seat]] : '';
     const info = out >= 0 ? `Out #${out + 1}` : `${v.handSizes[seat]} cards${v.passed[seat] ? ' · passed' : ''}`;
     return playerChip(seat, [title, info].filter(Boolean).join(' · '));
-  }).join('');
+  });
   const pile = v.pile;
   $('#center').innerHTML = `<div class="pile-row">${pile ? `<div class="fan">${pile.cards.map(c => cardHTML(c)).join('')}</div><p class="pile-note">${esc(seatName(pile.seat))} played ${describeSet(pile.cards)}</p>` : '<p class="pile-note">New pile. The leader plays any set.</p>'}</div>`;
   const me = room.game.seat;
@@ -1346,7 +1347,7 @@ const scoreLine = scores => scores.map((score, seat) => ({ score, seat })).sort(
 
 function renderOhHell(v, myTurn, watching) {
   const bidText = seat => (v.bids[seat] === null ? (v.phase === 'bid' ? 'bidding…' : '') : `Bid ${v.bids[seat]} · took ${v.tricks[seat]}`);
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${bidText(seat)}${seat === v.dealer ? ' · dealer' : ''}`)).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${bidText(seat)}${seat === v.dealer ? ' · dealer' : ''}`);
   const trumpName = SUIT[v.trump].name;
   $('#center').innerHTML = `<div class="pile-row">
       <div class="trump"><span class="pile-note">Trump</span>${cardHTML(v.trumpCard, { small: true })}</div>
@@ -1368,7 +1369,7 @@ function renderOhHell(v, myTurn, watching) {
 
 let bsTimer = null;
 function renderBS(v, myTurn, watching) {
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.handSizes[seat]} card${v.handSizes[seat] === 1 ? '' : 's'}`)).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.handSizes[seat]} card${v.handSizes[seat] === 1 ? '' : 's'}`);
   const claim = v.claim;
   const reveal = v.reveal;
   $('#center').innerHTML = `<div class="pile-row">
@@ -1519,12 +1520,12 @@ function renderDutch(v, myTurn, watching) {
   const trading = acting && v.phase === 'power' && v.power === 'swap';
   const mineClickable = acting && (v.phase === 'hold' || (v.phase === 'power' && (v.power === 'own' || v.power === 'swap')));
 
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const can = peekOther || (trading && seat !== v.dutch);
     const grid = `<span class="dutch-mini">${v.grids[seat].map((card, slot) => dutchSlotHTML(seat, slot, card, { small: true, can, picked: dutchPick.theirs?.seat === seat && dutchPick.theirs.slot === slot })).join('')}</span>`;
     const tag = v.dutch === seat ? '<b class="dutch-tag">Dutch!</b>' : v.totals ? `<b>${v.totals[seat]} pts</b>` : '';
     return playerChip(seat, `${grid}${tag}`);
-  }).join('');
+  });
 
   const drawnCard = v.drawn ? cardHTML(v.drawn) : v.holding ? backHTML('blue') : '';
   $('#center').innerHTML = `<div class="piles">
@@ -1980,11 +1981,11 @@ function resetDiceSel(key, keep = []) {
 function renderLiarsDice(v, myTurn, watching) {
   const me = room.game.seat;
   const lastBid = seat => [...v.bids].reverse().find(b => b.seat === seat);
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const n = v.diceCounts[seat];
     const b = lastBid(seat);
     return playerChip(seat, n ? `${n} ${n === 1 ? 'die' : 'dice'}${b ? ` · bid ${b.count}×${b.face}` : ''}` : 'out');
-  }).join('');
+  });
   const r = v.reveal;
   if (r) {
     const hit = d => d === r.face || d === 1;
@@ -2017,7 +2018,7 @@ function renderLiarsDice(v, myTurn, watching) {
 
 function renderPassTheChunk(v, myTurn) {
   const chips = n => (n ? `${'●'.repeat(Math.min(n, 6))}${n > 6 ? ` ${n}` : ''}` : 'no chips');
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, chips(v.chips[seat]))).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, chips(v.chips[seat]));
   const l = v.last;
   const OUT = d => (d <= 2 ? '← left' : d <= 4 ? 'right →' : d === 5 ? 'middle' : 'keep');
   $('#center').innerHTML = `<div class="pile-row">
@@ -2033,7 +2034,7 @@ function renderPassTheChunk(v, myTurn) {
 
 function renderFarkle(v, myTurn) {
   const me = room.game.seat;
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`)).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`);
   resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.roll.join()}:${v.turnPoints}`);
   const live = myTurn && !v.paused;
   const sel = [...diceSel].sort((a, b) => a - b);
@@ -2230,7 +2231,7 @@ $('#actions').addEventListener('submit', event => {
   button.disabled = true;
   act({ type: 'bid', bid: Number($('#bid').value) }).finally(() => { button.disabled = false; });
 });
-imposter.setup({ room: () => room, isHost, call, act, status, playerChip, seatOrder, setPrompt, mySeat: () => room.game.seat });
+imposter.setup({ room: () => room, isHost, call, act, status, playerChip, seatOrder, seatRing, setPrompt, mySeat: () => room.game.seat });
 
 function showRules(id) {
   $('#rules-title').textContent = `How to play ${RULES[id]?.name || ''}`.trim();
