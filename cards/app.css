@@ -21,6 +21,11 @@ html:has(body.cr){overflow:hidden;overscroll-behavior:none}
   height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none
 }
 .cr ::selection{background:var(--orange);color:#1a0d05}
+/* An app, not a document: taps and long presses don't select text or pop up image menus. Text fields still do. */
+.cr{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.cr :is(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.cr :is(img,svg){-webkit-user-drag:none}
+[data-input=pointer] .cr :is(.game-page,.current-game):focus-visible{outline:none}
 
 /* Seat colours: lobby rows and table plates share them. */
 .cr [data-seat="0"]{--pc:var(--orange)}.cr [data-seat="1"]{--pc:var(--teal)}.cr [data-seat="2"]{--pc:var(--gold)}
