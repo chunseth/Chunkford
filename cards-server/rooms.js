@@ -101,7 +101,6 @@ export class Room {
     Object.assign(member, clean, { socketId: socket.id, connected: true, awaySince: null });
     this.members.set(id, member);
     if (!known && !this.playing && this.players.length < MAX_PLAYERS) this.players.push(id);
-    this.fitGame();
     if (!this.members.get(this.hostId)?.connected) this.hostId = id;
     socket.join(this.code);
     clearTimeout(this.expiry);
@@ -126,7 +125,8 @@ export class Room {
   }
 
   leave(id) {
-    if (!this.playing) this.players = this.players.filter(p => p !== id);
+    // Seated players keep their seat mid-game (a bot plays it); anyone watching can go.
+    if (!this.playing || !this.seats?.includes(id)) this.players = this.players.filter(p => p !== id);
     this.disconnect(id);
     if (!this.playing) this.members.delete(id);
     this.broadcast();
@@ -145,7 +145,6 @@ export class Room {
   setGame(id, gameId, options = {}) {
     this.requireHost(id);
     if (!games[gameId]) throw new Error('Pick a game from the list.');
-    if (!this.available(games[gameId])) throw new Error(`${games[gameId].name} seats ${games[gameId].maxPlayers}. Remove a player or bot first.`);
     this.gameId = gameId;
     // Each game lists the choices for its options (Spades' target score, Chunkergories' rounds).
     for (const [key, choices] of Object.entries(games[gameId].options || {})) {
@@ -163,20 +162,13 @@ export class Room {
     const bot = { id: `bot-${++this.botCount}-${Date.now()}`, bot: true, name, emoji: '🤖', back: 'blue', connected: true };
     this.members.set(bot.id, bot);
     this.players.push(bot.id);
-    this.fitGame();
     this.broadcast();
   }
 
-  // A game is open when everyone in the lobby fits at its table; bots fill any empty seats.
+  // True when everyone in the lobby gets a seat. Any game can start either way: bots fill empty
+  // seats, and players past the game's limit watch it (see start).
   available(engine) {
     return this.players.length <= engine.maxPlayers;
-  }
-
-  // If the lobby outgrew the picked game, switch to one that still fits.
-  fitGame() {
-    if (this.playing || this.available(this.engine)) return;
-    const fit = Object.values(games).find(g => this.available(g));
-    if (fit) this.gameId = fit.id;
   }
 
   removePlayer(id, target) {
@@ -206,16 +198,17 @@ export class Room {
     for (const member of this.members.values()) {
       if (!member.bot && member.connected && !this.players.includes(member.id) && this.players.length < MAX_PLAYERS) this.players.push(member.id);
     }
-    const humans = this.players.filter(p => !this.members.get(p).bot);
-    if (humans.length > engine.maxPlayers) throw new Error(`${engine.name} seats ${engine.maxPlayers}. Have someone sit out or pick another game.`);
+    // Too many for the table: drop bots first, then the people at the end of the lobby list watch
+    // this game and keep their place in the lobby for the next one.
     while (this.players.length > engine.maxPlayers) {
       const bot = [...this.players].reverse().find(p => this.members.get(p).bot);
+      if (!bot) break;
       this.players = this.players.filter(p => p !== bot);
       this.members.delete(bot);
     }
-    const want = Math.max(engine.minPlayers, engine.seatsFor?.(this.players.length) ?? 0);
+    const want = Math.min(engine.maxPlayers, Math.max(engine.minPlayers, engine.seatsFor?.(this.players.length) ?? 0));
     while (this.players.length < want) this.addBotUnchecked();
-    this.seats = this.players.slice();
+    this.seats = this.players.slice(0, engine.maxPlayers);
     this.liveId = this.gameId;
     // Games where everyone moves at once (Chunkergories, Chuggle) need to know which seats bots play.
     const botFlags = this.seats.map(id => Boolean(this.members.get(id)?.bot));
@@ -503,7 +496,8 @@ export class Room {
       options: { ...this.options, words: undefined, used: undefined, wordCount: this.options.words?.length || 0 },
       games: Object.values(games).map(g => ({ id: g.id, name: g.name, min: g.minPlayers, max: g.maxPlayers, options: g.options || {}, available: this.available(g) })),
       players: this.players.map(id => this.publicMember(id)),
-      watchers: [...this.members.values()].filter(m => !m.bot && !this.players.includes(m.id)).map(m => this.publicMember(m.id)),
+      // Mid-game, lobby players who didn't get a seat are watching too.
+      watchers: [...this.members.values()].filter(m => !m.bot && (!this.players.includes(m.id) || (this.playing && !this.seats.includes(m.id)))).map(m => this.publicMember(m.id)),
       seats: this.seats ? this.seats.map(id => this.publicMember(id)) : null,
       playing: this.playing,
       gameName: engine.name,

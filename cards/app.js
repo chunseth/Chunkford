@@ -651,8 +651,10 @@ function renderLobby() {
   }
   const bots = Math.max(0, current.min - room.players.length);
   const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
+  const extra = room.players.length - current.max;
+  const watch = extra > 0 ? `${current.name} seats ${current.max}: the first ${current.max} play and ${extra === 1 ? 'the last player watches' : `the last ${extra} watch`}.` : '';
   const lockedCount = host ? lockedGames().length : 0;
-  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : room.gameId === 'chunknames' ? 'Teams alternate seats. The first two players give the clues.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
+  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : room.gameId === 'chunknames' ? 'Teams alternate seats. The first two players give the clues.' : '', fill, watch, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
   imposter.renderSettings();
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
@@ -668,9 +670,9 @@ const lockedGames = () => room.games.filter(game => !isUnlocked(game));
 function renderGameChoices() {
   $('#game-options').innerHTML = room.games.filter(isUnlocked).map(game => {
     const checked = game.id === room.gameId;
-    const note = game.available ? seatsText(game) : `Seats ${game.max}. Too many at the table.`;
-    return `<label class="game-option ${checked ? 'on' : ''} ${game.available ? '' : 'off'}">
-      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${game.available ? '' : 'disabled'}>
+    const note = game.available ? seatsText(game) : `Seats ${game.max}. ${room.players.length - game.max} will watch.`;
+    return `<label class="game-option ${checked ? 'on' : ''}">
+      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''}>
       <span class="game-icon" data-game="${game.id}" data-letter="${esc(game.name[0])}" aria-hidden="true"></span>
       <span class="game-option-text"><b>${esc(game.name)}</b><small>${note}</small></span></label>`;
   }).join('');
