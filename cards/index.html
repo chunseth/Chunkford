@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap">
   <meta name="theme-color" content="#110e22">
   <link rel="stylesheet" href="/cards/app.css">
+  <link rel="stylesheet" href="/cards/waiting/waiting.css">
+  <link rel="stylesheet" href="/cards/imposter.css">
   <script type="module" src="/cards/app.js"></script>
 </head>
 <body class="cr">
@@ -61,6 +63,8 @@
         <div class="section-switch" id="shop-switch" role="group" aria-label="Shop categories">
           <button type="button" data-shop-kind="backs" aria-pressed="true">Card backs</button>
           <button type="button" data-shop-kind="emotes" aria-pressed="false">Emoji sets</button>
+          <button type="button" data-shop-kind="dice" aria-pressed="false">Dice</button>
+          <button type="button" data-shop-kind="games" aria-pressed="false">Games</button>
         </div>
         <ul class="shop-stock" id="shop-stock" aria-label="Shop items"></ul>
         <p class="sr" id="shop-feedback" role="status"></p>
@@ -79,6 +83,7 @@
             <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" inputmode="text">
             <button class="button ghost" id="join" type="submit" name="intent" value="join">Join</button>
           </div>
+          <button class="button ghost solo-button" id="solo" type="submit" name="intent" value="solo">Play Nertz solo</button>
         </form>
         <div id="lobby" class="cr-lobby" hidden>
           <div class="lobby-head">
@@ -107,7 +112,7 @@
                 </button>
                 <label class="field" id="target-field" hidden><span class="sr">Play to</span><select id="target"></select></label>
               </div>
-              <p class="seat-row"><span id="seat-note" class="hint"></span><button class="quiet" id="lobby-rules" type="button" aria-haspopup="dialog">How to play</button></p>
+              <p class="seat-row"><span id="seat-note" class="hint"></span><button class="quiet" id="lobby-rules" type="button" aria-haspopup="dialog">How to play</button><button class="quiet" id="lobby-waiting" type="button" aria-haspopup="dialog">Play while you wait</button></p>
               <div class="lobby-actions">
                 <button class="button ghost" id="add-bot" type="button">Add bot</button>
                 <button class="button primary" id="start" type="button">Start game</button>
@@ -121,22 +126,29 @@
       <section id="profile-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-profile" tabindex="0" hidden>
         <header class="page-heading profile-heading">
           <div><h1>Profile</h1><p id="profile-stats"></p></div>
-          <a class="exit-link" href="/">Chunkford home</a>
+          <div class="profile-links">
+            <button class="exit-link sign-out" id="sign-out" type="button" hidden>Sign out</button>
+            <a class="exit-link" href="/">Chunkford home</a>
+          </div>
         </header>
         <div class="section-switch" id="profile-switch" role="group" aria-label="Profile customization">
           <button type="button" aria-pressed="true" aria-controls="back-picker">Card backs</button>
           <button type="button" aria-pressed="false" aria-controls="emote-picker">Emoji sets</button>
+          <button type="button" aria-pressed="false" aria-controls="dice-picker">Dice</button>
         </div>
         <fieldset class="picker profile-picker" id="back-picker"><legend class="sr">Card back</legend><div id="back-options" class="back-options"></div></fieldset>
         <fieldset class="picker profile-picker" id="emote-picker" hidden><legend class="sr">Emoji set</legend><div id="emote-sets" class="emote-sets"></div></fieldset>
+        <fieldset class="picker profile-picker" id="dice-picker" hidden><legend class="sr">Dice skin</legend><div id="dice-options" class="back-options"></div></fieldset>
       </section>
     </div>
 
+    <div id="emote-layer" class="emote-layer" aria-hidden="true"></div>
     <section id="table" class="cr-table" hidden aria-label="Card table">
       <div class="table-bar wrap">
-        <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span></p>
+        <p><b id="table-game"></b> <span><span class="sr">Table </span><span id="table-code"></span></span> <span class="table-watchers" id="table-watchers" hidden></span></p>
         <div class="table-tools">
           <button class="quiet" id="table-help" type="button" aria-haspopup="dialog">How to play</button>
+          <button class="quiet" id="table-waiting" type="button" aria-haspopup="dialog" hidden>Solo games</button>
           <button class="quiet" id="show-reactions" type="button" aria-haspopup="dialog">React</button>
           <button class="quiet" id="leave-table" type="button">Leave</button>
         </div>
@@ -169,7 +181,7 @@
           <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="unlocked-title"></div>
         </section>
         <section id="locked-section" aria-labelledby="locked-title">
-          <h3 id="locked-title">Locked <small>Level up to unlock</small></h3>
+          <h3 id="locked-title">Locked <small>Buy in the shop or level up</small></h3>
           <ul id="locked-games" class="game-options locked-games"></ul>
         </section>
       </div>
@@ -189,10 +201,40 @@
     </div>
   </dialog>
 
+  <dialog id="bet-dialog" class="player-dialog" aria-labelledby="bet-title">
+    <form id="bet-form" class="dialog-inner" novalidate>
+      <h2 id="bet-title">Bet on this game</h2>
+      <fieldset class="bet-picks"><legend>Who wins?</legend><div id="bet-players" class="bet-players"></div></fieldset>
+      <label class="field">Chips
+        <input id="bet-stake" name="stake" type="number" inputmode="numeric" min="1" step="1" required aria-describedby="bet-note bet-error">
+      </label>
+      <p id="bet-note" class="bet-note"></p>
+      <p id="bet-error" class="field-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button class="button ghost" id="bet-cancel" type="button">Cancel</button>
+        <button class="button primary" id="bet-submit" type="submit">Place bet</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="reaction-dialog" aria-labelledby="reaction-title">
     <div class="dialog-inner">
       <h2 id="reaction-title">Send a reaction</h2>
       <div class="emoji-grid" id="emotes"></div>
+      <section class="tip-box" id="tip-box" aria-labelledby="tip-title" hidden>
+        <h3 id="tip-title">Tip a player</h3>
+        <div class="tip-people" id="tip-people" role="group" aria-label="Who to tip"></div>
+        <div class="tip-amounts" id="tip-amounts" role="group" aria-label="How many chips">
+          <button type="button" data-tip-amount="5" aria-pressed="false">5</button>
+          <button type="button" data-tip-amount="10" aria-pressed="true">10</button>
+          <button type="button" data-tip-amount="25" aria-pressed="false">25</button>
+        </div>
+        <div class="tip-reasons">
+          <button class="button ghost" type="button" data-tip-reason="bad-beat">🥲 Bad beat</button>
+          <button class="button ghost" type="button" data-tip-reason="good-play">👏 Good play</button>
+        </div>
+        <p class="tip-note" id="tip-note" role="status"></p>
+      </section>
       <form method="dialog"><button class="quiet" type="submit">Cancel</button></form>
     </div>
   </dialog>
@@ -219,9 +261,10 @@
 
   <dialog id="name-dialog" class="player-dialog" aria-labelledby="name-title">
     <form id="name-form" class="dialog-inner" novalidate>
-      <h2 id="name-title">Choose your player name</h2>
+      <h2 id="name-title">Sign in with your player name</h2>
+      <p class="dialog-note" id="name-note">Your name is your account. Type the same name on any device to pick up your level, chips and unlocks.</p>
       <label class="field">Name
-        <input id="name" name="name" maxlength="20" autocomplete="nickname" required autofocus aria-describedby="name-error">
+        <input id="name" name="name" maxlength="20" autocomplete="nickname" required autofocus aria-describedby="name-note name-error">
       </label>
       <p id="name-error" class="field-error" role="alert" hidden></p>
       <div class="dialog-buttons">
@@ -271,6 +314,7 @@
         <div class="pack" id="pack">
           <div class="pack-strip" id="pack-strip" aria-hidden="true"></div>
           <div class="pack-fiber" aria-hidden="true"></div>
+          <div class="pack-light" aria-hidden="true"></div>
           <div class="pack-body foil" aria-hidden="true">
             <div class="pack-label"><span class="pack-burst"></span><b>Chunkford</b><small>Card pack</small></div>
             <span class="pack-level" id="pack-level"></span>

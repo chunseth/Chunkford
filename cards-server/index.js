@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { Room, findRoom, roomCount } from './rooms.js';
+import * as wordBank from './imposter-bank.js';
 
 const port = Number(process.env.PORT) || 3002;
 const origins = (process.env.ALLOWED_ORIGINS || 'https://chunkford.us,https://www.chunkford.us,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8080,http://localhost:8080').split(',');
@@ -21,9 +22,10 @@ io.on('connection', socket => {
   if (id.length < 16) return socket.disconnect(true);
   let room = null;
 
-  const handle = (event, fn) => socket.on(event, (payload, reply) => {
+  // Handlers can return a value or a promise (bets and tips wait on the chip bank).
+  const handle = (event, fn) => socket.on(event, async (payload, reply) => {
     const respond = typeof reply === 'function' ? reply : () => {};
-    try { respond({ ok: true, ...(fn(payload || {}) || {}) }); }
+    try { respond({ ok: true, ...((await fn(payload || {})) || {}) }); }
     catch (error) {
       if (!(error instanceof Error) || process.env.DEBUG) console.error(error);
       respond({ ok: false, error: error.message, code: error.code });
@@ -55,9 +57,14 @@ io.on('connection', socket => {
   handle('room:remove', inRoom(({ target }) => room.removePlayer(id, target)));
   handle('room:move', inRoom(({ target, direction }) => room.movePlayer(id, target, direction)));
   handle('room:start', inRoom(() => room.start(id)));
+  handle('room:follow', inRoom(({ target }) => room.follow(id, target)));
+  handle('bet:place', inRoom(({ target, stake }) => room.bet(id, target, stake)));
   handle('game:act', inRoom(({ action }) => room.act(id, action)));
   handle('emote', inRoom(({ emoji }) => room.emote(id, emoji)));
+  handle('tip', inRoom(payload => room.tip(id, payload || {})));
+  handle('imposter:suggest', inRoom(({ word }) => room.suggestWord(id, word)));
   socket.on('disconnect', () => room?.disconnect(id));
 });
 
 http.listen(port, () => console.log(`Card room server on :${port}`));
+wordBank.load();

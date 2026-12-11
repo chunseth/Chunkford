@@ -1,9 +1,10 @@
 // Everything a player can own: games, name titles, emote packs, card backs and dice skins.
-// Cosmetics can be bought in the store or rolled on level-up. Games and titles only come from level-ups.
+// Games and cosmetics can be bought in the store or rolled on level-up. Titles only come from level-ups.
 
-// Free for everyone. Every other game starts locked, and only the host needs it.
-export const FREE_GAMES = ['chunk', 'spades'];
-export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht'];
+// Free for everyone (Imposter and Chunkergories are family party games, so they're free too). Every other game starts locked, and only the host needs it.
+export const FREE_GAMES = ['chunk', 'spades', 'imposter', 'chunkergories'];
+export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht', 'dutch', 'chuggle',
+  'chunknames', 'nertz', 'speed', 'tile-rummy'];
 
 export const TITLES = [
   'Comeback King', 'Chud Life', 'Big Dog', 'Degen', 'On Tilt', 'Boss', 'Sore Winner',
@@ -60,17 +61,32 @@ export const CARD_BACKS = [
   { id: 'holo', name: 'Holo', price: 100 }
 ];
 
+// Ivory is everyone's default. The rest are bought in the store or rolled on level-up.
+// Each id needs a .die-<id> rule in app.css.
+export const STARTER_DICE = [{ id: 'ivory', name: 'Ivory' }];
 export const DICE_SKINS = [
-  { id: 'ivory', name: 'Ivory' }, { id: 'felt', name: 'Felt' }, { id: 'gold', name: 'Gold' },
-  { id: 'glow', name: 'Glow in the dark' }, { id: 'fuzzy', name: 'Fuzzy' }, { id: 'marble', name: 'Marble' }
+  { id: 'felt', name: 'Felt', price: 30 },
+  { id: 'wood', name: 'Walnut', price: 30 },
+  { id: 'ruby', name: 'Ruby', price: 50 },
+  { id: 'jade', name: 'Jade', price: 50 },
+  { id: 'marble', name: 'Marble', price: 50 },
+  { id: 'fuzzy', name: 'Fuzzy', price: 65 },
+  { id: 'gold', name: 'Gold', price: 80 },
+  { id: 'glow', name: 'Glow in the dark', price: 80 },
+  { id: 'galaxy', name: 'Galaxy', price: 100 }
 ];
+
+// Every locked game is in the store: 100 chips, or 150 for the big ones. Buying one unlocks it just like a level-up.
+// A new locked game shows up here by itself once it's in LOCKED_GAMES and GAME_NAMES (further down).
+const BIG_GAMES = { nertz: 150, 'tile-rummy': 150 };
+export const STORE_GAMES = LOCKED_GAMES.map(id => ({ id, get name() { return GAME_NAMES[id] || id; }, price: BIG_GAMES[id] }));
 
 export const WAITING_GAMES = [
   { id: 'minesweeper', name: 'Minesweeper' }, { id: 'nonogram', name: 'Picture puzzles' }, { id: 'sudoku', name: 'Sudoku' }
 ];
 
 // Store prices in chips. An item's own price, like Holo's, wins over its kind's.
-export const PRICES = { emotes: 40, backs: 75, dice: 75, waiting: 25 };
+export const PRICES = { games: 100, emotes: 40, backs: 75, dice: 75, waiting: 25 };
 
 // Each kind's ids, used by the store, the pool and the owned lists on the profile.
 export const KINDS = {
@@ -82,7 +98,7 @@ export const KINDS = {
   waiting: WAITING_GAMES.map(w => w.id)
 };
 
-const ITEMS = { emotes: STORE_EMOTE_PACKS, backs: CARD_BACKS, dice: DICE_SKINS, waiting: WAITING_GAMES };
+const ITEMS = { games: STORE_GAMES, emotes: STORE_EMOTE_PACKS, backs: CARD_BACKS, dice: DICE_SKINS, waiting: WAITING_GAMES };
 
 // What one item costs in the store, or undefined if it isn't sold.
 export const priceOf = (kind, id) => {
@@ -90,12 +106,16 @@ export const priceOf = (kind, id) => {
   return item ? item.price ?? PRICES[kind] : undefined;
 };
 
-const GAME_NAMES = { president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk', farkle: 'Farkle', yacht: 'Yacht' };
+const GAME_NAMES = { president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk', farkle: 'Farkle', yacht: 'Yacht', dutch: 'Dutch', chuggle: 'Chuggle',
+  chunknames: 'Chunknames', nertz: 'Nertz', speed: 'Speed', 'tile-rummy': 'Tile Rummy' };
 const KIND_NAMES = { games: 'New game', titles: 'Name title', emotes: 'Emote pack', backs: 'Card back', dice: 'Dice skin', waiting: 'Waiting game' };
+
+// The rarest things in the app get the legendary reveal: every game, and the 100-chip card back and dice skin.
+export const isLegendary = ({ kind, id }) => kind === 'games' || (['backs', 'dice'].includes(kind) && priceOf(kind, id) >= 100);
 
 // What a level-up reward is called, for the card pack reveal.
 export function describeReward({ kind, id }) {
-  const item = kind === 'games' ? { name: GAME_NAMES[id] || id }
+  const item = kind === 'games' ? { id, name: GAME_NAMES[id] || id }
     : kind === 'titles' ? { name: id }
     : (ITEMS[kind]?.find(i => i.id === id) || { name: id });
   return { kind, id, label: KIND_NAMES[kind] || kind, ...item };

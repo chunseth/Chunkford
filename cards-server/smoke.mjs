@@ -1,9 +1,51 @@
 // Starts the server, has two people join a room, and plays Chunk and Spades to the end.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { io } from 'socket.io-client';
+import { scoreSet } from './games/farkle.js';
+import { subsets } from './dice.js';
+
+// A fake chip bank standing in for the Supabase functions, with everyone starting at 100 chips.
+const bank = { balances: new Map(), refs: new Set(), calls: [] };
+const balance = name => bank.balances.get(name.trim().toLowerCase()) ?? 100;
+const move = (name, delta, ref) => {
+  if (ref && bank.refs.has(ref)) return null;
+  const next = balance(name) + delta;
+  if (next < 0) throw new Error('Not enough chips.');
+  bank.balances.set(name.trim().toLowerCase(), next);
+  if (ref) bank.refs.add(ref);
+  return next;
+};
+const bankServer = createServer((req, res) => {
+  let body = '';
+  req.on('data', chunk => { body += chunk; });
+  req.on('end', () => {
+    const fn = req.url.split('/').pop();
+    const a = JSON.parse(body);
+    bank.calls.push({ fn, ...a });
+    const send = (status, out) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(out)); };
+    try {
+      if (a.p_secret !== 'smoke-secret') throw new Error('Not the room server.');
+      if (fn === 'card_srv_bet') {
+        const cap = Math.min(25, Math.floor(balance(a.p_name) * 0.25));
+        if (a.p_stake > cap) throw new Error(`You can bet up to ${cap} chips.`);
+        return send(200, { chips: move(a.p_name, -a.p_stake, a.p_ref) });
+      }
+      if (fn === 'card_srv_pay') {
+        const out = {};
+        for (const item of a.p_items) { const b = move(item.name, item.amount, item.ref); if (b !== null) out[item.name.toLowerCase()] = b; }
+        return send(200, out);
+      }
+      if (fn === 'card_srv_tip') return send(200, { from: move(a.p_from, -a.p_amount, a.p_ref + ':from'), to: move(a.p_to, a.p_amount, a.p_ref + ':to') });
+      send(404, { message: 'no such function' });
+    } catch (error) { send(400, { message: error.message }); }
+  });
+}).listen(0);
+await new Promise(r => bankServer.once('listening', r));
 
 const port = 3999;
-const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02' }, stdio: 'inherit' });
+const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02',
+  CHIPS_SECRET: 'smoke-secret', SUPABASE_URL: `http://localhost:${bankServer.address().port}` }, stdio: 'inherit' });
 await new Promise(r => setTimeout(r, 600));
 const url = `http://localhost:${port}`;
 const connect = id => io(url, { auth: { id }, transports: ['websocket'] });
@@ -13,8 +55,10 @@ const alice = connect('alice-0000000000000000');
 const bob = connect('bob-00000000000000000000');
 const latest = new Map();
 const results = [];
+const chipEvents = [];
 for (const [name, s] of [['alice', alice], ['bob', bob]]) {
   s.on('room', room => latest.set(name, room));
+  s.on('chips', ({ chips }) => chipEvents.push([name, chips]));
   s.on('result', r => results.push([name, r.game, r.summary]));
 }
 const { code } = await call(alice, 'room:create', { profile: { name: 'Alice' } });
@@ -30,9 +74,51 @@ await call(alice, 'room:game', { gameId: 'spades' }).then(() => { throw new Erro
 for (const p of six.players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
 try { await call(bob, 'room:start'); throw new Error('non-host started'); } catch (e) { if (e.message === 'non-host started') throw e; }
 
+// Someone who joins mid-game watches: they follow a player's hand, can switch, can't act, and see emotes.
+async function checkSpectator() {
+  const dave = connect('dave-0000000000000000000');
+  let seen = null;
+  const emotes = [];
+  dave.on('room', room => { seen = room; });
+  for (const s of [dave, alice]) s.on('emote', e => emotes.push(e));
+  await call(dave, 'room:join', { code, profile: { name: 'Dave' } });
+  await new Promise(r => setTimeout(r, 60));
+  const g = seen.game;
+  if (!g || g.seat !== -1 || g.watching !== 0 || !Array.isArray(g.view.hand)) throw new Error('late joiner should watch seat 0');
+  if (seen.players.some(p => p.id === 'dave-0000000000000000000')) throw new Error('late joiner was seated');
+  await call(dave, 'room:follow', { target: 'bob-00000000000000000000' });
+  await new Promise(r => setTimeout(r, 60));
+  if (seen.game.watching !== 1 || seen.game.view.handSizes[1] !== seen.game.view.hand.length) throw new Error('follow did not switch to Bob');
+  if (seen.game.view.playable.length || seen.game.view.canCall) throw new Error('spectator view should have no actions');
+  await call(dave, 'game:act', { action: { type: 'draw' } }).then(() => { throw new Error('spectator acted'); }, e => { if (!/watching/.test(e.message)) throw e; });
+  await call(alice, 'room:follow', { target: 'bob-00000000000000000000' }).then(() => { throw new Error('player followed'); }, e => { if (!/playing/.test(e.message)) throw e; });
+  await call(dave, 'emote', { emoji: '🔥' });
+  await new Promise(r => setTimeout(r, 60));
+  if (emotes.filter(e => e.from === 'dave-0000000000000000000').length !== 2) throw new Error('spectator emote should reach players and spectators');
+  // Bets: whole chips up to 25, one per game, spectators only.
+  const refuse = (p, pattern) => p.then(() => { throw new Error(`bet allowed: ${pattern}`); }, e => { if (!pattern.test(e.message)) throw e; });
+  await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 26 }), /between 1 and 25/);
+  await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 2.5 }), /between 1 and 25/);
+  await refuse(call(alice, 'bet:place', { target: 'bob-00000000000000000000', stake: 5 }), /own game/);
+  bank.balances.set('dave', 20);
+  await refuse(call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 10 }), /up to 5 chips/);
+  bank.balances.set('dave', 100);
+  const placed = await call(dave, 'bet:place', { target: 'alice-0000000000000000', stake: 10 });
+  if (!placed.gameNo) throw new Error('bet should return the game number');
+  if (placed.chips !== 90) throw new Error('bet should take the stake from the chip bank');
+  await refuse(call(dave, 'bet:place', { target: 'bob-00000000000000000000', stake: 5 }), /already/);
+  await new Promise(r => setTimeout(r, 60));
+  if (seen.myBet?.stake !== 10 || seen.betCount !== 1) throw new Error('bet should show in the room');
+  console.log('spectator ok');
+  return { dave, seen: () => seen };
+}
+
+let spectator = null;
+const wordActs = new Set();
 async function playOut(gameId) {
   await call(alice, 'room:game', { gameId, options: { target: 200 } });
   await call(alice, 'room:start');
+  if (gameId === 'chunk') spectator = await checkSpectator();
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 40));
@@ -42,6 +128,21 @@ async function playOut(gameId) {
       if (!room?.playing || !g) continue;
       const v = g.view;
       let action;
+      if (gameId === 'chunkergories') {
+        // Both people write at once and press done; Alice votes out Bob's first answer.
+        const step = `${name}:${g.gameNo}:${v.round}:${v.phase}`;
+        if (v.phase === 'write' && v.sheets) throw new Error('chunkergories showed lists while writing');
+        if (v.phase === 'write' && !wordActs.has(step)) {
+          wordActs.add(step);
+          const answers = v.cats.map((_, c) => (c < 3 ? `${v.letter}${name}${c}` : c === 3 ? `the ${v.letter}same` : ''));
+          await call(s, 'game:act', { action: { type: 'done', answers } });
+        } else if (v.phase === 'review' && !wordActs.has(step)) {
+          wordActs.add(step);
+          if (name === 'alice') await call(s, 'game:act', { action: { type: 'vote', cat: 0, target: room.seats.findIndex(p => p.name === 'Bob') } });
+          await call(s, 'game:act', { action: { type: 'reviewed' } });
+        }
+        continue;
+      }
       if (gameId === 'bs') {
         if (v.myTurn) action = { type: 'play', cards: [v.hand[0]] };
         else if (v.canCall && !v.allowed) action = { type: Math.random() < 0.2 ? 'call' : 'allow' };
@@ -49,8 +150,33 @@ async function playOut(gameId) {
         try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn|nothing/.test(e.message)) throw e; }
         continue;
       }
+      if (gameId === 'chunknames') {
+        // Alice and Bob sit first, so they give the clues and see the key; bots fill in as guessers.
+        if (!v.key || v.myTeam !== g.seat % 2) throw new Error('chunknames clue givers should see the key');
+        if (v.canClue) action = { type: 'clue', word: 'quokka', count: 1 };
+        else if (v.canGuess) action = { type: 'guess', index: v.uncovered.indexOf(false) };
+        else continue;
+        try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn/.test(e.message)) throw e; }
+        continue;
+      }
+      if (gameId === 'speed') {
+        const fit = c => v.centers.findIndex(top => top && [1, 12].includes(Math.abs(Number(c.slice(1)) - Number(top.slice(1)))));
+        const card = v.hand.find(c => fit(c) >= 0);
+        if (!card || v.stuck || v.phase !== 'play') continue;
+        try { await call(s, 'game:act', { action: { type: 'play', card, pile: fit(card) } }); } catch (e) { if (!/can’t go|isn't in|Flipping|ready|No game|over/.test(e.message)) throw e; }
+        continue;
+      }
       if (v.turn !== g.seat) continue;
-      if (gameId === 'president') action = v.plays.length ? { type: 'play', cards: v.plays[0] } : { type: 'pass' };
+      if (gameId === 'tile-rummy') action = { type: v.stock ? 'draw' : 'pass' };
+      else if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
+      else if (gameId === 'bunco' || gameId === 'pass-the-chunk') action = { type: 'roll' };
+      else if (gameId === 'yacht') action = v.rollsLeft === 2 ? { type: 'roll', hold: [0] } : { type: 'score', cat: Object.keys(v.preview || {})[0] };
+      else if (gameId === 'farkle') {
+        if (v.paused) continue;
+        const keep = subsets(v.roll.length).filter(ix => scoreSet(ix.map(i => v.roll[i])) !== null).sort((a, b) => b.length - a.length)[0];
+        const pts = v.turnPoints + scoreSet(keep.map(i => v.roll[i]));
+        action = { type: pts >= 500 && keep.length < v.roll.length ? 'bank' : 'roll', keep };
+      } else if (gameId === 'president') action = v.plays.length ? { type: 'play', cards: v.plays[0] } : { type: 'pass' };
       else if (gameId === 'oh-hell' && v.phase === 'bid') action = { type: 'bid', bid: v.forbidden === 0 ? 1 : 0 };
       else if (gameId === 'spades' && v.phase === 'bid') action = { type: 'bid', bid: 3 };
       else if (v.canCall) action = { type: 'call' };
@@ -63,11 +189,59 @@ async function playOut(gameId) {
   }
   throw new Error(`${gameId} did not finish`);
 }
-for (const id of ['chunk', 'spades', 'president', 'oh-hell', 'bs']) await playOut(id);
+await playOut('chunk');
+{
+  // Dave's bet on Alice settles when Chunk ends. He leaves so he isn't dealt into the next game.
+  await new Promise(r => setTimeout(r, 100));
+  const settled = spectator.seen().myBetResults?.find(b => b.id === 'dave-0000000000000000000');
+  if (!settled || settled.stake !== 10 || typeof settled.won !== 'boolean') throw new Error('bet should settle when the game ends');
+  console.log('bet settled:', settled.won ? 'won' : 'lost');
+  if (balance('dave') !== (settled.won ? 110 : 90)) throw new Error(`a ${settled.won ? 'won' : 'lost'} bet left Dave with ${balance('dave')}`);
+  await call(spectator.dave, 'room:leave');
+  spectator.dave.close();
+}
+for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'chunknames', 'bunco']) await playOut(id);
+// Bunco filled the table to four with bots.
+if (latest.get('alice').seats.length !== 4) throw new Error('bunco should seat 4');
+// Chunkergories: two rounds' worth of checks with the bots Bunco left at the table.
+await call(alice, 'room:game', { gameId: 'chunkergories', options: { rounds: 1 } });
+if (latest.get('alice').options.rounds !== 1 || latest.get('alice').options.target !== 200) throw new Error('chunkergories rounds should not touch the target score');
+await playOut('chunkergories');
+{
+  const v = latest.get('alice').game.view;
+  const seats = latest.get('alice').seats;
+  const [a, b] = ['Alice', 'Bob'].map(n => seats.findIndex(p => p.name === n));
+  if (v.marks[0][b] !== 'out' || v.marks[3][a] !== 'dup' || v.marks[3][b] !== 'dup') throw new Error(`chunkergories marks wrong: ${JSON.stringify(v.marks.slice(0, 4))}`);
+  if (v.totals[a] !== 3 || v.totals[b] !== 2) throw new Error(`chunkergories totals wrong: ${v.totals}`);
+  console.log('chunkergories ok', v.totals.join());
+}
+
+// Speed seats two, so the bots Bunco added step out first.
+for (const p of latest.get('alice').players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
+for (const id of ['speed', 'tile-rummy']) await playOut(id);
+
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 10) throw new Error(`expected 10 result events, got ${results.length}`);
+if (results.length !== 28) throw new Error(`expected 28 result events, got ${results.length}`);
+
+// Chips: every game paid places into the bank once, and each person heard their own balance.
+const paid = bank.calls.filter(c => c.fn === 'card_srv_pay').flatMap(c => c.p_items);
+if (new Set(paid.map(i => i.ref)).size !== paid.length) throw new Error('a payout was sent twice');
+if (paid.some(i => !['Alice', 'Bob', 'Dave'].includes(i.name))) throw new Error('only people get paid');
+if (!paid.filter(i => i.ref.startsWith('game:')).length) throw new Error('games should pay places');
+const lastAlice = chipEvents.filter(([n]) => n === 'alice').pop()?.[1];
+if (lastAlice !== balance('alice')) throw new Error(`Alice was told ${lastAlice}, the bank has ${balance('alice')}`);
+const before = [balance('alice'), balance('bob')];
+await call(alice, 'tip', { to: 'bob-00000000000000000000', amount: 5, reason: 'good-play' });
+await new Promise(r => setTimeout(r, 100));
+if (balance('alice') !== before[0] - 5 || balance('bob') !== before[1] + 5) throw new Error('a tip should move 5 chips in the bank');
+if (chipEvents.filter(([n]) => n === 'bob').pop()?.[1] !== balance('bob')) throw new Error('Bob should hear his balance after a tip');
+bank.balances.set('alice', 3);
+await new Promise(r => setTimeout(r, 3000));
+await call(alice, 'tip', { to: 'bob-00000000000000000000', amount: 5, reason: 'good-play' }).then(() => { throw new Error('tip with 3 chips allowed'); }, e => { if (!/Not enough/.test(e.message)) throw e; });
+console.log('chips ok:', paid.length, 'payouts');
+bankServer.close();
 alice.close(); bob.close(); server.kill();
 console.log('smoke ok');
 process.exit(0);

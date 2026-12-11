@@ -6,7 +6,7 @@ The server's `result` event carries `players[].stats`, one object per seat. The 
 
 | Stat | Type | Meaning |
 | --- | --- | --- |
-| `place` | number | Finishing place, 1 is best. Ties share a place. Optional, but games for 5+ players should send it so the top half gets XP. |
+| `place` | number | Finishing place, 1 is best. Ties share a place. Every game should send it: places 2 to 5 earn extra XP and 1 to 5 earn chips. |
 
 Each game's length (short, medium or long) is set in `cards/rewards/<game>.js`, not by the server.
 
@@ -76,4 +76,12 @@ Each game's length (short, medium or long) is set in `cards/rewards/<game>.js`, 
 | Stat | Type | Meaning |
 | --- | --- | --- |
 | `yachts` | number | Yachts scored |
+| `score` | number | Final score |
+
+## Chuggle
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `words` | number | Words that scored (found by nobody else) |
+| `longest` | string | Longest word that scored |
 | `score` | number | Final score |
