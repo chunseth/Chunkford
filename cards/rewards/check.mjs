@@ -1,7 +1,7 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
 import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS, openPack } from '../progress.js';
-import { describeReward, priceOf, isLegendary } from './catalog.js';
+import { describeReward, priceOf, isLegendary, LOCKED_GAMES, STORE_GAMES } from './catalog.js';
 import { tierOf } from './tiers.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
@@ -141,6 +141,8 @@ assert.equal(p.chips, 60);
 bank.chips += 100;
 assert.equal(await buy(p, 'games', 'bs'), 100);
 assert.ok(p.owned.games.includes('bs'));
+assert.ok(hostable(p).includes('bs'), 'a bought game can be hosted, like one from a level-up');
+for (const id of LOCKED_GAMES) assert.ok(priceOf('games', id) >= 100 && STORE_GAMES.find(g => g.id === id)?.name !== id, `${id} is in the shop with its own name`);
 assert.equal(p.chips, 60);
 assert.equal(priceOf('games', 'president'), 100);
 assert.ok(isLegendary({ kind: 'games', id: 'bs' }) && isLegendary({ kind: 'backs', id: 'holo' }) && isLegendary({ kind: 'dice', id: 'galaxy' }));

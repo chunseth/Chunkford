@@ -186,7 +186,6 @@ const ownedDice = () => [...STARTER_DICE, ...DICE_SKINS.filter(skin => profile.o
 const shopCatalog = { backs: CARD_BACKS, emotes: STORE_EMOTE_PACKS, dice: DICE_SKINS, games: STORE_GAMES };
 const SHOP_KIND_NAMES = { backs: 'Card back', emotes: 'Emoji set', dice: 'Dice skin', games: 'Game' };
 const dieFace = id => `<span class="die die-${id}" aria-hidden="true">${'<i></i>'.repeat(9)}</span>`;
-const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', speed: '⚡', nertz: '🏃', 'tile-rummy': '🀄' };
 const gameFace = item => `<span class="game-face" aria-hidden="true"><span class="rg">${GAME_ICONS[item.id] || '🃏'}</span><span class="game-name">${esc(item.name)}</span></span>`;
 let shopKind = 'backs';
 
@@ -611,7 +610,7 @@ function renderLobby() {
     const checked = game.id === room.gameId;
     const locked = host && !unlocked.has(game.id) && !checked;
     const seats = game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`;
-    const label = locked ? 'Level up to unlock' : game.available ? seats : `Seats ${game.max}. Too many at the table.`;
+    const label = locked ? 'Buy it in the shop or level up to unlock' : game.available ? seats : `Seats ${game.max}. Too many at the table.`;
     return `<label class="game-option ${checked ? 'on' : ''} ${locked ? 'locked' : ''} ${game.available ? '' : 'off'}" data-game="${game.id}" title="${label}">
       <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available || locked ? 'disabled' : ''}>
       <b>${game.name}</b><span class="sr">${label}</span>${locked ? '<i class="lock" aria-hidden="true">🔒</i>' : ''}</label>`;
@@ -1660,6 +1659,7 @@ const strip = $('#pack-strip');
 const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
 const SLICES = 16;
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀' };
 let tearState = null;
 
 // Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.

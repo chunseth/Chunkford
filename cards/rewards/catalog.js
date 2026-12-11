@@ -75,13 +75,10 @@ export const DICE_SKINS = [
   { id: 'galaxy', name: 'Galaxy', price: 100 }
 ];
 
-// Locked games in the store: 100 chips, or 150 for the big ones.
-const GAME_NAMES = {
-  president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk',
-  farkle: 'Farkle', yacht: 'Yacht', dutch: 'Dutch', speed: 'Speed', nertz: 'Nertz', 'tile-rummy': 'Tile Rummy'
-};
+// Every locked game is in the store: 100 chips, or 150 for the big ones. Buying one unlocks it just like a level-up.
+// A new locked game shows up here by itself once it's in LOCKED_GAMES and GAME_NAMES (further down).
 const BIG_GAMES = { nertz: 150, 'tile-rummy': 150 };
-export const STORE_GAMES = LOCKED_GAMES.map(id => ({ id, name: GAME_NAMES[id] || id, price: BIG_GAMES[id] }));
+export const STORE_GAMES = LOCKED_GAMES.map(id => ({ id, get name() { return GAME_NAMES[id] || id; }, price: BIG_GAMES[id] }));
 
 export const WAITING_GAMES = [
   { id: 'minesweeper', name: 'Minesweeper' }, { id: 'nonogram', name: 'Picture puzzles' }, { id: 'sudoku', name: 'Sudoku' }
@@ -108,6 +105,7 @@ export const priceOf = (kind, id) => {
   return item ? item.price ?? PRICES[kind] : undefined;
 };
 
+const GAME_NAMES = { president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk', farkle: 'Farkle', yacht: 'Yacht', dutch: 'Dutch' };
 const KIND_NAMES = { games: 'New game', titles: 'Name title', emotes: 'Emote pack', backs: 'Card back', dice: 'Dice skin', waiting: 'Waiting game' };
 
 // The rarest things in the app get the legendary reveal: every game, and the 100-chip card back and dice skin.
