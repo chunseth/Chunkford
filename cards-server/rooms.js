@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { games } from './games/index.js';
 import * as chips from './chips.js';
+import * as wordBank from './imposter-bank.js';
 
 const MAX_PLAYERS = 16;
 export const TIP_AMOUNTS = [5, 10, 25];
@@ -46,7 +47,14 @@ const BETS_OPEN = {
   'pass-the-chunk': state => state.chips.filter(c => c > 0).length > 2,
   bunco: state => state.round < 5,
   farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
-  yacht: state => state.cards.every(card => Object.keys(card).length < 9)
+  yacht: state => state.cards.every(card => Object.keys(card).length < 9),
+  imposter: state => state.phase === 'clue',
+  chunkergories: state => state.round < state.rounds,
+  chuggle: state => state.round < state.rounds,
+  chunknames: state => state.left.every(left => left > 2),
+  nertz: state => Math.max(...state.scores) < state.target * 0.6,
+  speed: state => state.hands.every((h, s) => h.length + state.stocks[s].length > 6),
+  'tile-rummy': state => state.racks.every(r => r.length > 4)
 };
 
 export class Room {
@@ -66,6 +74,8 @@ export class Room {
     this.betLog = [];
     this.timer = null;
     this.botCount = 0;
+    // Imposter words people suggested at this table that haven't been dealt yet: [{ word, by }].
+    this.wordIdeas = [];
     rooms.set(this.code, this);
   }
 
@@ -137,8 +147,12 @@ export class Room {
     if (!games[gameId]) throw new Error('Pick a game from the list.');
     if (!this.available(games[gameId])) throw new Error(`${games[gameId].name} seats ${games[gameId].maxPlayers}. Remove a player or bot first.`);
     this.gameId = gameId;
-    const targets = games[gameId].options?.target;
-    if (targets && targets.includes(Number(options.target))) this.options.target = Number(options.target);
+    // Each game lists the choices for its options (Spades' target score, Chunkergories' rounds).
+    for (const [key, choices] of Object.entries(games[gameId].options || {})) {
+      if (choices.includes(Number(options[key]))) this.options[key] = Number(options[key]);
+    }
+    // Games with their own settings (like Imposter's word list) keep them tidy themselves.
+    if (games[gameId].cleanOptions) this.options = { ...this.options, ...games[gameId].cleanOptions(options, this.options) };
     this.broadcast();
   }
 
@@ -186,6 +200,8 @@ export class Room {
   start(id) {
     this.requireHost(id);
     const engine = this.engine;
+    const problem = engine.checkOptions?.(this.options);
+    if (problem) throw new Error(problem);
     // Bring everyone who is here and not seated into the lobby list first.
     for (const member of this.members.values()) {
       if (!member.bot && member.connected && !this.players.includes(member.id) && this.players.length < MAX_PLAYERS) this.players.push(member.id);
@@ -201,11 +217,25 @@ export class Room {
     while (this.players.length < want) this.addBotUnchecked();
     this.seats = this.players.slice();
     this.liveId = this.gameId;
-    this.state = engine.setup(this.seats.length, this.options);
+    // Games where everyone moves at once (Chunkergories, Chuggle) need to know which seats bots play.
+    const botFlags = this.seats.map(id => Boolean(this.members.get(id)?.bot));
+    const bots = botFlags.map((bot, seat) => (bot ? seat : -1)).filter(seat => seat >= 0);
+    // Games that care who is a person (Chunknames gives the guessing turn to one) get their seats.
+    const people = botFlags.map((bot, seat) => (bot ? -1 : seat)).filter(seat => seat >= 0);
+    if (engine.id === 'imposter') {
+      const seatOfName = name => this.seats.findIndex(id => chips.nameKey(this.members.get(id)?.name) === chips.nameKey(name));
+      this.state = engine.setup(this.seats.length, { ...this.options, people }, { bots: botFlags,
+        ideas: this.wordIdeas.map(w => ({ word: w.word, seat: this.seats.indexOf(w.by) })),
+        library: wordBank.saved().map(w => ({ word: w.word, seat: seatOfName(w.by) })) });
+    } else {
+      this.state = engine.setup(this.seats.length, { ...this.options, people }, { bots });
+    }
+    if (this.state.dealt?.fresh) this.wordIdeas = this.wordIdeas.filter(w => w.word !== this.state.dealt.word);
     this.gameNo = (this.gameNo || 0) + 1;
     // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.
     this.gameKey = `${this.code}:${Date.now().toString(36)}:${this.gameNo}`;
     this.bets = new Map();
+    this.botNext = new Map();
     this.broadcast();
     this.schedule();
   }
@@ -270,8 +300,9 @@ export class Room {
     if (!this.playing) throw new Error('No game is running.');
     const seat = this.seats.indexOf(id);
     if (seat < 0) throw new Error("You're watching this game.");
-    this.live.apply(this.state, seat, action ?? {});
+    const out = this.live.apply(this.state, seat, action ?? {});
     this.afterMove();
+    return out;
   }
 
   afterMove() {
@@ -357,6 +388,8 @@ export class Room {
           act = () => engine.apply(state, call.seat, { type: 'call' });
         }
       }
+      // Bots in a game with no turns get a fresh reaction time once the pause ends.
+      if (engine.realtime) this.botClock?.clear();
       this.timer = setTimeout(() => {
         if (!this.playing || this.state !== state) return;
         try { act(); } catch (error) { console.error('pause step failed', error); engine.advance(state); }
@@ -364,6 +397,7 @@ export class Room {
       }, wait);
       return;
     }
+    if (engine.realtime) return this.scheduleRealtime();
     const member = this.members.get(this.seats[state.turn]);
     if (!member) return;
     let wait = null;
@@ -382,13 +416,91 @@ export class Room {
     }, wait);
   }
 
+  // Games with no turns (Nertz, Speed). Nertz sets each bot's pace itself; Speed bots use botDelay().
+  scheduleRealtime() {
+    return this.live.botPace ? this.schedulePaced() : this.scheduleClocked();
+  }
+
+  // Nertz: every bot runs on its own clock, and people who are away
+  // count as stuck so the table never waits on them.
+  schedulePaced() {
+    const { state } = this;
+    const engine = this.live;
+    const idle = this.seats.map((id, seat) => { const m = this.members.get(id); return m && !m.bot && !m.connected ? seat : -1; }).filter(seat => seat >= 0);
+    if (engine.presence(state, idle)) return this.afterMove();
+    const now = Date.now();
+    // A fresh round gives every bot a fresh start, so they don't all pounce at once.
+    if (this.botRound !== state.round) { this.botRound = state.round; this.botNext = new Map(); }
+    let next = null;
+    this.seats.forEach((id, seat) => {
+      if (!this.members.get(id)?.bot) return;
+      if (!this.botNext.has(seat)) this.botNext.set(seat, now + engine.botPace(state, seat, null) * SCALE);
+      if (next === null || this.botNext.get(seat) < this.botNext.get(next)) next = seat;
+    });
+    // With no bot due sooner, still wake for the end of a stall countdown.
+    const wake = engine.wakeAt?.(state);
+    if (wake && (next === null || wake < this.botNext.get(next))) {
+      this.timer = setTimeout(() => { if (this.playing && this.state === state) this.schedule(); }, Math.max(0, wake - now) + 20);
+      return;
+    }
+    if (next === null) return;
+    this.timer = setTimeout(() => {
+      if (!this.playing || this.state !== state || state.pause) return;
+      const action = engine.botAction(state, next);
+      try { if (action) engine.apply(state, next, action); }
+      catch (error) { if (process.env.DEBUG) console.error('bot move failed', error); }
+      this.botNext.set(next, Date.now() + engine.botPace(state, next, action) * SCALE);
+      this.afterMove();
+    }, Math.max(0, this.botNext.get(next) - now));
+  }
+
+  // Speed: bots (and people who stepped away) play on their own clocks.
+  // Each bot keeps its next play time across moves, so a fast person can't hold the bots back.
+  scheduleClocked() {
+    const { state } = this;
+    const engine = this.live;
+    const now = Date.now();
+    this.botClock ||= new Map();
+    let next = Infinity;
+    this.seats.forEach((id, seat) => {
+      const member = this.members.get(id);
+      if (!member) return;
+      const awayFor = member.connected ? -1 : now - member.awaySince;
+      if (!member.bot && awayFor < 0) return;
+      if (!member.bot && awayFor < AWAY_GRACE) { next = Math.min(next, now + AWAY_GRACE - awayFor); return; }
+      const key = `${this.gameNo}:${seat}`;
+      if (!this.botClock.has(key)) this.botClock.set(key, now + engine.botDelay() * SCALE);
+      next = Math.min(next, this.botClock.get(key));
+    });
+    if (next === Infinity) return;
+    this.timer = setTimeout(() => {
+      if (!this.playing || this.state !== state || state.pause) return;
+      const at = Date.now();
+      let moved = false;
+      for (const [key, when] of this.botClock) {
+        const [gameNo, seat] = key.split(':').map(Number);
+        if (gameNo !== this.gameNo) { this.botClock.delete(key); continue; }
+        const member = this.members.get(this.seats[seat]);
+        // Someone who came back plays for themselves again.
+        if (member && !member.bot && member.connected) { this.botClock.delete(key); continue; }
+        if (when > at + 5 || moved || state.over || state.pause) continue;
+        const action = engine.botAction(state, seat);
+        this.botClock.set(key, at + engine.botDelay() * SCALE);
+        if (!action) continue;
+        try { engine.apply(state, seat, action); moved = true; } catch (error) { console.error('bot move failed', error); }
+      }
+      if (moved) this.afterMove(); else this.schedule();
+    }, Math.max(0, next - now));
+  }
+
   lobby() {
     const engine = this.engine;
     return {
       code: this.code,
       hostId: this.hostId,
       gameId: this.gameId,
-      options: this.options,
+      // Custom words stay with the host, so nobody else sees the list.
+      options: { ...this.options, words: undefined, used: undefined, wordCount: this.options.words?.length || 0 },
       games: Object.values(games).map(g => ({ id: g.id, name: g.name, min: g.minPlayers, max: g.maxPlayers, options: g.options || {}, available: this.available(g) })),
       players: this.players.map(id => this.publicMember(id)),
       watchers: [...this.members.values()].filter(m => !m.bot && !this.players.includes(m.id)).map(m => this.publicMember(m.id)),
@@ -413,7 +525,7 @@ export class Room {
       if (member.bot || !member.connected) continue;
       const socket = this.io.sockets.sockets.get(member.socketId);
       if (!socket) continue;
-      socket.emit('room', { ...lobby, you: member.id, game: this.state ? this.gameFor(member) : null,
+      socket.emit('room', { ...lobby, you: member.id, customWords: member.id === this.hostId ? this.options.words || [] : null, game: this.state ? this.gameFor(member) : null,
         myBet: this.playing ? this.bets.get(member.id) || null : null,
         myBetResults: this.betLog.filter(b => b.id === member.id) });
     }
@@ -428,6 +540,21 @@ export class Room {
     const watching = this.followSeat(member);
     const view = this.live.view(this.state, -1);
     return { ...game, watching, view: { ...view, hand: this.live.view(this.state, watching).hand ?? null } };
+  }
+
+  // Someone suggests an Imposter word for a future round, once per game.
+  suggestWord(id, input) {
+    const member = this.members.get(id);
+    if (!member || member.bot) throw new Error('Join the table first.');
+    if (this.liveId !== 'imposter' && this.gameId !== 'imposter') throw new Error('Suggestions are for Imposter.');
+    if (this.playing && this.liveId === 'imposter') throw new Error('Suggest a word when this round ends.');
+    if (member.suggestedFor === this.gameNo) throw new Error('You already suggested a word this round.');
+    const word = clean(input, 30);
+    if (!/[\p{L}\p{N}]/u.test(word)) throw new Error('Type a word or short phrase.');
+    member.suggestedFor = this.gameNo;
+    if (!this.wordIdeas.some(w => w.word.toLowerCase() === word.toLowerCase())) this.wordIdeas.push({ word, by: id });
+    wordBank.add(word, member.name);
+    return { word };
   }
 
   emote(id, emoji) {
