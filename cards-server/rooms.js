@@ -48,7 +48,8 @@ const BETS_OPEN = {
   bunco: state => state.round < 5,
   farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
   yacht: state => state.cards.every(card => Object.keys(card).length < 9),
-  imposter: state => state.phase === 'clue'
+  imposter: state => state.phase === 'clue',
+  chunkergories: state => state.round < state.rounds
 };
 
 export class Room {
@@ -141,8 +142,10 @@ export class Room {
     if (!games[gameId]) throw new Error('Pick a game from the list.');
     if (!this.available(games[gameId])) throw new Error(`${games[gameId].name} seats ${games[gameId].maxPlayers}. Remove a player or bot first.`);
     this.gameId = gameId;
-    const targets = games[gameId].options?.target;
-    if (targets && targets.includes(Number(options.target))) this.options.target = Number(options.target);
+    // Each game lists the choices for its options (Spades' target score, Chunkergories' rounds).
+    for (const [key, choices] of Object.entries(games[gameId].options || {})) {
+      if (choices.includes(Number(options[key]))) this.options[key] = Number(options[key]);
+    }
     // Games with their own settings (like Imposter's word list) keep them tidy themselves.
     if (games[gameId].cleanOptions) this.options = { ...this.options, ...games[gameId].cleanOptions(options, this.options) };
     this.broadcast();
@@ -209,10 +212,17 @@ export class Room {
     while (this.players.length < want) this.addBotUnchecked();
     this.seats = this.players.slice();
     this.liveId = this.gameId;
-    const seatOfName = name => this.seats.findIndex(id => chips.nameKey(this.members.get(id)?.name) === chips.nameKey(name));
-    this.state = engine.setup(this.seats.length, this.options, { bots: this.seats.map(id => Boolean(this.members.get(id)?.bot)),
-      ideas: this.wordIdeas.map(w => ({ word: w.word, seat: this.seats.indexOf(w.by) })),
-      library: engine.id === 'imposter' ? wordBank.saved().map(w => ({ word: w.word, seat: seatOfName(w.by) })) : [] });
+    // Games where everyone moves at once (Chunkergories) need to know which seats bots play.
+    const botFlags = this.seats.map(id => Boolean(this.members.get(id)?.bot));
+    const bots = botFlags.map((bot, seat) => (bot ? seat : -1)).filter(seat => seat >= 0);
+    if (engine.id === 'imposter') {
+      const seatOfName = name => this.seats.findIndex(id => chips.nameKey(this.members.get(id)?.name) === chips.nameKey(name));
+      this.state = engine.setup(this.seats.length, this.options, { bots: botFlags,
+        ideas: this.wordIdeas.map(w => ({ word: w.word, seat: this.seats.indexOf(w.by) })),
+        library: wordBank.saved().map(w => ({ word: w.word, seat: seatOfName(w.by) })) });
+    } else {
+      this.state = engine.setup(this.seats.length, this.options, { bots });
+    }
     if (this.state.dealt?.fresh) this.wordIdeas = this.wordIdeas.filter(w => w.word !== this.state.dealt.word);
     this.gameNo = (this.gameNo || 0) + 1;
     // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.

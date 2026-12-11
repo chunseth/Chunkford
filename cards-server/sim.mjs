@@ -71,3 +71,48 @@ console.log('chunk start ok');
   if (!s.over || s.result.stats[0].calledDutch !== true) throw new Error('dutch should end after one more turn each');
   console.log('dutch rules ok');
 }
+
+// Chunkergories: same letter and list for everyone, matches score nothing, other players vote out bad answers.
+{
+  const { sameKey, fitsLetter, markAnswers } = await import('./games/chunkergories.js');
+  const { CATEGORIES, LETTERS, firstLetter } = await import('./games/chunkergories-lists.js');
+  if (!fitsLetter('The Rock', 'R') || !fitsLetter('an Owl', 'O') || !fitsLetter('Éclair', 'E') || fitsLetter('Rock', 'T')) throw new Error('chunkergories letter check wrong');
+  if (sameKey('The Apples!') !== sameKey('apple') || sameKey('Dogs') !== sameKey('dog') || sameKey('Bus') === sameKey('Bu')) throw new Error('chunkergories matching wrong');
+  if (CATEGORIES.length < 50) throw new Error('chunkergories needs at least 50 categories for 5 rounds');
+  for (const cat of CATEGORIES) for (const [letter, words] of Object.entries(cat.byLetter)) {
+    if (words.some(w => firstLetter(w) !== letter)) throw new Error(`chunkergories bot word filed under the wrong letter in ${cat.name}`);
+  }
+  if (new Set(CATEGORIES.map(c => c.name)).size !== CATEGORIES.length) throw new Error('chunkergories has a repeated category');
+  const k = games.chunkergories;
+  const s = k.setup(5, { rounds: 3 }, { bots: [3, 4] });
+  if (s.rounds !== 3 || s.cats.length !== 10 || !LETTERS.includes(s.letter)) throw new Error('chunkergories setup wrong');
+  const L = s.letter;
+  const sheet = words => s.cats.map((_, c) => words[c] ?? '');
+  k.apply(s, 0, { type: 'answers', answers: sheet([`${L}aaa`, `${L}bbb`, `Q${L}`, `${L}ddd`]) });
+  k.apply(s, 1, { type: 'answers', answers: sheet([`the ${L}aaa`, `${L}xyz`, '', `${L}ddd!`]) });
+  k.apply(s, 2, { type: 'answers', answers: sheet([`${L}zzz`, `${L}yyy`]) });
+  if (k.view(s, 1).sheets || k.view(s, 1).mine[1] !== `${L}xyz`) throw new Error('chunkergories should hide other lists while writing');
+  k.apply(s, 0, { type: 'done' }); k.apply(s, 1, { type: 'done' });
+  if (s.pause.ms < 5000) throw new Error('chunkergories closed early before everyone was done');
+  k.apply(s, 2, { type: 'done' });
+  if (s.pause.ms > 5000) throw new Error('chunkergories should close early once every person is done');
+  for (const seat of [3, 4]) s.answers[seat] = s.answers[seat].map(() => '');
+  k.advance(s);
+  for (const seat of [3, 4]) if (s.answers[seat].some(a => a && !fitsLetter(a, L))) throw new Error('a bot answered with the wrong letter');
+  s.answers[3] = sheet([]); s.answers[4] = sheet([]);
+  // Two of the other people vote out seat 2's second answer; one vote on seat 1's isn't enough.
+  k.apply(s, 0, { type: 'vote', cat: 1, target: 2 });
+  k.apply(s, 1, { type: 'vote', cat: 1, target: 2 });
+  k.apply(s, 0, { type: 'vote', cat: 1, target: 1 });
+  let refused = false;
+  try { k.apply(s, 0, { type: 'vote', cat: 0, target: 0 }); } catch { refused = true; }
+  if (!refused) throw new Error('chunkergories let someone vote out their own answer');
+  const m = markAnswers(s);
+  const want = [['dup', 'dup', 'ok'], ['ok', 'ok', 'out'], ['letter', 'blank', 'blank'], ['dup', 'dup', 'blank']];
+  for (let c = 0; c < 4; c++) for (let seat = 0; seat < 3; seat++) if (m[c][seat] !== want[c][seat]) throw new Error(`chunkergories mark for category ${c} seat ${seat} is ${m[c][seat]}, wanted ${want[c][seat]}`);
+  k.advance(s);
+  if (s.roundPoints.join() !== '1,1,1,0,0' || s.phase !== 'scores') throw new Error(`chunkergories round points wrong: ${s.roundPoints}`);
+  k.advance(s);
+  if (s.round !== 2 || s.letter === L || s.cats.some(c => s.usedCats.indexOf(c) < 10)) throw new Error('chunkergories round 2 should bring a new letter and new categories');
+  console.log('chunkergories rules ok');
+}

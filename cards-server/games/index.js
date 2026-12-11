@@ -10,5 +10,6 @@ import farkle from './farkle.js';
 import yacht from './yacht.js';
 import dutch from './dutch.js';
 import imposter from './imposter.js';
+import chunkergories from './chunkergories.js';
 
-export const games = Object.fromEntries([chunk, spades, president, ohHell, bs, liarsDice, bunco, passTheChunk, farkle, yacht, dutch, imposter].map(game => [game.id, game]));
+export const games = Object.fromEntries([chunk, spades, president, ohHell, bs, liarsDice, bunco, passTheChunk, farkle, yacht, dutch, imposter, chunkergories].map(game => [game.id, game]));

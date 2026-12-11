@@ -114,6 +114,7 @@ async function checkSpectator() {
 }
 
 let spectator = null;
+const wordActs = new Set();
 async function playOut(gameId) {
   await call(alice, 'room:game', { gameId, options: { target: 200 } });
   await call(alice, 'room:start');
@@ -127,6 +128,21 @@ async function playOut(gameId) {
       if (!room?.playing || !g) continue;
       const v = g.view;
       let action;
+      if (gameId === 'chunkergories') {
+        // Both people write at once and press done; Alice votes out Bob's first answer.
+        const step = `${name}:${g.gameNo}:${v.round}:${v.phase}`;
+        if (v.phase === 'write' && v.sheets) throw new Error('chunkergories showed lists while writing');
+        if (v.phase === 'write' && !wordActs.has(step)) {
+          wordActs.add(step);
+          const answers = v.cats.map((_, c) => (c < 3 ? `${v.letter}${name}${c}` : c === 3 ? `the ${v.letter}same` : ''));
+          await call(s, 'game:act', { action: { type: 'done', answers } });
+        } else if (v.phase === 'review' && !wordActs.has(step)) {
+          wordActs.add(step);
+          if (name === 'alice') await call(s, 'game:act', { action: { type: 'vote', cat: 0, target: room.seats.findIndex(p => p.name === 'Bob') } });
+          await call(s, 'game:act', { action: { type: 'reviewed' } });
+        }
+        continue;
+      }
       if (gameId === 'bs') {
         if (v.myTurn) action = { type: 'play', cards: [v.hand[0]] };
         else if (v.canCall && !v.allowed) action = { type: Math.random() < 0.2 ? 'call' : 'allow' };
@@ -170,10 +186,22 @@ await playOut('chunk');
 for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'bunco']) await playOut(id);
 // Bunco filled the table to four with bots.
 if (latest.get('alice').seats.length !== 4) throw new Error('bunco should seat 4');
+// Chunkergories: two rounds' worth of checks with the bots Bunco left at the table.
+await call(alice, 'room:game', { gameId: 'chunkergories', options: { rounds: 1 } });
+if (latest.get('alice').options.rounds !== 1 || latest.get('alice').options.target !== 200) throw new Error('chunkergories rounds should not touch the target score');
+await playOut('chunkergories');
+{
+  const v = latest.get('alice').game.view;
+  const seats = latest.get('alice').seats;
+  const [a, b] = ['Alice', 'Bob'].map(n => seats.findIndex(p => p.name === n));
+  if (v.marks[0][b] !== 'out' || v.marks[3][a] !== 'dup' || v.marks[3][b] !== 'dup') throw new Error(`chunkergories marks wrong: ${JSON.stringify(v.marks.slice(0, 4))}`);
+  if (v.totals[a] !== 3 || v.totals[b] !== 2) throw new Error(`chunkergories totals wrong: ${v.totals}`);
+  console.log('chunkergories ok', v.totals.join());
+}
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 20) throw new Error(`expected 20 result events, got ${results.length}`);
+if (results.length !== 22) throw new Error(`expected 22 result events, got ${results.length}`);
 
 // Chips: every game paid places into the bank once, and each person heard their own balance.
 const paid = bank.calls.filter(c => c.fn === 'card_srv_pay').flatMap(c => c.p_items);

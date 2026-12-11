@@ -131,6 +131,18 @@ export const RULES = {
       'If the table catches the imposter, the imposter gets <b>one guess</b> at the word. A right guess steals the win.',
       'With <b>decoy word</b> on, the imposter gets a different word from the same category and doesn’t know they’re the imposter. The host can also type the table’s own custom words.'
     ]
+  },
+  chunkergories: {
+    name: 'Chunkergories',
+    goal: 'Score the most points by thinking of answers nobody else does.',
+    steps: [
+      'Each round everyone gets the same <b>letter</b> and the same list of <b>10 categories</b>. You have two minutes to write one answer per category that starts with that letter.',
+      'A leading “the”, “a” or “an” doesn’t count, so “The Rock” works for R.',
+      'Press <b>I’m done</b> when you’ve written all you can. Once everyone is done the list closes early.',
+      'Then every answer is shown. Tap 👎 on any answer that doesn’t fit its category. If more than half of the other players vote it out, it scores nothing.',
+      'Each answer that starts with the letter, isn’t voted out and doesn’t <b>match</b> anyone else’s scores 1 point. Matching answers score nothing for everyone who wrote them.',
+      'Play 1, 3 or 5 rounds. Most points wins.'
+    ]
   }
 };
 
