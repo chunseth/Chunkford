@@ -1347,7 +1347,7 @@ const scoreLine = scores => scores.map((score, seat) => ({ score, seat })).sort(
 
 function renderOhHell(v, myTurn, watching) {
   const bidText = seat => (v.bids[seat] === null ? (v.phase === 'bid' ? 'bidding…' : '') : `Bid ${v.bids[seat]} · took ${v.tricks[seat]}`);
-  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${bidText(seat)}${seat === v.dealer ? ' · dealer' : ''}`);
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${bidText(seat)}${seat === v.dealer ? ' · dealer' : ''}`));
   const trumpName = SUIT[v.trump].name;
   $('#center').innerHTML = `<div class="pile-row">
       <div class="trump"><span class="pile-note">Trump</span>${cardHTML(v.trumpCard, { small: true })}</div>
@@ -1369,7 +1369,7 @@ function renderOhHell(v, myTurn, watching) {
 
 let bsTimer = null;
 function renderBS(v, myTurn, watching) {
-  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.handSizes[seat]} card${v.handSizes[seat] === 1 ? '' : 's'}`);
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.handSizes[seat]} card${v.handSizes[seat] === 1 ? '' : 's'}`));
   const claim = v.claim;
   const reveal = v.reveal;
   $('#center').innerHTML = `<div class="pile-row">
@@ -2018,7 +2018,7 @@ function renderLiarsDice(v, myTurn, watching) {
 
 function renderPassTheChunk(v, myTurn) {
   const chips = n => (n ? `${'●'.repeat(Math.min(n, 6))}${n > 6 ? ` ${n}` : ''}` : 'no chips');
-  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, chips(v.chips[seat]));
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, chips(v.chips[seat])));
   const l = v.last;
   const OUT = d => (d <= 2 ? '← left' : d <= 4 ? 'right →' : d === 5 ? 'middle' : 'keep');
   $('#center').innerHTML = `<div class="pile-row">
@@ -2082,7 +2082,7 @@ function flyChip(from, to, delay) {
 
 function renderFarkle(v, myTurn) {
   const me = room.game.seat;
-  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`);
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`));
   resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.roll.join()}:${v.turnPoints}`);
   const live = myTurn && !v.paused;
   const sel = [...diceSel].sort((a, b) => a - b);
