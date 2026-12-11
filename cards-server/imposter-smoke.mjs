@@ -2,6 +2,7 @@
 // Checks the custom word list stays with the host, the secret word reaches the right people,
 // clue rules, voting, the caught imposter's guess, decoy mode and a tie.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { io } from 'socket.io-client';
 
 // With "Any category", the family's names and pets come up in about 1 round in 10.
@@ -15,10 +16,46 @@ import { io } from 'socket.io-client';
   const pets = game.setup(4, { category: 'Family pets', decoy: true });
   if (!FAMILY['Family pets'].includes(pets.word) || !FAMILY['Family pets'].includes(pets.decoy) || pets.word === pets.decoy) throw new Error('family pets round');
   console.log('imposter words ok: family share', family / 5000);
+
+  // With suggested words waiting: about 10% family, 60% suggested, 30% everyday, and whoever
+  // suggested the word is never the imposter for it.
+  const ideas = [{ word: 'Grandpa’s truck', seat: 2 }, { word: 'snow day', seat: -1 }];
+  const library = [{ word: 'Saved word', seat: 1 }];
+  const seen = { family: 0, suggested: 0, everyday: 0 };
+  for (let i = 0; i < 5000; i++) {
+    const st = game.setup(4, { category: 'Mixed', decoy: i % 2 === 0 }, { ideas, library });
+    const kind = FAMILY[st.category] ? 'family' : st.category === 'Your words' ? 'suggested' : 'everyday';
+    seen[kind]++;
+    if (kind === 'suggested') {
+      if (!['Grandpa’s truck', 'snow day'].includes(st.word)) throw new Error('this table’s new words come before saved ones');
+      if (st.word === 'Grandpa’s truck' && st.imposter === 2) throw new Error('the suggester was made the imposter');
+      if (st.decoy === st.word) throw new Error('decoy same as word');
+    }
+  }
+  const share = k => seen[k] / 5000;
+  if (Math.abs(share('family') - 0.1) > 0.03 || Math.abs(share('suggested') - 0.6) > 0.04 || Math.abs(share('everyday') - 0.3) > 0.04) throw new Error(`shares ${JSON.stringify(seen)}`);
+  console.log('imposter suggestions ok:', JSON.stringify(seen));
 }
 
+// A stand-in for the Supabase functions: one saved word to start, and a record of words saved.
+const savedWords = [];
+const bankServer = createServer((req, res) => {
+  let body = '';
+  req.on('data', c => { body += c; });
+  req.on('end', () => {
+    const fn = req.url.split('/').pop();
+    const a = JSON.parse(body || '{}');
+    const send = out => { res.writeHead(a.p_secret === 'smoke-secret' ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(out)); };
+    if (fn === 'card_srv_imposter_words') return send([{ word: 'Saved word', by: 'Zed' }]);
+    if (fn === 'card_srv_imposter_add') { savedWords.push([a.p_word, a.p_name]); return send(null); }
+    send({});
+  });
+}).listen(0);
+await new Promise(r => bankServer.once('listening', r));
+
 const port = 3998;
-const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02', CHIPS_SECRET: '' }, stdio: 'inherit' });
+const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02', CHIPS_SECRET: 'smoke-secret',
+  SUPABASE_URL: `http://localhost:${bankServer.address().port}` }, stdio: 'inherit' });
 await new Promise(r => setTimeout(r, 600));
 const connect = id => io(`http://localhost:${port}`, { auth: { id }, transports: ['websocket'] });
 const call = (s, event, payload) => new Promise((resolve, reject) => s.emit(event, payload, res => (res.ok ? resolve(res) : reject(new Error(`${event}: ${res.error}`)))));
@@ -116,6 +153,15 @@ await until(() => results.length === 3, 'results');
 if (results.some(r => r.winners.length !== 1 || r.winners[0] !== imp.id || !/guessed the word/.test(r.summary))) throw new Error(`game 1 result ${JSON.stringify(results[0])}`);
 console.log('imposter game 1 ok: caught, guessed', secret);
 
+// End of the round: everyone may suggest one word for later, or skip. Words are saved to the bank.
+await call(alice.s, 'imposter:suggest', { word: '  Uncle  Jon’s   boat ' });
+await refuse(call(alice.s, 'imposter:suggest', { word: 'again' }), /already suggested/);
+await refuse(call(bob.s, 'imposter:suggest', { word: '!!!' }), /word or short phrase/);
+await call(bob.s, 'imposter:suggest', { word: 'pickleball' });
+await wait(100);
+if (JSON.stringify(savedWords) !== JSON.stringify([['Uncle Jon’s boat', 'Alice'], ['pickleball', 'Bob']])) throw new Error(`saved ${JSON.stringify(savedWords)}`);
+console.log('imposter suggest ok');
+
 // Game 2: decoy mode and a three-way tie, so the imposter gets away.
 ({ imp } = await playRound({ decoy: true, voteFor: p => (seatOf(p) + 1) % 3 }));
 await until(() => view(alice).reveal === 'end', 'tie reveal');
@@ -129,6 +175,7 @@ await call(alice.s, 'room:game', { gameId: 'imposter', options: { category: 'Foo
 for (const p of [bob, carol]) { await call(p.s, 'room:leave'); }
 await call(alice.s, 'room:start');
 await until(() => alice.room.seats.length === 3 && alice.room.seats.filter(s => s.bot).length === 2, 'bots seated');
+await refuse(call(alice.s, 'imposter:suggest', { word: 'mid game' }), /round ends/);
 for (let i = 0; i < 400 && alice.room.playing; i++) {
   const v = view(alice);
   if (v.turn === seatOf(alice) && v.phase === 'clue') await call(alice.s, 'game:act', { action: { type: 'clue', word: `word${v.clues[seatOf(alice)].length}` } });
@@ -140,5 +187,6 @@ if (alice.room.playing) throw new Error('game with bots did not finish');
 console.log('imposter game 3 ok: with bots,', alice.room.history[0].winners.join(' & '), alice.room.history[0].summary);
 for (const p of people) p.s.close();
 server.kill();
+bankServer.close();
 console.log('imposter smoke ok');
 process.exit(0);

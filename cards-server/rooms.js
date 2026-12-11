@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { games } from './games/index.js';
 import * as chips from './chips.js';
+import * as wordBank from './imposter-bank.js';
 
 const MAX_PLAYERS = 16;
 export const TIP_AMOUNTS = [5, 10, 25];
@@ -67,6 +68,8 @@ export class Room {
     this.betLog = [];
     this.timer = null;
     this.botCount = 0;
+    // Imposter words people suggested at this table that haven't been dealt yet: [{ word, by }].
+    this.wordIdeas = [];
     rooms.set(this.code, this);
   }
 
@@ -206,7 +209,11 @@ export class Room {
     while (this.players.length < want) this.addBotUnchecked();
     this.seats = this.players.slice();
     this.liveId = this.gameId;
-    this.state = engine.setup(this.seats.length, this.options, { bots: this.seats.map(id => Boolean(this.members.get(id)?.bot)) });
+    const seatOfName = name => this.seats.findIndex(id => chips.nameKey(this.members.get(id)?.name) === chips.nameKey(name));
+    this.state = engine.setup(this.seats.length, this.options, { bots: this.seats.map(id => Boolean(this.members.get(id)?.bot)),
+      ideas: this.wordIdeas.map(w => ({ word: w.word, seat: this.seats.indexOf(w.by) })),
+      library: engine.id === 'imposter' ? wordBank.saved().map(w => ({ word: w.word, seat: seatOfName(w.by) })) : [] });
+    if (this.state.dealt?.fresh) this.wordIdeas = this.wordIdeas.filter(w => w.word !== this.state.dealt.word);
     this.gameNo = (this.gameNo || 0) + 1;
     // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.
     this.gameKey = `${this.code}:${Date.now().toString(36)}:${this.gameNo}`;
@@ -434,6 +441,21 @@ export class Room {
     const watching = this.followSeat(member);
     const view = this.live.view(this.state, -1);
     return { ...game, watching, view: { ...view, hand: this.live.view(this.state, watching).hand ?? null } };
+  }
+
+  // Someone suggests an Imposter word for a future round, once per game.
+  suggestWord(id, input) {
+    const member = this.members.get(id);
+    if (!member || member.bot) throw new Error('Join the table first.');
+    if (this.liveId !== 'imposter' && this.gameId !== 'imposter') throw new Error('Suggestions are for Imposter.');
+    if (this.playing && this.liveId === 'imposter') throw new Error('Suggest a word when this round ends.');
+    if (member.suggestedFor === this.gameNo) throw new Error('You already suggested a word this round.');
+    const word = clean(input, 30);
+    if (!/[\p{L}\p{N}]/u.test(word)) throw new Error('Type a word or short phrase.');
+    member.suggestedFor = this.gameNo;
+    if (!this.wordIdeas.some(w => w.word.toLowerCase() === word.toLowerCase())) this.wordIdeas.push({ word, by: id });
+    wordBank.add(word, member.name);
+    return { word };
   }
 
   emote(id, emoji) {

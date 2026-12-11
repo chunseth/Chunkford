@@ -1,4 +1,4 @@
-import { WORDS, FAMILY_WORDS, EVERYDAY_WORDS, FAMILY_SHARE, VAGUE_CLUES } from './imposter-words.js';
+import { WORDS, FAMILY_WORDS, EVERYDAY_WORDS, FAMILY_SHARE, SUGGESTED_SHARE, VAGUE_CLUES } from './imposter-words.js';
 
 // Imposter: everyone gets the same secret word except one imposter, who only knows the category
 // (or, in decoy mode, gets a related word and doesn't know they're the imposter). Players take
@@ -8,6 +8,7 @@ import { WORDS, FAMILY_WORDS, EVERYDAY_WORDS, FAMILY_SHARE, VAGUE_CLUES } from '
 
 export const CUSTOM = 'Custom';
 export const MIXED = 'Mixed';
+export const SUGGESTED = 'Your words';
 const ROUNDS = [1, 2, 3];
 const MAX_CUSTOM = 200;
 const RECENT = 30;
@@ -32,18 +33,38 @@ export function parseWords(input) {
   return out;
 }
 
+// A word players suggested: this table's new ones first, then saved ones. Each is { word, seat },
+// where seat is who suggested it if they're at the table (-1 if not).
+function suggested(ideas, library, recent) {
+  const fresh = list => list.filter(w => w.word && !recent.has(norm(w.word)));
+  const from = fresh(ideas).length ? fresh(ideas) : fresh(library);
+  if (!from.length) return null;
+  const pickd = pick(from);
+  const seen = new Set();
+  const words = [...ideas, ...library].filter(w => w.word && !seen.has(norm(w.word)) && seen.add(norm(w.word))).map(w => ({ word: w.word, hints: [] }));
+  return { category: SUGGESTED, secret: { word: pickd.word, hints: [] }, words, seat: pickd.seat ?? -1, fresh: ideas.includes(pickd) };
+}
+
 // Picks the secret word, skipping this table's recent words where it can. Returns the word and
 // its category's list (the decoy and the bots' guesses come from the same list).
-function deal(options, recent) {
+function deal(options, recent, ideas = [], library = []) {
   let groups;
   if (options.category === CUSTOM) groups = { [CUSTOM]: (options.words || []).map(word => ({ word, hints: [] })) };
   else if (WORDS[options.category]) groups = { [options.category]: WORDS[options.category] };
-  // Any category: the family's words come up about one round in ten, everyday words the rest.
-  else groups = Object.keys(FAMILY_WORDS).length && Math.random() < FAMILY_SHARE ? FAMILY_WORDS : EVERYDAY_WORDS;
+  else {
+    // Any category: family words about 1 round in 10, then suggested words, then everyday words.
+    const roll = Math.random();
+    if (Object.keys(FAMILY_WORDS).length && roll < FAMILY_SHARE) groups = FAMILY_WORDS;
+    else {
+      const idea = roll < FAMILY_SHARE + SUGGESTED_SHARE ? suggested(ideas, library, recent) : null;
+      if (idea) return idea;
+      groups = EVERYDAY_WORDS;
+    }
+  }
   const all = Object.entries(groups).flatMap(([category, words]) => words.map(w => ({ category, w })));
   const fresh = all.filter(({ w }) => !recent.has(norm(w.word)));
   const { category, w } = pick(fresh.length ? fresh : all);
-  return { category, secret: w, words: groups[category] };
+  return { category, secret: w, words: groups[category], seat: -1, fresh: false };
 }
 
 const seatsFrom = (state, from) => Array.from({ length: state.n }, (_, i) => (from + i) % state.n);
@@ -96,19 +117,24 @@ export default {
   },
 
   // options.used remembers this table's recent words so they don't come straight back.
-  setup(n, options = {}, { bots = [] } = {}) {
+  // ideas and library are suggested words ({ word, seat }): this table's new ones and saved ones.
+  setup(n, options = {}, { bots = [], ideas = [], library = [] } = {}) {
     const settings = this.cleanOptions({}, options);
-    const { category, secret, words } = deal(settings, new Set((options.used || []).map(norm)));
-    const decoy = settings.decoy ? pick(words.filter(w => w.word !== secret.word)).word : null;
+    const { category, secret, words, seat: suggester, fresh } = deal(settings, new Set((options.used || []).map(norm)), ideas, library);
+    const others = words.filter(w => norm(w.word) !== norm(secret.word));
+    // A suggested word with nothing else suggested borrows a decoy from the everyday lists.
+    const decoy = settings.decoy ? pick(others.length ? others : Object.values(EVERYDAY_WORDS).flat()).word : null;
     if (Array.isArray(options.used)) {
       options.used.push(secret.word);
       options.used.splice(0, Math.max(0, options.used.length - RECENT));
     } else options.used = [secret.word];
-    const imposter = Math.floor(Math.random() * n);
+    // Whoever suggested the word already knows it, so they're never the imposter for it.
+    const imposter = pick(seatsFrom({ n }, 0).filter(seat => seat !== suggester));
     // The imposter never goes first: opening with no word is too hard.
     const start = pick(seatsFrom({ n }, 0).filter(seat => seat !== imposter));
     return {
       n, category, pool: words, word: secret.word, decoy, imposter, start,
+      dealt: { word: secret.word, fresh },
       bots: seatsFrom({ n }, 0).map(seat => Boolean(bots[seat])),
       rounds: settings.rounds, clueRound: 1, phase: 'clue', turn: start,
       clues: Array.from({ length: n }, () => []), votes: Array(n).fill(null),

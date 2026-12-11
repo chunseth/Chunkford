@@ -31,3 +31,13 @@
 .cr .imp-votes .button{min-height:42px;padding:6px 12px;font-size:.9rem}
 .opponents .seat:has(.seat-info){max-width:190px}
 .opponents .seat-info{overflow-wrap:anywhere}
+
+.imp-suggest{display:grid;gap:6px;width:100%;margin:2px 0 4px;text-align:left}
+.imp-suggest[hidden],.imp-suggest [hidden]{display:none}
+.imp-suggest .field{gap:4px;font-size:.84rem}
+.imp-suggest .field input{min-height:44px}
+.imp-suggest-buttons{display:flex;gap:6px}
+.cr .imp-suggest-buttons .button{flex:1;min-height:42px;padding:5px;font-size:.86rem}
+.imp-suggest .hint{margin:0;font-size:.82rem}
+.imp-suggest .hint:empty{display:none}
+#result-dialog .imp-suggest{grid-column:1/-1}

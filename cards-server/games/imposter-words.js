@@ -14,6 +14,10 @@ export const FAMILY = {
   'Family pets': ['Bapse', 'Kewpie', 'Rory', 'Charlotte', 'Shoyu', 'Ookie', 'Odette', 'Moco', 'Loco', 'Jammie', 'Jelly', 'Sienna']
 };
 export const FAMILY_SHARE = 0.1;
+// Words players suggested at the end of a round (this table's first, then saved ones) fill
+// SUGGESTED_SHARE of "Any category" rounds when there are any; everyday words fill the rest.
+// So with suggestions waiting: 10% family, 60% suggested, 30% everyday.
+export const SUGGESTED_SHARE = 0.6;
 
 export const EVERYDAY = {
   Food: [

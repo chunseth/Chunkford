@@ -186,6 +186,51 @@ export function renderTable(v, myTurn, watching) {
   $('#score-strip').innerHTML = `<p>${v.phase === 'clue' ? `Clue round <b>${v.clueRound}</b> of ${v.rounds}` : v.phase === 'vote' ? 'Voting' : v.phase === 'guess' ? 'Last chance' : 'Round over'} · ${esc(categoryName(v.category))}${v.decoyMode ? ' · decoy word on' : ''}</p>`;
 }
 
+/* ---------- End of a round: suggest a word ---------- */
+
+// Adds "suggest a word for a future round" to the result dialog after an Imposter round.
+// Everyone can type one word or phrase, or skip. Suggestions are saved for future games.
+export function renderResult() {
+  const room = app.room();
+  let box = $('#imp-suggest');
+  if (!box) {
+    box = document.createElement('form');
+    box.id = 'imp-suggest';
+    box.className = 'imp-suggest';
+    box.noValidate = true;
+    box.innerHTML = `<label class="field"><span>Suggest a word for a future round</span>
+        <input id="imp-suggest-word" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="A word or short phrase" enterkeyhint="send"></label>
+      <div class="imp-suggest-buttons"><button class="button primary" type="submit">Add word</button><button class="button ghost" type="button" id="imp-suggest-skip">Skip</button></div>
+      <p class="hint" id="imp-suggest-note" role="status"></p>`;
+    $('#result-dialog .cr-actions').before(box);
+    const done = text => {
+      box.querySelector('label').hidden = true;
+      box.querySelector('.imp-suggest-buttons').hidden = true;
+      $('#imp-suggest-note').textContent = text;
+    };
+    $('#imp-suggest-skip').addEventListener('click', () => { box.hidden = true; });
+    box.addEventListener('submit', async event => {
+      event.preventDefault();
+      const word = $('#imp-suggest-word').value.trim();
+      if (!word) { $('#imp-suggest-word').focus(); return; }
+      const button = box.querySelector('button[type=submit]');
+      button.disabled = true;
+      try {
+        const res = await app.call('imposter:suggest', { word });
+        done(`Added “${res.word}”. It may come up in a future round.`);
+      } catch (error) { $('#imp-suggest-note').textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+  }
+  const show = room.game?.id === 'imposter';
+  box.hidden = !show;
+  if (!show) return;
+  box.querySelector('label').hidden = false;
+  box.querySelector('.imp-suggest-buttons').hidden = false;
+  $('#imp-suggest-word').value = '';
+  $('#imp-suggest-note').textContent = '';
+}
+
 // helpers: room(), isHost(), call(), act(), status(), playerChip(), seatOrder(), setPrompt(), mySeat()
 export function setup(helpers) {
   app = helpers;

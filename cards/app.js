@@ -1643,6 +1643,7 @@ function maybeShowResult() {
     ${earned.levelUp ? `<p class="level-up">Level ${earned.level}! ${earned.rewards.length === 1 ? 'You got a card pack.' : `You got ${earned.rewards.length} card packs.`}</p>` : ''}` : '';
   $('#result-badges').innerHTML = (earned?.badges || []).map(b => `<p class="new-badge"><b>New badge: ${esc(b.name)}</b> ${esc(b.text)}</p>`).join('');
   pageResultBadges({ reset: true });
+  imposter.renderResult();
   $('#again').hidden = !isHost();
   $('#to-lobby').textContent = isHost() ? 'Change game' : 'Back to lobby';
   $('#result-dialog').showModal();
