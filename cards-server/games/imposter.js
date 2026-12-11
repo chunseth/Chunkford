@@ -86,7 +86,8 @@ function finish(state) {
   state.result = {
     winners,
     points: seatsFrom(state, 0).map(seat => (winners.includes(seat) ? 1 : 0)),
-    stats: seatsFrom(state, 0).map(seat => ({ place: winners.includes(seat) ? 1 : 0, imposter: seat === state.imposter, caught: seat === state.imposter && state.caught })),
+    stats: seatsFrom(state, 0).map(seat => ({ place: winners.includes(seat) ? 1 : 0, imposter: seat === state.imposter, caught: seat === state.imposter && state.caught,
+      votedRight: state.caught && state.votes[seat] === state.imposter, wronglyAccused: state.accused === seat && seat !== state.imposter })),
     summary: !state.caught ? 'fooled the table' : state.guessRight ? 'got caught but guessed the word' : 'caught the imposter'
   };
 }
