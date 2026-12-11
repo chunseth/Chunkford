@@ -678,6 +678,11 @@ function renderGameChoices() {
       <span class="sr">Locked.</span><i class="lock" aria-hidden="true">🔒</i></li>`).join('');
 }
 
+// Remember whether the last input was a tap or a key, so focus moved by code (the game card after the
+// game picker closes, the page after hosting) only shows a ring for keyboard users.
+addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'pointer'; }, true);
+addEventListener('keydown', () => { document.documentElement.dataset.input = 'keys'; }, true);
+
 $('#choose-game').addEventListener('click', () => {
   if (!isHost()) return;
   renderGameChoices();
