@@ -555,7 +555,9 @@ export class Room {
     if (emoji !== 'GG' && !isEmoji(emoji)) return;
     const now = Date.now();
     const member = this.members.get(id);
-    if (!member || now - (member.lastEmote || 0) < 1500) return;
+    // Spectators get a reaction bar to tap as often as they like, so they wait a lot less between reactions.
+    const gap = this.playing && !this.seats?.includes(id) ? 250 : 1500;
+    if (!member || now - (member.lastEmote || 0) < gap) return;
     member.lastEmote = now;
     this.io.to(this.code).emit('emote', { from: id, emoji });
   }
