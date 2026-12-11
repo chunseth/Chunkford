@@ -1,8 +1,8 @@
 // Everything a player can own: games, name titles, emote packs, card backs and dice skins.
 // Cosmetics can be bought in the store or rolled on level-up. Games and titles only come from level-ups.
 
-// Free for everyone. Every other game starts locked, and only the host needs it.
-export const FREE_GAMES = ['chunk', 'spades'];
+// Free for everyone (Imposter is a family party game, so it's free too). Every other game starts locked, and only the host needs it.
+export const FREE_GAMES = ['chunk', 'spades', 'imposter'];
 export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht', 'dutch'];
 
 export const TITLES = [

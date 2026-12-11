@@ -3,6 +3,7 @@ import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
+import * as imposter from './imposter.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -600,7 +601,7 @@ function renderLobby() {
   $('#add-bot').hidden = !host;
   $('#add-bot').disabled = room.players.length >= Math.max(...room.games.map(game => game.max));
 
-  // Only Chunk and Spades are free to host; the rest unlock as the host levels up.
+  // Chunk, Spades and Imposter are free to host; the rest unlock as the host levels up.
   const unlocked = new Set(hostable(profile));
   $('#game-options').innerHTML = room.games.map(game => {
     const checked = game.id === room.gameId;
@@ -621,6 +622,7 @@ function renderLobby() {
   const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
   const lockedCount = host ? room.games.filter(game => !unlocked.has(game.id)).length : 0;
   $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
+  imposter.renderSettings();
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
   if ($('#lobby-details').open) renderLobbyDetails();
@@ -708,7 +710,7 @@ const viewSeat = () => (room.game.seat >= 0 ? room.game.seat : room.game.watchin
 function seatOrder() {
   // Seats around the table, starting with the player after you (or after the player you watch).
   // Dice games have no hand to follow, so spectators see every player up top.
-  if (room.game.seat < 0 && (DICE_GAMES.has(room.game.id) || room.game.id === 'dutch')) return room.seats.map((_, i) => i);
+  if (room.game.seat < 0 && (DICE_GAMES.has(room.game.id) || OPEN_TABLE.has(room.game.id))) return room.seats.map((_, i) => i);
   const me = viewSeat();
   return room.seats.map((_, i) => (me + 1 + i) % room.seats.length).filter(i => i !== me);
 }
@@ -734,13 +736,13 @@ function renderTable() {
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
-    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch };
+    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch, imposter: imposter.renderTable };
   $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
   if (DICE_GAMES.has(game.id)) startThrow(`${game.gameNo}:${v.rollNo}`);
   renderers[game.id](v, myTurn, watching);
   renderWatchers();
-  if (DICE_GAMES.has(game.id) || game.id === 'dutch') {
-    // Dice games and Dutch show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
+  if (DICE_GAMES.has(game.id) || OPEN_TABLE.has(game.id)) {
+    // Dice games, Dutch and Imposter show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
     if (watching) renderSpectate({ follow: false });
     if (game.id !== 'dutch') $('#hand').classList.toggle('my-turn', myTurn);
     const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
@@ -1202,6 +1204,8 @@ const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
 /* ---------- Dice games ---------- */
 
 const DICE_GAMES = new Set(['liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht']);
+// Games that draw their own table with no hand of cards to follow.
+const OPEN_TABLE = new Set(['dutch', 'imposter']);
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const FACE_WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 const facesWord = (count, face) => `${COUNT_WORD[count] || count} ${face}${count === 1 ? '' : 's'}`;
@@ -1512,6 +1516,8 @@ $('#actions').addEventListener('submit', event => {
   button.disabled = true;
   act({ type: 'bid', bid: Number($('#bid').value) }).finally(() => { button.disabled = false; });
 });
+imposter.setup({ room: () => room, isHost, call, act, status, playerChip, seatOrder, setPrompt, mySeat: () => room.game.seat });
+
 function showRules(id) {
   $('#rules-title').textContent = `How to play ${RULES[id]?.name || ''}`.trim();
   $('#rules-body').innerHTML = rulesHTML(id);
