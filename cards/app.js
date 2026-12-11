@@ -752,7 +752,9 @@ function playerChip(seat, extra = '') {
 }
 
 // Games where the whole table is on show and there's no hand to follow.
-const SHARED_TABLE = new Set(['dutch', 'imposter', 'chunkergories']);
+const SHARED_TABLE = new Set(['dutch', 'imposter', 'chunkergories', 'chuggle']);
+// Of those, games where the hand area never lights up for your turn.
+const NO_TURN_GLOW = new Set(['dutch', 'chunkergories']);
 
 function renderTable() {
   const { game } = room;
@@ -763,17 +765,16 @@ function renderTable() {
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
-    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch, imposter: imposter.renderTable,
+    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch, imposter: imposter.renderTable, chuggle: renderChuggle,
     chunkergories: () => renderChunkergories({ room, $, esc, playerChip, act, setPrompt, scoreLine }) };
   $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
   if (DICE_GAMES.has(game.id)) startThrow(`${game.gameNo}:${v.rollNo}`);
   renderers[game.id](v, myTurn, watching);
   renderWatchers();
   if (DICE_GAMES.has(game.id) || SHARED_TABLE.has(game.id)) {
-    // Dice games, Dutch, Imposter and Chunkergories show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
+    // Dice games, Dutch and the word games show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
     if (watching) renderSpectate({ follow: false });
-    // Imposter's clue box sits where the hand goes, so it still lights up on your turn.
-    if (!SHARED_TABLE.has(game.id) || game.id === 'imposter') $('#hand').classList.toggle('my-turn', myTurn);
+    if (!NO_TURN_GLOW.has(game.id)) $('#hand').classList.toggle('my-turn', myTurn);
     const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
     if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
     delete $('#prompt').dataset.keep;
@@ -1229,6 +1230,201 @@ $('#actions').addEventListener('click', event => {
 });
 
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
+
+/* ---------- Chuggle ---------- */
+
+// Trace touching letters with a finger or the mouse (or tap them one by one, then tap the last one again),
+// or type the word and press Enter. The grid is only rebuilt when the board changes, so a trace in progress
+// survives the updates that arrive while you play.
+const chug = { key: '', path: [], typed: [], tracing: false, dragged: false, endsAt: 0, timer: null };
+const chugTile = face => face.toLowerCase();
+const chugWord = (board, path) => path.map(i => chugTile(board[i])).join('');
+const chugNear = (size, a, b) => a !== b && Math.abs(Math.floor(a / size) - Math.floor(b / size)) <= 1 && Math.abs((a % size) - (b % size)) <= 1;
+
+// The tiles that spell word on the board, so typed words light up too.
+function chugPath(board, word) {
+  const size = Math.sqrt(board.length);
+  const tiles = board.map(chugTile);
+  const used = new Set();
+  const walk = (i, at, path) => {
+    if (!word.startsWith(tiles[i], at)) return null;
+    path.push(i); used.add(i);
+    if (at + tiles[i].length === word.length) return path;
+    for (let j = 0; j < board.length; j++) if (!used.has(j) && chugNear(size, i, j)) { const found = walk(j, at + tiles[i].length, path); if (found) return found; }
+    path.pop(); used.delete(i);
+    return null;
+  };
+  for (let i = 0; i < board.length && word; i++) { const found = walk(i, 0, []); if (found) return found; }
+  return [];
+}
+
+const chugPoints = n => (n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : n === 7 ? 5 : 11);
+const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+function renderChuggle(v, myTurn, watching) {
+  const me = room.game.seat;
+  const playing = v.phase === 'play';
+  const board = playing ? v.board : v.review?.board || v.board;
+  const key = `${room.game.gameNo}:${v.round}:${v.phase}`;
+  const fresh = chug.key !== key || !$('#center .chug');
+  if (fresh) Object.assign(chug, { key, path: [], typed: [], tracing: false });
+
+  $('#opponents').innerHTML = seatOrder().map(seat => {
+    const extra = playing ? `${v.counts[seat]} word${v.counts[seat] === 1 ? '' : 's'}` : `${v.scores[seat]} pts${v.review ? ` · +${v.review.roundPoints[seat]}` : ''}`;
+    return playerChip(seat, extra);
+  }).join('');
+
+  if (fresh) {
+    $('#center').innerHTML = `<div class="chug ${playing ? '' : 'done'}">
+      <p class="chug-clock"><span id="chug-time" class="countdown"></span> <small id="chug-when"></small></p>
+      <div class="chug-grid" style="--size:${v.size}" role="group" aria-label="Letter grid">
+        ${board.map((face, i) => `<button type="button" class="chug-tile" data-tile="${i}" ${playing && !watching ? '' : 'disabled'} aria-label="${esc(face)}">${esc(face)}</button>`).join('')}
+      </div>
+      <p class="chug-word" id="chug-word" aria-live="polite"></p>
+      ${playing ? '' : `<div class="chug-review" id="chug-review"></div>`}
+    </div>`;
+    $('#actions').innerHTML = playing && !watching ? `<form id="chug-form" class="chug-form" autocomplete="off">
+        <label class="sr" for="chug-input">Type a word</label>
+        <input id="chug-input" name="word" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="25" placeholder="Type or trace a word">
+        <button type="submit" class="button primary">Enter</button>
+      </form>` : '';
+    if (playing && !watching && matchMedia('(pointer: fine)').matches) queueMicrotask(() => $('#chug-input')?.focus());
+  }
+  chugPaint(board);
+
+  // The clock counts down on this device between updates from the server.
+  chug.endsAt = Date.now() + v.msLeft;
+  $('#chug-when').textContent = playing ? `left in round ${v.round} of ${v.rounds}` : v.phase === 'over' ? '' : v.round < v.rounds ? 'until the next round' : 'until final scores';
+  clearInterval(chug.timer);
+  const tick = () => { const el = $('#chug-time'); if (!el) return clearInterval(chug.timer); el.textContent = v.phase === 'over' ? 'Final' : clock(chug.endsAt - Date.now()); el.classList.toggle('low', playing && chug.endsAt - Date.now() < 20000); };
+  tick();
+  if (v.phase !== 'over') chug.timer = setInterval(tick, 250);
+
+  if (playing) {
+    const mine = (v.mine || []).slice().reverse();
+    const pts = mine.reduce((s, x) => s + x.pts, 0);
+    $('#hand').innerHTML = watching
+      ? '<p class="hint">You’re watching. You’ll get a seat in the next game.</p>'
+      : mine.length ? `<ul class="chug-found" aria-label="Your words">${mine.map(x => `<li>${esc(x.w.toUpperCase())}<small>${x.pts}</small></li>`).join('')}</ul>`
+        : '<p class="hint">Your words show up here.</p>';
+    if (!watching) setPrompt(mine.length ? `${mine.length} word${mine.length === 1 ? '' : 's'}, ${pts} point${pts === 1 ? '' : 's'} if nobody else finds them.` : `Words need ${v.minLen}+ letters. A word someone else also finds scores nothing.`);
+  } else {
+    const r = v.review;
+    const order = room.seats.map((_, seat) => seat).sort((a, b) => r.roundPoints[b] - r.roundPoints[a]);
+    $('#chug-review').innerHTML = `<h3>Round ${r.round} results</h3><ol>${order.map(seat => `<li class="${seat === me ? 'mine' : ''}"><b>${esc(seatName(seat))} +${r.roundPoints[seat]}</b>
+        <span>${r.words[seat].map(x => (x.shared ? `<s title="Someone else found it too">${esc(x.w)}</s>` : `${esc(x.w)}<sup>${x.pts}</sup>`)).join(' ') || '<i>no words</i>'}</span></li>`).join('')}</ol>
+      ${r.missed.length ? `<p class="hint">Nobody found: ${r.missed.map(esc).join(', ')} (${r.total} words on the board)</p>` : ''}`;
+    $('#hand').innerHTML = '';
+    if (v.phase !== 'over') setPrompt(v.round < v.rounds ? `Round ${v.round} done. A new grid is coming.` : 'That was the last round.');
+  }
+  $('#score-strip').innerHTML = `<p>Round <b>${v.round}</b> of ${v.rounds} · ${v.size}×${v.size}</p><p>${scoreLine(v.scores)}</p>`;
+}
+
+function chugPaint(board) {
+  const word = chugWord(board, chug.path);
+  const lit = chug.path.length ? chug.path : chug.typed;
+  document.querySelectorAll('.chug-tile').forEach(el => {
+    const i = Number(el.dataset.tile);
+    const at = lit.indexOf(i);
+    el.classList.toggle('on', at >= 0);
+    el.classList.toggle('last', at >= 0 && at === lit.length - 1);
+  });
+  const out = $('#chug-word');
+  if (out) out.textContent = word.toUpperCase();
+}
+
+function chugSubmit(word) {
+  const v = room?.game?.view;
+  if (!v || v.phase !== 'play' || room.game.seat < 0) return;
+  word = word.toLowerCase().replace(/[^a-z]/g, '');
+  const path = chug.path.length ? chug.path.slice() : chugPath(v.board, word);
+  chug.path = [];
+  chug.typed = [];
+  chugPaint(v.board);
+  if (!word) return;
+  if (word.length < v.minLen) return chugFlash(path, 'bad', `Words need at least ${v.minLen} letters.`);
+  call('game:act', { action: { type: 'word', word } })
+    .then(() => chugFlash(path, 'good', `${word.toUpperCase()} +${chugPoints(word.length)}`))
+    .catch(error => chugFlash(path, 'bad', error.message));
+}
+
+function chugFlash(path, kind, text) {
+  status(text, kind === 'bad' ? 'error' : '');
+  for (const i of path) {
+    const el = document.querySelector(`.chug-tile[data-tile="${i}"]`);
+    if (!el) continue;
+    el.classList.remove('good', 'bad');
+    void el.offsetWidth;
+    el.classList.add(kind);
+    setTimeout(() => el.classList.remove(kind), 450);
+  }
+}
+
+// The tile under the pointer, only when it's near the tile's middle, so diagonal swipes don't clip a neighbor.
+function chugTileAt(x, y) {
+  const el = document.elementFromPoint(x, y)?.closest('.chug-tile');
+  if (!el) return null;
+  const box = el.getBoundingClientRect();
+  const dx = x - (box.left + box.width / 2), dy = y - (box.top + box.height / 2);
+  return Math.hypot(dx, dy) <= box.width * 0.42 ? Number(el.dataset.tile) : null;
+}
+
+$('#center').addEventListener('pointerdown', event => {
+  const el = event.target.closest('.chug-tile');
+  const v = room?.game?.view;
+  if (!el || el.disabled || room.game.id !== 'chuggle' || v.phase !== 'play') return;
+  event.preventDefault();
+  const i = Number(el.dataset.tile);
+  const size = Math.sqrt(v.board.length);
+  const last = chug.path[chug.path.length - 1];
+  if (chug.path.length && i === last) return chugSubmit(chugWord(v.board, chug.path));
+  if (chug.path.length && chugNear(size, last, i) && !chug.path.includes(i)) chug.path.push(i);
+  else chug.path = [i];
+  const input = $('#chug-input');
+  if (input) input.value = '';
+  chug.typed = [];
+  Object.assign(chug, { tracing: true, dragged: false });
+  // Touch screens hold the pointer on the first tile; let go so the swipe can reach the others.
+  if (el.hasPointerCapture?.(event.pointerId)) el.releasePointerCapture(event.pointerId);
+  chugPaint(v.board);
+});
+window.addEventListener('pointermove', event => {
+  if (!chug.tracing || room?.game?.id !== 'chuggle') return;
+  const v = room.game.view;
+  const i = chugTileAt(event.clientX, event.clientY);
+  if (i === null) return;
+  const size = Math.sqrt(v.board.length);
+  const last = chug.path[chug.path.length - 1];
+  if (i === chug.path[chug.path.length - 2]) chug.path.pop();
+  else if (chugNear(size, last, i) && !chug.path.includes(i)) chug.path.push(i);
+  else return;
+  chug.dragged = true;
+  chugPaint(v.board);
+});
+window.addEventListener('pointerup', () => {
+  if (!chug.tracing) return;
+  chug.tracing = false;
+  const v = room?.game?.view;
+  if (chug.dragged && chug.path.length > 1 && v) chugSubmit(chugWord(v.board, chug.path));
+});
+window.addEventListener('pointercancel', () => { chug.tracing = false; });
+$('#actions').addEventListener('input', event => {
+  if (event.target.id !== 'chug-input') return;
+  const v = room.game.view;
+  // Light up the typed word on the grid, without counting it as a traced path.
+  chug.path = [];
+  chug.typed = chugPath(v.board, event.target.value.toLowerCase().replace(/[^a-z]/g, ''));
+  chugPaint(v.board);
+});
+$('#actions').addEventListener('submit', event => {
+  if (event.target.id !== 'chug-form') return;
+  event.preventDefault();
+  const input = $('#chug-input');
+  const traced = chug.path.length ? chugWord(room.game.view.board, chug.path) : '';
+  const word = input.value || traced;
+  input.value = '';
+  chugSubmit(word);
+});
 
 /* ---------- Dice games ---------- */
 
@@ -1690,7 +1886,7 @@ const strip = $('#pack-strip');
 const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
 const SLICES = 16;
-const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀' };
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', chuggle: '🔠' };
 let tearState = null;
 
 // Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.

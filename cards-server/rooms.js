@@ -49,7 +49,8 @@ const BETS_OPEN = {
   farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
   yacht: state => state.cards.every(card => Object.keys(card).length < 9),
   imposter: state => state.phase === 'clue',
-  chunkergories: state => state.round < state.rounds
+  chunkergories: state => state.round < state.rounds,
+  chuggle: state => state.round < state.rounds
 };
 
 export class Room {
@@ -212,7 +213,7 @@ export class Room {
     while (this.players.length < want) this.addBotUnchecked();
     this.seats = this.players.slice();
     this.liveId = this.gameId;
-    // Games where everyone moves at once (Chunkergories) need to know which seats bots play.
+    // Games where everyone moves at once (Chunkergories, Chuggle) need to know which seats bots play.
     const botFlags = this.seats.map(id => Boolean(this.members.get(id)?.bot));
     const bots = botFlags.map((bot, seat) => (bot ? seat : -1)).filter(seat => seat >= 0);
     if (engine.id === 'imposter') {

@@ -2,7 +2,7 @@
 
 Socket.io server for the Card Room page at `/cards/`. It holds the tables in memory (up to 16 players each), deals and checks every move, and runs the bots.
 
-Games live in `games/`: Chunk, Spades, President, Oh Hell, BS and Dutch, the dice games Liar’s Dice, Bunco, Pass the Chunk, Farkle and Yacht (shared helpers in `dice.js`), and the word games Imposter and Chunkergories. Imposter keeps its word list in `games/imposter-words.js` and Chunkergories its categories in `chunkergories-lists.js`: edit those files to add or change words. Each one exports `setup`, `legalActions`, `apply`, `botAction` and `view`. A game can also export `cleanOptions` and `checkOptions`, for its own lobby settings (Imposter's word list); `advance`, for pauses between tricks and hands; `botCall`, for BS’s call window; `seatsFor(n)`, to fill the table to a size it needs (Bunco seats tables of four); and `botDelay(state, peopleSeats)`, to speed up bots nobody is watching. `setup` gets the bot seats as a third argument (`{ bots }`, a list of seat numbers), for games like Chunkergories where everyone moves at once and each phase is a timed `pause`. Imposter gets `bots` as one true or false per seat, with its word ideas.
+Games live in `games/`: Chunk, Spades, President, Oh Hell, BS and Dutch, the dice games Liar’s Dice, Bunco, Pass the Chunk, Farkle and Yacht (shared helpers in `dice.js`), and the word games Imposter, Chunkergories and Chuggle (its word list is `words/enable.txt`). Imposter keeps its word list in `games/imposter-words.js` and Chunkergories its categories in `chunkergories-lists.js`: edit those files to add or change words. Each one exports `setup`, `legalActions`, `apply`, `botAction` and `view`. A game can also export `cleanOptions` and `checkOptions`, for its own lobby settings (Imposter's word list); `advance`, for pauses between tricks and hands; `botCall`, for BS’s call window; `seatsFor(n)`, to fill the table to a size it needs (Bunco seats tables of four); and `botDelay(state, peopleSeats)`, to speed up bots nobody is watching. `setup` gets the bot seats as a third argument (`{ bots }`, a list of seat numbers), for games like Chunkergories where everyone moves at once and each phase is a timed `pause`. Imposter gets `bots` as one true or false per seat, with its word ideas.
 
 ## Run it locally
 
@@ -14,7 +14,9 @@ npm start          # listens on :3002
 
 Then serve the site from the repo root on `localhost` (for example `npx http-server -p 8080`) and open `http://localhost:8080/cards/`. On localhost the page talks to `http://localhost:3002`. Add `?server=<url>` to point it at any other server.
 
-`npm test` plays hundreds of bot-only games of each game, then has two clients play every game against a real server.
+`npm test` plays hundreds of bot-only games of each game, then has two clients play every game against a real server. `chuggle-check.mjs` checks Chuggle's word rules and has three people and two bots play it on a real server.
+
+Chuggle checks words against the ENABLE word list in `words/enable.txt` (public domain; see `words/README.md`).
 
 ## Deploy on Render
 
