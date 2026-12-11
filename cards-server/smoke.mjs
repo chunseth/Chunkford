@@ -150,6 +150,15 @@ async function playOut(gameId) {
         try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn|nothing/.test(e.message)) throw e; }
         continue;
       }
+      if (gameId === 'chunknames') {
+        // Alice and Bob sit first, so they give the clues and see the key; bots fill in as guessers.
+        if (!v.key || v.myTeam !== g.seat % 2) throw new Error('chunknames clue givers should see the key');
+        if (v.canClue) action = { type: 'clue', word: 'quokka', count: 1 };
+        else if (v.canGuess) action = { type: 'guess', index: v.uncovered.indexOf(false) };
+        else continue;
+        try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn/.test(e.message)) throw e; }
+        continue;
+      }
       if (v.turn !== g.seat) continue;
       if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
       else if (gameId === 'bunco' || gameId === 'pass-the-chunk') action = { type: 'roll' };
@@ -183,7 +192,7 @@ await playOut('chunk');
   await call(spectator.dave, 'room:leave');
   spectator.dave.close();
 }
-for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'bunco']) await playOut(id);
+for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'chunknames', 'bunco']) await playOut(id);
 // Bunco filled the table to four with bots.
 if (latest.get('alice').seats.length !== 4) throw new Error('bunco should seat 4');
 // Chunkergories: two rounds' worth of checks with the bots Bunco left at the table.
@@ -201,7 +210,7 @@ await playOut('chunkergories');
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 22) throw new Error(`expected 22 result events, got ${results.length}`);
+if (results.length !== 24) throw new Error(`expected 24 result events, got ${results.length}`);
 
 // Chips: every game paid places into the bank once, and each person heard their own balance.
 const paid = bank.calls.filter(c => c.fn === 'card_srv_pay').flatMap(c => c.p_items);

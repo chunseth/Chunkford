@@ -154,6 +154,17 @@ export const RULES = {
       'Words need 3 letters (4 on the 5×5 grid) and have to be in the word list. Your words stay secret until time runs out.',
       'Then a word that <b>more than one player</b> found scores nothing. The rest score by length: 3–4 letters 1, 5 letters 2, 6 letters 3, 7 letters 5, and 8 or more 11.'
     ]
+  },
+  chunknames: {
+    name: 'Chunknames',
+    goal: 'Lead your team to all its words on the board before the other team finds theirs.',
+    steps: [
+      'Players split into <b>Orange</b> and <b>Teal</b> by alternating seats. The first player on each team is the <b>clue giver</b> and sees the key: which of the 25 words are Orange, Teal, blank, and the one <b>trap word</b>.',
+      'On your team’s turn, the clue giver types <b>one word and a number</b>, like “Ocean 2”, to point at that many of the team’s words. The clue can’t be a word on the board.',
+      'Teammates then tap words one at a time. They can make up to the number <b>plus one</b> guesses, and can stop after the first.',
+      'Tap a blank or the other team’s word and your turn ends (and theirs gets closer). Tap the <b>trap word</b> and your team loses on the spot.',
+      'The team that starts has 9 words and the other has 8. Find all of yours first to win.'
+    ]
   }
 };
 

@@ -50,7 +50,8 @@ const BETS_OPEN = {
   yacht: state => state.cards.every(card => Object.keys(card).length < 9),
   imposter: state => state.phase === 'clue',
   chunkergories: state => state.round < state.rounds,
-  chuggle: state => state.round < state.rounds
+  chuggle: state => state.round < state.rounds,
+  chunknames: state => state.left.every(left => left > 2)
 };
 
 export class Room {
@@ -216,13 +217,15 @@ export class Room {
     // Games where everyone moves at once (Chunkergories, Chuggle) need to know which seats bots play.
     const botFlags = this.seats.map(id => Boolean(this.members.get(id)?.bot));
     const bots = botFlags.map((bot, seat) => (bot ? seat : -1)).filter(seat => seat >= 0);
+    // Games that care who is a person (Chunknames gives the guessing turn to one) get their seats.
+    const people = botFlags.map((bot, seat) => (bot ? -1 : seat)).filter(seat => seat >= 0);
     if (engine.id === 'imposter') {
       const seatOfName = name => this.seats.findIndex(id => chips.nameKey(this.members.get(id)?.name) === chips.nameKey(name));
-      this.state = engine.setup(this.seats.length, this.options, { bots: botFlags,
+      this.state = engine.setup(this.seats.length, { ...this.options, people }, { bots: botFlags,
         ideas: this.wordIdeas.map(w => ({ word: w.word, seat: this.seats.indexOf(w.by) })),
         library: wordBank.saved().map(w => ({ word: w.word, seat: seatOfName(w.by) })) });
     } else {
-      this.state = engine.setup(this.seats.length, this.options, { bots });
+      this.state = engine.setup(this.seats.length, { ...this.options, people }, { bots });
     }
     if (this.state.dealt?.fresh) this.wordIdeas = this.wordIdeas.filter(w => w.word !== this.state.dealt.word);
     this.gameNo = (this.gameNo || 0) + 1;
