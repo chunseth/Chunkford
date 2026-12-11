@@ -496,6 +496,7 @@ $('#room-form').addEventListener('submit', async event => {
 
 /* ---------- Lobby ---------- */
 
+const MAX_LOBBY = 20; // Matches MAX_PLAYERS in cards-server/rooms.js.
 const isHost = () => room && room.hostId === room.you;
 const memberName = id => [...(room.players || []), ...(room.watchers || []), ...(room.seats || [])].find(p => p.id === id);
 
@@ -504,9 +505,9 @@ function renderLobby() {
   const current = room.games.find(game => game.id === room.gameId);
   $('#lobby-code').textContent = room.code;
   $('#copy-link').setAttribute('aria-label', `Copy invite link for table ${room.code}`);
-  $('#player-count').textContent = `${room.players.length} / ${current.max}`;
-  // Show at most six seats' worth of tiles so big games don't push Start off screen; the count shows the real limit.
-  const openSeats = Math.max(0, Math.min(current.max, 6) - room.players.length);
+  $('#player-count').textContent = `${room.players.length} / ${MAX_LOBBY}`;
+  // Everyone who joins gets a tile; the list scrolls once it outgrows the column.
+  const openSeats = Math.max(0, current.min - room.players.length);
   $('#players').innerHTML = room.players.map((player, index) => {
     const manage = host && room.players.length > 1;
     const tag = player.id === room.hostId ? 'Host' : player.bot ? 'Bot' : !player.connected ? 'Away' : '';
@@ -522,17 +523,14 @@ function renderLobby() {
   $('#add-bot').hidden = !host;
   $('#add-bot').disabled = room.players.length >= Math.max(...room.games.map(game => game.max));
 
-  // Only Chunk and Spades are free to host; the rest unlock as the host levels up.
-  const unlocked = new Set(hostable(profile));
-  $('#game-options').innerHTML = room.games.map(game => {
-    const checked = game.id === room.gameId;
-    const locked = host && !unlocked.has(game.id) && !checked;
-    const seats = game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`;
-    const label = locked ? 'Level up to unlock' : game.available ? seats : `Seats ${game.max}. Too many at the table.`;
-    return `<label class="game-option ${checked ? 'on' : ''} ${locked ? 'locked' : ''} ${game.available ? '' : 'off'}" data-game="${game.id}" title="${label}">
-      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available || locked ? 'disabled' : ''}>
-      <b>${game.name}</b><span class="sr">${label}</span>${locked ? '<i class="lock" aria-hidden="true">🔒</i>' : ''}</label>`;
-  }).join('');
+  $('#current-game-icon').dataset.game = current.id;
+  $('#current-game-name').textContent = current.name;
+  $('#current-game-seats').textContent = seatsText(current);
+  $('#choose-game').disabled = !host;
+  $('#choose-game').setAttribute('aria-label', host ? `Game: ${current.name}. Change game` : `Game: ${current.name}`);
+  $('#choose-game-cue').hidden = !host;
+  if (!host) $('#game-dialog').close();
+  else if ($('#game-dialog').open) renderGameChoices();
   const targets = current.options.target;
   $('#target-field').hidden = !targets;
   if (targets) {
@@ -541,13 +539,42 @@ function renderLobby() {
   }
   const bots = Math.max(0, current.min - room.players.length);
   const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
-  const lockedCount = host ? room.games.filter(game => !unlocked.has(game.id)).length : 0;
+  const lockedCount = host ? lockedGames().length : 0;
   $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
   if ($('#lobby-details').open) renderLobbyDetails();
   if ($('#seat-dialog').open) renderSeatActions();
 }
+
+const seatsText = game => (game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`);
+// Only Chunk and Spades are free to host; the rest unlock as the host levels up. The picked game always counts as open.
+const isUnlocked = game => game.id === room.gameId || hostable(profile).includes(game.id);
+const lockedGames = () => room.games.filter(game => !isUnlocked(game));
+
+function renderGameChoices() {
+  $('#game-options').innerHTML = room.games.filter(isUnlocked).map(game => {
+    const checked = game.id === room.gameId;
+    const note = game.available ? seatsText(game) : `Seats ${game.max}. Too many at the table.`;
+    return `<label class="game-option ${checked ? 'on' : ''} ${game.available ? '' : 'off'}">
+      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${game.available ? '' : 'disabled'}>
+      <span class="game-icon" data-game="${game.id}" aria-hidden="true"></span>
+      <span class="game-option-text"><b>${esc(game.name)}</b><small>${note}</small></span></label>`;
+  }).join('');
+  const locked = lockedGames();
+  $('#locked-section').hidden = !locked.length;
+  $('#locked-games').innerHTML = locked.map(game => `<li class="game-option locked">
+      <span class="game-icon" data-game="${game.id}" aria-hidden="true"></span>
+      <span class="game-option-text"><b>${esc(game.name)}</b><small>${seatsText(game)}</small></span>
+      <span class="sr">Locked.</span><i class="lock" aria-hidden="true">🔒</i></li>`).join('');
+}
+
+$('#choose-game').addEventListener('click', () => {
+  if (!isHost()) return;
+  renderGameChoices();
+  $('#game-dialog').showModal();
+  ($('#game-options input:checked') || $('#game-options input:not(:disabled)'))?.focus();
+});
 
 function renderLobbyDetails(reset = false) {
   const scores = $('#lobby-details').dataset.kind === 'scores';
@@ -594,7 +621,10 @@ $('#seat-dialog').addEventListener('click', event => {
   const request = button.dataset.move ? call('room:move', { target, direction: Number(button.dataset.move) }) : call('room:remove', { target });
   request.catch(error => status(error.message, 'error'));
 });
-$('#game-options').addEventListener('change', event => call('room:game', { gameId: event.target.value, options: room.options }).catch(error => status(error.message, 'error')));
+$('#game-options').addEventListener('change', event => {
+  $('#game-dialog').close();
+  call('room:game', { gameId: event.target.value, options: room.options }).catch(error => status(error.message, 'error'));
+});
 $('#target').addEventListener('change', event => call('room:game', { gameId: room.gameId, options: { target: Number(event.target.value) } }).catch(error => status(error.message, 'error')));
 $('#add-bot').addEventListener('click', () => call('room:bot').catch(error => status(error.message, 'error')));
 $('#start').addEventListener('click', () => call('room:start').catch(error => status(error.message, 'error')));
@@ -1331,7 +1361,7 @@ function render() {
   const atTable = Boolean(room?.playing || pendingResult);
   if (atTable) {
     selectTab('play');
-    for (const id of ['lobby-details', 'seat-dialog']) $(`#${id}`).close();
+    for (const id of ['lobby-details', 'seat-dialog', 'game-dialog']) $(`#${id}`).close();
   } else {
     for (const id of ['reaction-dialog', 'suit-dialog', 'rules-dialog']) $(`#${id}`).close();
   }

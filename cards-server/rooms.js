@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { games } from './games/index.js';
 
-const MAX_PLAYERS = 16;
+const MAX_PLAYERS = 20;
 // TIME_SCALE lets tests run bots and pauses faster.
 const SCALE = Number(process.env.TIME_SCALE) || 1;
 const BOT_DELAY = 750 * SCALE;

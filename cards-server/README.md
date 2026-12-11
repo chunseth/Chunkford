@@ -1,6 +1,6 @@
 # Card room server
 
-Socket.io server for the Card Room page at `/cards/`. It holds the tables in memory (up to 16 players each), deals and checks every move, and runs the bots.
+Socket.io server for the Card Room page at `/cards/`. It holds the tables in memory (up to 20 players each), deals and checks every move, and runs the bots.
 
 Games live in `games/`: Chunk, Spades, President, Oh Hell and BS. Each one exports `setup`, `legalActions`, `apply`, `botAction` and `view`. A game can also export `advance`, for pauses between tricks and hands, and `botCall`, for BS's call window.
 
