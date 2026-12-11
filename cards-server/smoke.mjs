@@ -70,7 +70,9 @@ for (let i = 0; i < 4; i++) await call(alice, 'room:bot');
 await new Promise(r => setTimeout(r, 100));
 const six = latest.get('alice');
 if (six.players.length !== 6 || six.games.find(g => g.id === 'spades').available) throw new Error('spades should be closed at 6');
-await call(alice, 'room:game', { gameId: 'spades' }).then(() => { throw new Error('spades allowed at 6'); }, e => { if (!/seats 4/.test(e.message)) throw e; });
+// A game that seats fewer than the lobby can still be picked: the extra players watch it.
+await call(alice, 'room:game', { gameId: 'spades' });
+await call(alice, 'room:game', { gameId: 'chunk' });
 for (const p of six.players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
 try { await call(bob, 'room:start'); throw new Error('non-host started'); } catch (e) { if (e.message === 'non-host started') throw e; }
 
@@ -241,6 +243,25 @@ bank.balances.set('alice', 3);
 await new Promise(r => setTimeout(r, 3000));
 await call(alice, 'tip', { to: 'bob-00000000000000000000', amount: 5, reason: 'good-play' }).then(() => { throw new Error('tip with 3 chips allowed'); }, e => { if (!/Not enough/.test(e.message)) throw e; });
 console.log('chips ok:', paid.length, 'payouts');
+
+// More people than seats: the first ones in the lobby play, the rest watch and stay in the lobby list.
+{
+  const crowd = ['p1', 'p2', 'p3', 'p4', 'p5'].map(n => ({ n, id: `${n}-crowd-0000000000000`, rooms: [] }));
+  for (const c of crowd) { c.s = connect(c.id); c.s.on('room', room => c.rooms.push(room)); }
+  const { code: crowdCode } = await call(crowd[0].s, 'room:create', { profile: { name: 'P1' } });
+  for (const c of crowd.slice(1)) await call(c.s, 'room:join', { code: crowdCode, profile: { name: c.n.toUpperCase() } });
+  await call(crowd[0].s, 'room:game', { gameId: 'spades' });
+  await call(crowd[0].s, 'room:start');
+  await new Promise(r => setTimeout(r, 100));
+  const last = c => c.rooms.at(-1);
+  const room = last(crowd[4]);
+  if (room.seats.length !== 4 || room.seats.some(p => p.bot)) throw new Error('spades should seat the first 4 people');
+  if (room.game.seat !== -1 || !room.watchers.some(w => w.id === crowd[4].id)) throw new Error('the 5th person should watch');
+  if (room.players.length !== 5) throw new Error('the watcher should keep a lobby place');
+  if (last(crowd[0]).game.seat !== 0) throw new Error('the host should be seated');
+  for (const c of crowd) c.s.close();
+  console.log('overflow ok');
+}
 bankServer.close();
 alice.close(); bob.close(); server.kill();
 console.log('smoke ok');

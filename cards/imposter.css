@@ -1,5 +1,5 @@
 /* Imposter: lobby settings and the word card on the table. Uses the Card Room's colors from app.css. */
-.game-option:has(input[value=imposter])::before{content:"?";background:var(--violet);color:#1d0b3a;text-shadow:none}
+.game-icon[data-game=imposter]{background:var(--violet);color:#1d0b3a;text-shadow:none}.game-icon[data-game=imposter]::before{content:"?"}
 
 .imposter-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;align-items:end}
 .imposter-settings[hidden]{display:none}

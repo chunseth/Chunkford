@@ -246,7 +246,7 @@ html:has(body.cr){overflow:hidden;overscroll-behavior:none}
 .badges .claim:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* ---------- Lobby ---------- */
-.cr-lobby{display:grid;gap:12px}
+.cr-lobby{display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;height:100%;min-height:0}
 .lobby-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .lobby-head h1{margin:0;font-size:clamp(1.6rem,6vw,3rem);line-height:1}
 .lobby-tools,.table-tools{display:flex;align-items:center;gap:4px}
@@ -255,13 +255,14 @@ html:has(body.cr){overflow:hidden;overscroll-behavior:none}
 .lobby-invite b{font:800 .9rem var(--mono);letter-spacing:.1em}
 .lobby-invite svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 .lobby-invite:hover{background:#4b2c39}
-.lobby-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}
+.lobby-grid{display:grid;grid-template-columns:1.25fr 1fr;grid-template-rows:minmax(0,1fr);gap:16px;align-items:start;min-height:0}
 .lobby-seats,.lobby-settings{display:grid;align-content:start;gap:6px;min-width:0}
+.lobby-seats{grid-template-rows:auto minmax(0,1fr);max-height:100%;min-height:0}
 .lobby-seat-heading{display:flex;min-height:24px;align-items:center;justify-content:space-between;gap:6px}
 .lobby-seat-heading h2{font-size:1rem;font-weight:800}
 .lobby-seat-heading h2 span{margin-left:4px;color:var(--soft);font-size:.76rem;font-weight:600;font-variant-numeric:tabular-nums}
 #watchers{min-height:24px;font-size:.75rem}
-.players{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.players{list-style:none;margin:0;padding:2px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:5px;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
 .lobby-seat{display:flex;width:100%;min-width:0;min-height:44px;align-items:center;gap:7px;padding:4px 7px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);text-align:left;font-size:.78rem;line-height:1.12}
 button.lobby-seat:hover{background:var(--panel-2);border-color:var(--pc,var(--edge))}
 .lobby-seat .avatar{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 1px var(--pc,var(--edge));font-size:1.03rem}
@@ -272,16 +273,41 @@ button.lobby-seat:hover{background:var(--panel-2);border-color:var(--pc,var(--ed
 .open .avatar{background:none;box-shadow:none;border:1px dashed var(--edge)}
 .avatar{font-size:1.5rem;line-height:1}
 .lobby-game{display:flex;gap:6px;align-items:center;min-width:0}
-.game-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;flex:1;min-width:0}
-.game-option{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;padding:4px 6px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);cursor:pointer;font-size:.82rem}
-.game-option::before{content:"C";display:grid;place-items:center;flex:none;width:19px;height:19px;border-radius:4px;background:#cf6735;color:#fff;text-shadow:0 1px 2px #0008;font-size:.77rem;font-weight:900}
-.game-option:has(input[value=spades])::before{content:"♠";color:#242033;background:#fff3dd;text-shadow:none;font-size:.92rem}
+.game-icon{display:grid;place-items:center;flex:none;width:19px;height:19px;border-radius:4px;background:#cf6735;color:#fff;text-shadow:0 1px 2px #0008;font-size:.77rem;font-weight:900}
+.game-icon::before{content:attr(data-letter)}
+.game-icon[data-game=spades]{color:#242033;background:#fff3dd;text-shadow:none;font-size:.92rem}.game-icon[data-game=spades]::before{content:"♠"}
+.game-icon[data-game=president]{background:#7a4aa0}.game-icon[data-game=president]::before{content:"♛"}
+.game-icon[data-game=oh-hell]{background:#13857f}.game-icon[data-game=oh-hell]::before{content:"!"}
+.game-icon[data-game=bs]{background:#c99415}.game-icon[data-game=bs]::before{content:"?"}
+/* The lobby shows the picked game; the host taps it to open the game picker. */
+.current-game{display:flex;flex:1;align-items:center;gap:9px;min-width:0;min-height:48px;padding:5px 10px;border:1px solid var(--orange);border-radius:10px;background:#40283c;color:var(--text);text-align:left;font:inherit}
+.current-game .game-icon{width:26px;height:26px;border-radius:6px;font-size:1rem}
+.current-game-text{display:grid;flex:1;min-width:0;gap:1px;line-height:1.15}
+.current-game-text b{font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.current-game-text small,.game-option-text small{color:var(--soft);font-size:.7rem}
+.current-game-cue{flex:none;padding:3px 9px;border-radius:999px;background:var(--orange);color:#1d0c04;font-size:.74rem;font-weight:800}
+button.current-game:not(:disabled){cursor:pointer}
+button.current-game:not(:disabled):hover{background:#4b2c39}
+button.current-game:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.current-game:disabled{opacity:1;border-color:var(--edge);background:var(--panel)}
+/* Game picker: unlocked games up top, locked ones below, scrolling together. */
+.cr .game-dialog{width:min(420px,94vw)}
+.game-dialog .dialog-inner{grid-template-rows:auto minmax(0,1fr) auto;max-height:inherit}
+.game-dialog-list{display:grid;align-content:start;gap:14px;min-height:0;max-height:min(60dvh,440px);overflow-y:auto;overscroll-behavior:contain;padding:3px;margin:-3px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.game-dialog-list:focus{outline:none}
+.game-dialog-list section{display:grid;gap:6px}
+.game-dialog-list h3{display:flex;align-items:baseline;gap:8px;margin:0;color:var(--soft);font-size:.74rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.game-dialog-list h3 small{font-size:.7rem;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted)}
+.game-options{display:grid;gap:6px;min-width:0;list-style:none;margin:0;padding:0}
+.game-option{position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:52px;padding:6px 12px;border:1px solid var(--edge);border-radius:12px;background:var(--panel);cursor:pointer;font-size:.9rem}
+.game-option .game-icon{width:26px;height:26px;border-radius:6px;font-size:1rem}
+.game-option-text{display:grid;flex:1;min-width:0;gap:1px;line-height:1.15}
 .game-option input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:inherit}
 .game-option.on{border-color:var(--orange);background:#40283c}
-.game-option:hover:not(:has(input:disabled)){background:#4b2c39}
+.game-option.on::after{content:"✓";color:var(--orange);font-weight:900}
+.game-option:hover:not(:has(input:disabled)):not(.locked){background:#4b2c39}
 .game-option:has(input:focus-visible){outline:3px solid var(--gold);outline-offset:2px}
 .game-option:has(input:disabled){cursor:default}
-.game-option:not(.on):has(input:disabled){opacity:.55}
 .cr #target{min-height:44px;padding:4px 6px;font-size:.83rem}
 #seat-note{font-size:.76rem;line-height:1.2}
 #seat-note:empty{display:none}
@@ -428,7 +454,8 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 
 /* ---------- Compact screens ---------- */
 @media(max-width:680px){
-  .lobby-grid{grid-template-columns:1fr;gap:7px}
+  .lobby-grid{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:7px;height:100%}
+  .lobby-seats{align-self:stretch}
   .felt .seat{min-width:0;padding:3px 6px;column-gap:5px}
   .felt .seat .avatar{width:23px;height:23px;font-size:.92rem}
   .seat-name{font-size:.72rem}.seat-info{font-size:.66rem}
@@ -536,12 +563,9 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 @media(min-width:600px){.shop-art{aspect-ratio:1.5}.shop-stock-emotes .shop-art{aspect-ratio:1.6}}
 
 /* Phase 2: locks, how-to-play, President, Oh Hell and BS. */
-.game-option.locked{opacity:.55}
-.game-option.off{opacity:.4}
-.game-option .lock{font-style:normal;font-size:.72rem;margin-left:2px}
-.game-option:has(input[value=president])::before{content:"♛";background:#7a4aa0}
-.game-option:has(input[value=oh-hell])::before{content:"!";background:#13857f}
-.game-option:has(input[value=bs])::before{content:"?";background:#c99415}
+.game-option.locked{cursor:default;opacity:.55}
+.game-option.off{opacity:.45}
+.game-option .lock{font-style:normal;font-size:.85rem}
 .seat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
 .seat-row #seat-note:empty{display:block}
 .seat-row .quiet{white-space:nowrap}
@@ -945,7 +969,6 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 @media(max-width:680px){.cn-team-name{display:none}.cn-tile i{font-size:.6rem}}
 
 /* ---------- Nertz ---------- */
-.cr .solo-button{justify-self:center;min-height:44px}
 #table.nz-on .felt{grid-template-rows:auto minmax(0,1fr) auto auto auto}
 #table.nz-on .opponents{padding-top:4px;gap:5px}
 #table.nz-on .opponents .seat{min-width:0;padding:4px 10px 4px 4px;column-gap:6px}
