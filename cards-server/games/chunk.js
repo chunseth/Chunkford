@@ -132,6 +132,7 @@ export default {
       state.color = isWild(card) ? action.color : color(card);
       state.passes = 0;
       state.log.push({ seat, type: 'play', card, color: state.color });
+      state.played = (state.played || 0) + 1;
       if (!hand.length) return finish(state, seat, isWild(card) ? 'wild' : 'card');
       const k = kind(card);
       if (k === 'R') {
@@ -211,6 +212,9 @@ export default {
       hand: state.hands[seat] ?? null,
       handSizes: state.hands.map(h => h.length),
       top: state.discard.at(-1),
+      // The card under the top one, and how many cards have been played, so the page can animate each play.
+      under: state.discard.at(-2) ?? null,
+      played: state.played || 0,
       color: state.color,
       stock: state.stock.length + Math.max(0, state.discard.length - 1),
       turn: state.turn,

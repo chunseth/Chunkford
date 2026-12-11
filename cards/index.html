@@ -11,6 +11,7 @@
   <meta name="theme-color" content="#110e22">
   <link rel="stylesheet" href="/cards/app.css">
   <link rel="stylesheet" href="/cards/waiting/waiting.css">
+  <link rel="stylesheet" href="/cards/imposter.css">
   <script type="module" src="/cards/app.js"></script>
 </head>
 <body class="cr">
@@ -63,6 +64,7 @@
           <button type="button" data-shop-kind="backs" aria-pressed="true">Card backs</button>
           <button type="button" data-shop-kind="emotes" aria-pressed="false">Emoji sets</button>
           <button type="button" data-shop-kind="dice" aria-pressed="false">Dice</button>
+          <button type="button" data-shop-kind="games" aria-pressed="false">Games</button>
         </div>
         <ul class="shop-stock" id="shop-stock" aria-label="Shop items"></ul>
         <p class="sr" id="shop-feedback" role="status"></p>
@@ -81,6 +83,7 @@
             <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" inputmode="text">
             <button class="button ghost" id="join" type="submit" name="intent" value="join">Join</button>
           </div>
+          <button class="button ghost solo-button" id="solo" type="submit" name="intent" value="solo">Play Nertz solo</button>
         </form>
         <div id="lobby" class="cr-lobby" hidden>
           <div class="lobby-head">
@@ -121,7 +124,10 @@
       <section id="profile-page" class="game-page game-collection" role="tabpanel" aria-labelledby="tab-profile" tabindex="0" hidden>
         <header class="page-heading profile-heading">
           <div><h1>Profile</h1><p id="profile-stats"></p></div>
-          <a class="exit-link" href="/">Chunkford home</a>
+          <div class="profile-links">
+            <button class="exit-link sign-out" id="sign-out" type="button" hidden>Sign out</button>
+            <a class="exit-link" href="/">Chunkford home</a>
+          </div>
         </header>
         <div class="section-switch" id="profile-switch" role="group" aria-label="Profile customization">
           <button type="button" aria-pressed="true" aria-controls="back-picker">Card backs</button>
@@ -295,6 +301,7 @@
         <div class="pack" id="pack">
           <div class="pack-strip" id="pack-strip" aria-hidden="true"></div>
           <div class="pack-fiber" aria-hidden="true"></div>
+          <div class="pack-light" aria-hidden="true"></div>
           <div class="pack-body foil" aria-hidden="true">
             <div class="pack-label"><span class="pack-burst"></span><b>Chunkford</b><small>Card pack</small></div>
             <span class="pack-level" id="pack-level"></span>

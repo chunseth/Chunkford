@@ -1,12 +1,12 @@
 // Quick checks for the XP rules and badges: node cards/rewards/check.mjs
 import assert from 'node:assert/strict';
 import { load, record, BADGES, claimDaily, buy, hostable, ownedAvatars, claimBadge, unclaimed, TIERS, openPack } from '../progress.js';
-import { describeReward, priceOf } from './catalog.js';
+import { describeReward, priceOf, isLegendary, LOCKED_GAMES, STORE_GAMES } from './catalog.js';
 import { tierOf } from './tiers.js';
 import { rollReward, PITY } from './pool.js';
 import { placeChips } from './chips.js';
 import { placeChips as serverPlaceChips } from '../../cards-server/chips.js';
-import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK } from './catalog.js';
+import { KINDS, EMOTE_PACKS, STARTER_EMOTE_PACK, FREE_GAMES } from './catalog.js';
 
 const ids = BADGES.map(b => b.id);
 assert.equal(new Set(ids).size, ids.length, 'badge ids are unique');
@@ -134,8 +134,19 @@ await assert.rejects(() => buy(p, 'emotes', STARTER_EMOTE_PACK.id), /isn’t for
 assert.equal(await buy(p, 'emotes', 'faces'), 40);
 await assert.rejects(() => buy(p, 'emotes', 'faces'), /already/);
 await assert.rejects(() => buy(p, 'backs', 'gold'), /more chips/);
-await assert.rejects(() => buy(p, 'games', 'bs'), /isn’t for sale/);
+await assert.rejects(() => buy(p, 'games', 'bs'), /more chips/);
+await assert.rejects(() => buy(p, 'games', 'chunk'), /isn’t for sale/);
+await assert.rejects(() => buy(p, 'titles', 'GOAT'), /isn’t for sale/);
 assert.equal(p.chips, 60);
+bank.chips += 100;
+assert.equal(await buy(p, 'games', 'bs'), 100);
+assert.ok(p.owned.games.includes('bs'));
+assert.ok(hostable(p).includes('bs'), 'a bought game can be hosted, like one from a level-up');
+for (const id of LOCKED_GAMES) assert.ok(priceOf('games', id) >= 100 && STORE_GAMES.find(g => g.id === id)?.name !== id, `${id} is in the shop with its own name`);
+assert.equal(p.chips, 60);
+assert.equal(priceOf('games', 'president'), 100);
+assert.ok(isLegendary({ kind: 'games', id: 'bs' }) && isLegendary({ kind: 'backs', id: 'holo' }) && isLegendary({ kind: 'dice', id: 'galaxy' }));
+assert.ok(!isLegendary({ kind: 'backs', id: 'night' }) && !isLegendary({ kind: 'emotes', id: 'faces' }));
 assert.ok(p.owned.emotes.includes('faces'));
 p.chips = 10000; // The page's number doesn't buy anything: the bank's does.
 await assert.rejects(() => buy(p, 'backs', 'holo'), /more chips/);
@@ -154,7 +165,7 @@ const noGame = () => 0.99; // Always lands past the games slice.
 for (let i = 1; i < PITY; i++) assert.notEqual(rollReward(p, noGame).kind, 'games');
 assert.equal(rollReward(p, noGame).kind, 'games');
 assert.equal(p.levelsSinceGame, 0);
-assert.equal(hostable(p).length, 3);
+assert.equal(hostable(p).length, FREE_GAMES.length + 1); // The free games, plus the game just rolled.
 
 // Rolling never repeats and runs out cleanly.
 p = load();

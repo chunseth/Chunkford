@@ -1,0 +1,43 @@
+/* Imposter: lobby settings and the word card on the table. Uses the Card Room's colors from app.css. */
+.game-option:has(input[value=imposter])::before{content:"?";background:var(--violet);color:#1d0b3a;text-shadow:none}
+
+.imposter-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;align-items:end}
+.imposter-settings[hidden]{display:none}
+.imposter-settings .field{gap:3px;font-size:.76rem}
+.cr .imposter-settings select{min-height:44px;padding:4px 6px;font-size:.83rem}
+.imp-check{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;font-weight:700;font-size:.82rem;cursor:pointer}
+.imp-check input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--orange);flex:none}
+.imp-check small{display:block;color:var(--muted);font-weight:500;font-size:.74rem;line-height:1.25}
+.imp-check:has(input:disabled){cursor:default}
+.imp-custom{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;font-size:.76rem}
+.imp-custom .hint{font-size:.76rem}
+.imp-custom .quiet[hidden]{display:none}
+#imp-words{min-height:180px;padding:10px 12px;border:2px solid var(--edge);border-radius:10px;background:var(--bg);color:var(--text);font:600 1rem var(--font);resize:vertical}
+#imp-words[aria-invalid=true]{border-color:var(--error)}
+#imp-words-error:empty{display:none}
+
+.imp-card{justify-self:center;display:grid;justify-items:center;gap:2px;width:min(360px,100%);padding:14px 18px 16px;border-radius:18px;background:#fbf4e6;color:#241b33;
+  border:3px solid #fff;box-shadow:0 6px 0 #0006,0 18px 40px #0007;text-align:center}
+.imp-card.imp-is-imposter{background:linear-gradient(180deg,#ff8fab,var(--pink));color:#2a0612}
+.imp-label{margin:0;font:800 .72rem var(--mono);text-transform:uppercase;letter-spacing:.1em;opacity:.75}
+.imp-word{margin:0;font-size:clamp(1.6rem,6vw,2.4rem);font-weight:900;line-height:1.05;overflow-wrap:anywhere}
+.imp-secret{font-size:clamp(2rem,8vw,3rem)}
+.imp-sub{margin:4px 0 0;font-size:.85rem;line-height:1.3}
+.imp-news{justify-self:center;margin:8px 0 0;max-width:520px;padding:8px 14px;border-radius:12px;background:#0005;font-size:.95rem;font-weight:700;text-align:center}
+.center:has(.imp-card){display:grid;align-content:center;gap:4px}
+.imp-mine{margin:0;font-size:.9rem;color:#f6f3eacc}
+.imp-form .field input{min-height:44px;width:min(240px,52vw)}
+.imp-votes{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.cr .imp-votes .button{min-height:42px;padding:6px 12px;font-size:.9rem}
+.opponents .seat:has(.seat-info){max-width:190px}
+.opponents .seat-info{overflow-wrap:anywhere}
+
+.imp-suggest{display:grid;gap:6px;width:100%;margin:2px 0 4px;text-align:left}
+.imp-suggest[hidden],.imp-suggest [hidden]{display:none}
+.imp-suggest .field{gap:4px;font-size:.84rem}
+.imp-suggest .field input{min-height:44px}
+.imp-suggest-buttons{display:flex;gap:6px}
+.cr .imp-suggest-buttons .button{flex:1;min-height:42px;padding:5px;font-size:.86rem}
+.imp-suggest .hint{margin:0;font-size:.82rem}
+.imp-suggest .hint:empty{display:none}
+#result-dialog .imp-suggest{grid-column:1/-1}

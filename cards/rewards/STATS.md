@@ -77,3 +77,11 @@ Each game's length (short, medium or long) is set in `cards/rewards/<game>.js`, 
 | --- | --- | --- |
 | `yachts` | number | Yachts scored |
 | `score` | number | Final score |
+
+## Chuggle
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `words` | number | Words that scored (found by nobody else) |
+| `longest` | string | Longest word that scored |
+| `score` | number | Final score |

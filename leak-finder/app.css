@@ -145,6 +145,7 @@ tbody tr:last-child>*{border-bottom:0}
 .kind{font:500 .74rem var(--mono);color:var(--muted);margin-left:6px}
 .danger{margin-top:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.9rem}
 .dangerbtn{background:var(--bad)!important;color:#fff;border-color:var(--bad)!important}
+.lib-cta[hidden],.status[hidden]{display:none}
 .lib-cta{margin-top:24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:18px 20px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .lib-cta p{color:var(--muted);font-size:.94rem}
 

@@ -115,6 +115,7 @@ async function checkSpectator() {
 }
 
 let spectator = null;
+const wordActs = new Set();
 async function playOut(gameId, onStart) {
   await call(alice, 'room:game', { gameId, options: { target: 200 } });
   await call(alice, 'room:start');
@@ -126,9 +127,25 @@ async function playOut(gameId, onStart) {
     for (const [name, s] of [['alice', alice], ['bob', bob]]) {
       const room = latest.get(name);
       const g = room?.game;
-      if (!room?.playing || !g) continue;
+      // With several tables, yours can finish while the others play on.
+      if (!room?.playing || !g || g.view.over) continue;
       const v = g.view;
       let action;
+      if (gameId === 'chunkergories') {
+        // Both people write at once and press done; Alice votes out Bob's first answer.
+        const step = `${name}:${g.gameNo}:${v.round}:${v.phase}`;
+        if (v.phase === 'write' && v.sheets) throw new Error('chunkergories showed lists while writing');
+        if (v.phase === 'write' && !wordActs.has(step)) {
+          wordActs.add(step);
+          const answers = v.cats.map((_, c) => (c < 3 ? `${v.letter}${name}${c}` : c === 3 ? `the ${v.letter}same` : ''));
+          await call(s, 'game:act', { action: { type: 'done', answers } });
+        } else if (v.phase === 'review' && !wordActs.has(step)) {
+          wordActs.add(step);
+          if (name === 'alice') await call(s, 'game:act', { action: { type: 'vote', cat: 0, target: room.seats.findIndex(p => p.name === 'Bob') } });
+          await call(s, 'game:act', { action: { type: 'reviewed' } });
+        }
+        continue;
+      }
       if (gameId === 'bs') {
         if (v.myTurn) action = { type: 'play', cards: [v.hand[0]] };
         else if (v.canCall && !v.allowed) action = { type: Math.random() < 0.2 ? 'call' : 'allow' };
@@ -136,8 +153,25 @@ async function playOut(gameId, onStart) {
         try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn|nothing/.test(e.message)) throw e; }
         continue;
       }
+      if (gameId === 'chunknames') {
+        // Alice and Bob sit first, so they give the clues and see the key; bots fill in as guessers.
+        if (!v.key || v.myTeam !== g.seat % 2) throw new Error('chunknames clue givers should see the key');
+        if (v.canClue) action = { type: 'clue', word: 'quokka', count: 1 };
+        else if (v.canGuess) action = { type: 'guess', index: v.uncovered.indexOf(false) };
+        else continue;
+        try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn/.test(e.message)) throw e; }
+        continue;
+      }
+      if (gameId === 'speed') {
+        const fit = c => v.centers.findIndex(top => top && [1, 12].includes(Math.abs(Number(c.slice(1)) - Number(top.slice(1)))));
+        const card = v.hand.find(c => fit(c) >= 0);
+        if (!card || v.stuck || v.phase !== 'play') continue;
+        try { await call(s, 'game:act', { action: { type: 'play', card, pile: fit(card) } }); } catch (e) { if (!/can’t go|isn't in|Flipping|ready|No game|over/.test(e.message)) throw e; }
+        continue;
+      }
       if (v.turn !== g.seat) continue;
-      if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
+      if (gameId === 'tile-rummy') action = { type: v.stock ? 'draw' : 'pass' };
+      else if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
       else if (gameId === 'bunco' || gameId === 'pass-the-chunk') action = { type: 'roll' };
       else if (gameId === 'yacht') action = v.rollsLeft === 2 ? { type: 'roll', hold: [0] } : { type: 'score', cat: Object.keys(v.preview || {})[0] };
       else if (gameId === 'farkle') {
@@ -169,9 +203,26 @@ await playOut('chunk');
   await call(spectator.dave, 'room:leave');
   spectator.dave.close();
 }
-for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'bunco']) await playOut(id);
+for (const id of ['spades', 'president', 'oh-hell', 'bs', 'liars-dice', 'pass-the-chunk', 'farkle', 'yacht', 'chunknames', 'bunco']) await playOut(id);
 // Bunco filled the table to four with bots.
 if (latest.get('alice').seats.length !== 4) throw new Error('bunco should seat 4');
+// Chunkergories: two rounds' worth of checks with the bots Bunco left at the table.
+await call(alice, 'room:game', { gameId: 'chunkergories', options: { rounds: 1 } });
+if (latest.get('alice').options.rounds !== 1 || latest.get('alice').options.target !== 200) throw new Error('chunkergories rounds should not touch the target score');
+await playOut('chunkergories');
+{
+  const v = latest.get('alice').game.view;
+  const seats = latest.get('alice').seats;
+  const [a, b] = ['Alice', 'Bob'].map(n => seats.findIndex(p => p.name === n));
+  if (v.marks[0][b] !== 'out' || v.marks[3][a] !== 'dup' || v.marks[3][b] !== 'dup') throw new Error(`chunkergories marks wrong: ${JSON.stringify(v.marks.slice(0, 4))}`);
+  if (v.totals[a] !== 3 || v.totals[b] !== 2) throw new Error(`chunkergories totals wrong: ${v.totals}`);
+  console.log('chunkergories ok', v.totals.join());
+}
+
+// Speed seats two, so the bots Bunco added step out first.
+for (const p of latest.get('alice').players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
+for (const id of ['speed', 'tile-rummy']) await playOut(id);
+
 
 // Big rooms: Spades splits 7 into two tables of four (a bot fills the second), and they play at the same time.
 // Oh Hell keeps 7 at one table and splits 8 into two tables of four. A spectator switches between tables.
@@ -221,6 +272,12 @@ await playOut('oh-hell', async () => {
   await new Promise(r => setTimeout(r, 60));
   if (latest.get('alice').game.tables) throw new Error('oh hell at 7 should be one table');
 });
+// Tile Rummy seats 4, so 7 play at a table of 4 and a table of 3.
+await playOut('tile-rummy', async () => {
+  await new Promise(r => setTimeout(r, 60));
+  const g = latest.get('alice').game;
+  if (g.tables?.map(t => t.players.length).join() !== '4,3') throw new Error('tile rummy at 7 should split 4 and 3');
+});
 
 // A room takes 20. When more people are in the lobby than a game seats, the first ones play and the rest watch.
 // Anyone can sit out the next game, and anyone can ask the host to hand over hosting.
@@ -257,7 +314,7 @@ await playOut('oh-hell', async () => {
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 26) throw new Error(`expected 26 result events, got ${results.length}`);
+if (results.length !== 36) throw new Error(`expected 36 result events, got ${results.length}`);
 
 // Chips: every game paid places into the bank once, and each person heard their own balance.
 const paid = bank.calls.filter(c => c.fn === 'card_srv_pay').flatMap(c => c.p_items);
