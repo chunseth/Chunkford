@@ -46,7 +46,8 @@ const BETS_OPEN = {
   'pass-the-chunk': state => state.chips.filter(c => c > 0).length > 2,
   bunco: state => state.round < 5,
   farkle: state => state.finalFrom === null && Math.max(...state.scores) < 7500,
-  yacht: state => state.cards.every(card => Object.keys(card).length < 9)
+  yacht: state => state.cards.every(card => Object.keys(card).length < 9),
+  chunknames: state => state.left.every(left => left > 2)
 };
 
 export class Room {
@@ -201,7 +202,9 @@ export class Room {
     while (this.players.length < want) this.addBotUnchecked();
     this.seats = this.players.slice();
     this.liveId = this.gameId;
-    this.state = engine.setup(this.seats.length, this.options);
+    // Games that care who is a person (Chunknames gives the guessing turn to one) get their seats.
+    const people = this.seats.map((p, seat) => (this.members.get(p)?.bot ? -1 : seat)).filter(seat => seat >= 0);
+    this.state = engine.setup(this.seats.length, { ...this.options, people });
     this.gameNo = (this.gameNo || 0) + 1;
     // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.
     this.gameKey = `${this.code}:${Date.now().toString(36)}:${this.gameNo}`;

@@ -120,6 +120,17 @@ export const RULES = {
       'Throw away a card you just drew to use its power: <b>7 or 8</b> look at one of your cards, <b>9 or 10</b> look at someone else’s, <b>Jack or Queen</b> swap one of yours with someone else’s without looking.',
       'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn and the caller’s cards are locked. Then all cards flip and the lowest total wins.'
     ]
+  },
+  chunknames: {
+    name: 'Chunknames',
+    goal: 'Lead your team to all its words on the board before the other team finds theirs.',
+    steps: [
+      'Players split into <b>Orange</b> and <b>Teal</b> by alternating seats. The first player on each team is the <b>clue giver</b> and sees the key: which of the 25 words are Orange, Teal, blank, and the one <b>trap word</b>.',
+      'On your team’s turn, the clue giver types <b>one word and a number</b>, like “Ocean 2”, to point at that many of the team’s words. The clue can’t be a word on the board.',
+      'Teammates then tap words one at a time. They can make up to the number <b>plus one</b> guesses, and can stop after the first.',
+      'Tap a blank or the other team’s word and your turn ends (and theirs gets closer). Tap the <b>trap word</b> and your team loses on the spot.',
+      'The team that starts has 9 words and the other has 8. Find all of yours first to win.'
+    ]
   }
 };
 

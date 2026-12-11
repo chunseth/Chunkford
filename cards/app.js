@@ -620,7 +620,7 @@ function renderLobby() {
   const bots = Math.max(0, current.min - room.players.length);
   const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
   const lockedCount = host ? room.games.filter(game => !unlocked.has(game.id)).length : 0;
-  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
+  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : room.gameId === 'chunknames' ? 'Teams alternate seats. The first two players give the clues.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
   if ($('#lobby-details').open) renderLobbyDetails();
@@ -734,15 +734,16 @@ function renderTable() {
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
-    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch };
+    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch,
+    chunknames: renderChunknames };
   $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
   if (DICE_GAMES.has(game.id)) startThrow(`${game.gameNo}:${v.rollNo}`);
   renderers[game.id](v, myTurn, watching);
   renderWatchers();
-  if (DICE_GAMES.has(game.id) || game.id === 'dutch') {
+  if (DICE_GAMES.has(game.id) || game.id === 'dutch' || game.id === 'chunknames') {
     // Dice games and Dutch show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
     if (watching) renderSpectate({ follow: false });
-    if (game.id !== 'dutch') $('#hand').classList.toggle('my-turn', myTurn);
+    if (game.id !== 'dutch' && game.id !== 'chunknames') $('#hand').classList.toggle('my-turn', myTurn);
     const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
     if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
     delete $('#prompt').dataset.keep;
@@ -1198,6 +1199,97 @@ $('#actions').addEventListener('click', event => {
 });
 
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
+
+/* ---------- Chunknames ---------- */
+
+// Two teams find their words on a 5×5 grid. Clue givers see the key; teammates tap words.
+const CN_TEAMS = ['Orange', 'Teal'];
+const CN_KINDS = ['Orange word', 'Teal word', 'blank', 'trap word'];
+const cnTeamOf = seat => seat % 2;
+
+function cnTile(v, word, i) {
+  const owner = v.revealed[i];
+  const tapped = v.uncovered[i];
+  const hint = owner === null && v.key ? v.key[i] : null;
+  const cls = ['cn-tile', owner !== null ? `cn-o${owner}` : '', owner !== null && !tapped ? 'cn-late' : '', hint !== null ? `cn-k${hint}` : ''].filter(Boolean).join(' ');
+  const state = tapped ? `, ${CN_KINDS[owner]}` : hint !== null ? `, key: ${CN_KINDS[hint]}` : owner !== null ? `, was ${CN_KINDS[owner]}` : '';
+  const face = `<span>${esc(word)}</span>${owner === 3 || hint === 3 ? '<i aria-hidden="true">💣</i>' : ''}`;
+  if (v.canGuess && !tapped) return `<button type="button" class="${cls} can" data-cn="${i}" aria-label="Guess ${esc(word)}${state}">${face}</button>`;
+  return `<span class="${cls}" role="img" aria-label="${esc(word)}${state}">${face}</span>`;
+}
+
+function renderChunknames(v, myTurn, watching) {
+  const me = room.game.seat;
+  const team = t => CN_TEAMS[t];
+  const playing = !v.over;
+  $('#opponents').innerHTML = [0, 1].map(t => `<div class="cn-team cn-t${t} ${playing && v.turnTeam === t ? 'on' : ''}" role="group" aria-label="Team ${team(t)}">
+      <p class="cn-team-name"><b>${team(t)}</b> ${v.left[t]} left</p>
+      ${v.teams[t].map(seat => {
+        const chip = playerChip(seat, `${seat === v.givers[t] ? 'Clue giver' : 'Guesser'}${seat === me ? ' · you' : ''}`);
+        return seat === me ? chip.replace('class="seat', 'class="seat you') : chip;
+      }).join('')}
+    </div>`).join('');
+
+  const clue = v.clue && playing ? `<p class="cn-clue cn-t${v.clue.team}"><span>${team(v.clue.team)}’s clue</span> <b>${esc(v.clue.word)}</b> <b>${v.clue.count}</b></p>` : '';
+  $('#center').innerHTML = `<div class="cn-board ${v.key ? 'keyed' : ''} ${v.canGuess ? 'guessing' : ''}">${clue}
+      <div class="cn-grid">${v.words.map((word, i) => cnTile(v, word, i)).join('')}</div>
+    </div>`;
+
+  // The clue form keeps what someone is typing when the table refreshes for other reasons.
+  const formKey = `${room.game.gameNo}:${v.log.length}:${v.turnTeam}`;
+  const form = $('#cn-clue-form');
+  if (v.canClue) {
+    if (!form || form.dataset.key !== formKey) {
+      $('#hand').innerHTML = `<form class="cn-clue-form" id="cn-clue-form" data-key="${formKey}">
+          <label class="sr" for="cn-word">Clue word</label>
+          <input id="cn-word" name="word" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" required placeholder="One word">
+          <label class="sr" for="cn-count">How many words</label>
+          <select id="cn-count" name="count">${Array.from({ length: 9 }, (_, i) => `<option value="${i + 1}" ${i === 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>
+          <button class="button primary" type="submit">Give clue</button>
+        </form>`;
+    }
+  } else {
+    const clues = v.log.filter(l => l.type === 'clue').slice(-4);
+    $('#hand').innerHTML = clues.length
+      ? `<ol class="cn-log" aria-label="Recent clues">${clues.map(l => `<li class="cn-t${l.team}"><span>${team(l.team)}</span> <b>${esc(l.word)}</b> ${l.count}</li>`).join('')}</ol>`
+      : `<p class="hint">${watching ? 'You’re watching this game.' : v.key ? 'You see the key. Your team sees only the words.' : 'Your clue giver sees which words are yours.'}</p>`;
+  }
+  $('#hand').classList.toggle('my-turn', Boolean(v.canClue || v.canGuess));
+
+  const name = seat => seatName(seat);
+  const l = v.log[v.log.length - 1];
+  const lastText = !l ? '' : {
+    clue: () => `${name(l.seat)} gave ${team(l.team)} the clue ${l.word.toUpperCase()} ${l.count}.`,
+    guess: () => `${name(l.seat)} tapped ${l.word.toUpperCase()}: ${l.owner === l.team ? 'a hit!' : l.owner === 3 ? 'the trap word!' : l.owner === 2 ? 'a blank.' : `a ${team(l.owner)} word.`}`,
+    pass: () => `${name(l.seat)} stopped guessing for ${team(l.team)}.`
+  }[l.type]?.() || '';
+  const giverName = name(v.givers[v.turnTeam]);
+  const mine = v.myTeam === v.turnTeam;
+  let ask;
+  if (v.over) ask = `${team(v.winner)} wins! ${v.how === 'trap' ? `${team(1 - v.winner)} tapped the trap word.` : 'They found all their words.'}`;
+  else if (v.phase === 'clue') ask = v.canClue ? `Give ${team(v.turnTeam)} a one-word clue and a number.` : mine ? `Waiting for ${giverName} to give your team a clue…` : `${giverName} is thinking of a clue for ${team(v.turnTeam)}…`;
+  else if (v.canGuess) ask = `Tap a word. ${v.guessesLeft} guess${v.guessesLeft === 1 ? '' : 'es'} left${v.canPass ? ', or stop guessing' : ''}.`;
+  else ask = mine ? 'Your team is guessing…' : `${team(v.turnTeam)} is guessing…`;
+  setPrompt(v.over ? ask : `${lastText} ${ask}`.trim());
+
+  $('#actions').innerHTML = v.canPass ? '<button type="button" class="button ghost" id="cn-pass">Stop guessing</button>' : '';
+  $('#score-strip').innerHTML = [0, 1].map(t => `<p class="${v.myTeam === t ? 'mine' : ''}"><b>${team(t)}</b> ${v.counts[t] - v.left[t]} of ${v.counts[t]}</p>`).join('')
+    + `<p>${team(v.first)} went first · 💣 one trap word</p>`;
+}
+
+$('#center').addEventListener('click', event => {
+  const tile = event.target.closest('[data-cn]');
+  if (tile && room?.game?.id === 'chunknames') act({ type: 'guess', index: Number(tile.dataset.cn) });
+});
+$('#hand').addEventListener('submit', event => {
+  if (event.target.id !== 'cn-clue-form') return;
+  event.preventDefault();
+  const data = new FormData(event.target);
+  act({ type: 'clue', word: String(data.get('word') || '').trim(), count: Number(data.get('count')) });
+});
+$('#actions').addEventListener('click', event => {
+  if (event.target.closest('#cn-pass')) act({ type: 'pass' });
+});
 
 /* ---------- Dice games ---------- */
 
@@ -1655,7 +1747,7 @@ const strip = $('#pack-strip');
 const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
 const SLICES = 16;
-const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀' };
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', chunknames: '🔑' };
 let tearState = null;
 
 // Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.
