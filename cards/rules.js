@@ -120,6 +120,18 @@ export const RULES = {
       'Throw away a card you just drew to use its power: <b>7 or 8</b> look at one of your cards, <b>9 or 10</b> look at someone else’s, <b>Jack or Queen</b> swap one of yours with someone else’s without looking.',
       'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn and the caller’s cards are locked. Then all cards flip and the lowest total wins.'
     ]
+  },
+  chunkergories: {
+    name: 'Chunkergories',
+    goal: 'Score the most points by thinking of answers nobody else does.',
+    steps: [
+      'Each round everyone gets the same <b>letter</b> and the same list of <b>10 categories</b>. You have two minutes to write one answer per category that starts with that letter.',
+      'A leading “the”, “a” or “an” doesn’t count, so “The Rock” works for R.',
+      'Press <b>I’m done</b> when you’ve written all you can. Once everyone is done the list closes early.',
+      'Then every answer is shown. Tap 👎 on any answer that doesn’t fit its category. If more than half of the other players vote it out, it scores nothing.',
+      'Each answer that starts with the letter, isn’t voted out and doesn’t <b>match</b> anyone else’s scores 1 point. Matching answers score nothing for everyone who wrote them.',
+      'Play 1, 3 or 5 rounds. Most points wins.'
+    ]
   }
 };
 

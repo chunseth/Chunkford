@@ -3,6 +3,7 @@ import { RULES, rulesHTML } from './rules.js';
 import { CARD_BACKS, STARTER_BACKS, STARTER_EMOTE_PACK, STORE_EMOTE_PACKS, STARTER_DICE, DICE_SKINS, priceOf, describeReward } from './rewards/catalog.js';
 import { ALLOWANCE } from './rewards/chips.js';
 import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
+import { renderChunkergories } from './chunkergories.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -600,7 +601,7 @@ function renderLobby() {
   $('#add-bot').hidden = !host;
   $('#add-bot').disabled = room.players.length >= Math.max(...room.games.map(game => game.max));
 
-  // Only Chunk and Spades are free to host; the rest unlock as the host levels up.
+  // Chunk, Spades and Chunkergories are free to host; the rest unlock as the host levels up.
   const unlocked = new Set(hostable(profile));
   $('#game-options').innerHTML = room.games.map(game => {
     const checked = game.id === room.gameId;
@@ -611,10 +612,14 @@ function renderLobby() {
       <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available || locked ? 'disabled' : ''}>
       <b>${game.name}</b><span class="sr">${label}</span>${locked ? '<i class="lock" aria-hidden="true">🔒</i>' : ''}</label>`;
   }).join('');
-  const targets = current.options.target;
-  $('#target-field').hidden = !targets;
-  if (targets) {
-    $('#target').innerHTML = targets.map(target => `<option value="${target}" ${target === room.options.target ? 'selected' : ''}>${target} pts</option>`).join('');
+  // A game can offer one setting: Spades' target score or Chunkergories' number of rounds.
+  const [optionKey, choices] = Object.entries(current.options)[0] || [];
+  $('#target-field').hidden = !choices;
+  if (choices) {
+    const unit = n => (optionKey === 'rounds' ? (n === 1 ? 'round' : 'rounds') : 'pts');
+    $('#target').dataset.key = optionKey;
+    $('#target-field .sr').textContent = optionKey === 'rounds' ? 'Rounds' : 'Play to';
+    $('#target').innerHTML = choices.map(choice => `<option value="${choice}" ${choice === room.options[optionKey] ? 'selected' : ''}>${choice} ${unit(choice)}</option>`).join('');
     $('#target').disabled = !host;
   }
   const bots = Math.max(0, current.min - room.players.length);
@@ -673,7 +678,7 @@ $('#seat-dialog').addEventListener('click', event => {
   request.catch(error => status(error.message, 'error'));
 });
 $('#game-options').addEventListener('change', event => call('room:game', { gameId: event.target.value, options: room.options }).catch(error => status(error.message, 'error')));
-$('#target').addEventListener('change', event => call('room:game', { gameId: room.gameId, options: { target: Number(event.target.value) } }).catch(error => status(error.message, 'error')));
+$('#target').addEventListener('change', event => call('room:game', { gameId: room.gameId, options: { [event.target.dataset.key || 'target']: Number(event.target.value) } }).catch(error => status(error.message, 'error')));
 $('#add-bot').addEventListener('click', () => call('room:bot').catch(error => status(error.message, 'error')));
 $('#start').addEventListener('click', () => call('room:start').catch(error => status(error.message, 'error')));
 $('#copy-link').addEventListener('click', async () => {
@@ -708,7 +713,7 @@ const viewSeat = () => (room.game.seat >= 0 ? room.game.seat : room.game.watchin
 function seatOrder() {
   // Seats around the table, starting with the player after you (or after the player you watch).
   // Dice games have no hand to follow, so spectators see every player up top.
-  if (room.game.seat < 0 && (DICE_GAMES.has(room.game.id) || room.game.id === 'dutch')) return room.seats.map((_, i) => i);
+  if (room.game.seat < 0 && (DICE_GAMES.has(room.game.id) || SHARED_TABLE.has(room.game.id))) return room.seats.map((_, i) => i);
   const me = viewSeat();
   return room.seats.map((_, i) => (me + 1 + i) % room.seats.length).filter(i => i !== me);
 }
@@ -725,6 +730,9 @@ function playerChip(seat, extra = '') {
   </div>`;
 }
 
+// Games where the whole table is on show and there's no hand to follow.
+const SHARED_TABLE = new Set(['dutch', 'chunkergories']);
+
 function renderTable() {
   const { game } = room;
   const v = game.view;
@@ -734,15 +742,16 @@ function renderTable() {
   const watching = game.seat < 0;
   const myTurn = !watching && v.turn === game.seat && !v.over;
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
-    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch };
+    'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch,
+    chunkergories: () => renderChunkergories({ room, $, esc, playerChip, act, setPrompt, scoreLine }) };
   $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
   if (DICE_GAMES.has(game.id)) startThrow(`${game.gameNo}:${v.rollNo}`);
   renderers[game.id](v, myTurn, watching);
   renderWatchers();
-  if (DICE_GAMES.has(game.id) || game.id === 'dutch') {
-    // Dice games and Dutch show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
+  if (DICE_GAMES.has(game.id) || SHARED_TABLE.has(game.id)) {
+    // Dice games, Dutch and Chunkergories show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
     if (watching) renderSpectate({ follow: false });
-    if (game.id !== 'dutch') $('#hand').classList.toggle('my-turn', myTurn);
+    if (!SHARED_TABLE.has(game.id)) $('#hand').classList.toggle('my-turn', myTurn);
     const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
     if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = `Waiting for ${turnName}…`;
     delete $('#prompt').dataset.keep;
