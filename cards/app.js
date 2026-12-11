@@ -574,19 +574,13 @@ $('#room-form').addEventListener('submit', async event => {
   if (!profile.name) return openNameDialog();
   const code = $('#code').value;
   if (intent === 'join' && code.length !== 4) { status('Enter the 4-letter table code.', 'error'); return $('#code').focus(); }
-  if (intent === 'solo' && !hostable(profile).includes('nertz')) { status('Unlock Nertz in the shop to play it solo.', 'error'); return; }
   const form = event.currentTarget;
   form.setAttribute('aria-busy', 'true');
-  $('#host').disabled = $('#join').disabled = $('#solo').disabled = true;
+  $('#host').disabled = $('#join').disabled = true;
   status(intent === 'join' ? 'Joining…' : 'Setting up your table…');
   try {
     await connect();
     const res = await call(intent === 'join' ? 'room:join' : 'room:create', { code, profile: publicProfile() });
-    if (intent === 'solo') {
-      // Solo Nertz: a private table with just you, started right away.
-      await call('room:game', { gameId: 'nertz', options: {} });
-      await call('room:start');
-    }
     sessionStorage.setItem('chunkford.cards.room', res.code);
     history.replaceState(null, '', `/cards/r/${res.code}`);
     status('');
@@ -596,7 +590,7 @@ $('#room-form').addEventListener('submit', async event => {
     else status(error.message, 'error');
   } finally {
     form.removeAttribute('aria-busy');
-    $('#host').disabled = $('#join').disabled = $('#solo').disabled = false;
+    $('#host').disabled = $('#join').disabled = false;
   }
 });
 

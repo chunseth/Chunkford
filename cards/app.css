@@ -969,7 +969,6 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 @media(max-width:680px){.cn-team-name{display:none}.cn-tile i{font-size:.6rem}}
 
 /* ---------- Nertz ---------- */
-.cr .solo-button{justify-self:center;min-height:44px}
 #table.nz-on .felt{grid-template-rows:auto minmax(0,1fr) auto auto auto}
 #table.nz-on .opponents{padding-top:4px;gap:5px}
 #table.nz-on .opponents .seat{min-width:0;padding:4px 10px 4px 4px;column-gap:6px}
