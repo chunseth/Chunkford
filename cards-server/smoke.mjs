@@ -159,8 +159,16 @@ async function playOut(gameId) {
         try { await call(s, 'game:act', { action }); } catch (e) { if (!/turn/.test(e.message)) throw e; }
         continue;
       }
+      if (gameId === 'speed') {
+        const fit = c => v.centers.findIndex(top => top && [1, 12].includes(Math.abs(Number(c.slice(1)) - Number(top.slice(1)))));
+        const card = v.hand.find(c => fit(c) >= 0);
+        if (!card || v.stuck || v.phase !== 'play') continue;
+        try { await call(s, 'game:act', { action: { type: 'play', card, pile: fit(card) } }); } catch (e) { if (!/can’t go|isn't in|Flipping|ready|No game|over/.test(e.message)) throw e; }
+        continue;
+      }
       if (v.turn !== g.seat) continue;
-      if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
+      if (gameId === 'tile-rummy') action = { type: v.stock ? 'draw' : 'pass' };
+      else if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
       else if (gameId === 'bunco' || gameId === 'pass-the-chunk') action = { type: 'roll' };
       else if (gameId === 'yacht') action = v.rollsLeft === 2 ? { type: 'roll', hold: [0] } : { type: 'score', cat: Object.keys(v.preview || {})[0] };
       else if (gameId === 'farkle') {
@@ -207,10 +215,15 @@ await playOut('chunkergories');
   if (v.totals[a] !== 3 || v.totals[b] !== 2) throw new Error(`chunkergories totals wrong: ${v.totals}`);
   console.log('chunkergories ok', v.totals.join());
 }
+
+// Speed seats two, so the bots Bunco added step out first.
+for (const p of latest.get('alice').players.filter(p => p.bot)) await call(alice, 'room:remove', { target: p.id });
+for (const id of ['speed', 'tile-rummy']) await playOut(id);
+
 await new Promise(r => setTimeout(r, 200));
 console.log('results', results);
 console.log('tally', JSON.stringify(latest.get('alice').tally));
-if (results.length !== 24) throw new Error(`expected 24 result events, got ${results.length}`);
+if (results.length !== 28) throw new Error(`expected 28 result events, got ${results.length}`);
 
 // Chips: every game paid places into the bank once, and each person heard their own balance.
 const paid = bank.calls.filter(c => c.fn === 'card_srv_pay').flatMap(c => c.p_items);

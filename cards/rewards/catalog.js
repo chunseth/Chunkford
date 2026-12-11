@@ -4,7 +4,7 @@
 // Free for everyone (Imposter and Chunkergories are family party games, so they're free too). Every other game starts locked, and only the host needs it.
 export const FREE_GAMES = ['chunk', 'spades', 'imposter', 'chunkergories'];
 export const LOCKED_GAMES = ['president', 'oh-hell', 'bs', 'liars-dice', 'bunco', 'pass-the-chunk', 'farkle', 'yacht', 'dutch', 'chuggle',
-  'chunknames', 'nertz'];
+  'chunknames', 'nertz', 'speed', 'tile-rummy'];
 
 export const TITLES = [
   'Comeback King', 'Chud Life', 'Big Dog', 'Degen', 'On Tilt', 'Boss', 'Sore Winner',
@@ -107,7 +107,7 @@ export const priceOf = (kind, id) => {
 };
 
 const GAME_NAMES = { president: 'President', 'oh-hell': 'Oh Hell', bs: 'BS', 'liars-dice': 'Liar’s Dice', bunco: 'Bunco', 'pass-the-chunk': 'Pass the Chunk', farkle: 'Farkle', yacht: 'Yacht', dutch: 'Dutch', chuggle: 'Chuggle',
-  chunknames: 'Chunknames', nertz: 'Nertz' };
+  chunknames: 'Chunknames', nertz: 'Nertz', speed: 'Speed', 'tile-rummy': 'Tile Rummy' };
 const KIND_NAMES = { games: 'New game', titles: 'Name title', emotes: 'Emote pack', backs: 'Card back', dice: 'Dice skin', waiting: 'Waiting game' };
 
 // The rarest things in the app get the legendary reveal: every game, and the 100-chip card back and dice skin.

@@ -6,6 +6,7 @@ import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
 import * as imposter from './imposter.js';
 import { renderChunkergories } from './chunkergories.js';
 import { createNertz } from './nertz.js';
+import { readSet, arrange, sortTiles, tileHTML } from './tiles.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -32,7 +33,7 @@ function chunkLabel(card) {
   const k = chunkKind(card);
   return `${COLOR[card[0]][0].toUpperCase() + COLOR[card[0]].slice(1)} ${ACTION[k]?.name || k}`;
 }
-function chunkHTML(card, { button = false, playable = true } = {}) {
+function chunkHTML(card, { button = false, playable = true, attrs = '' } = {}) {
   const k = chunkKind(card);
   const wild = card[0] === 'W';
   const sym = card === 'W' ? '' : card === 'W4' ? '+4' : ACTION[k]?.sym || k;
@@ -40,8 +41,8 @@ function chunkHTML(card, { button = false, playable = true } = {}) {
   const cls = `card chunk ${type} ${wild ? '' : `c-${COLOR[card[0]]}`}`;
   const corner = sym || '<i class="mini-wheel"></i>';
   const inner = `<span class="corner">${corner}</span><span class="corner end">${corner}</span><span class="face">${wild ? `<i class="wheel"></i>${sym ? `<b>${sym}</b>` : ''}` : `<b>${sym}</b>`}</span>`;
-  if (!button) return `<span class="${cls}" role="img" aria-label="${chunkLabel(card)}">${inner}</span>`;
-  return `<button type="button" class="${cls} ${playable ? 'can' : ''}" data-card="${card}" aria-label="${chunkLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
+  if (!button) return `<span class="${cls}" ${attrs} role="img" aria-label="${chunkLabel(card)}">${inner}</span>`;
+  return `<button type="button" class="${cls} ${playable ? 'can' : ''}" ${attrs} data-card="${card}" aria-label="${chunkLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
 }
 
 // Which server to talk to: ?server= for testing, localhost when developing, otherwise the live one.
@@ -724,14 +725,14 @@ $('#leave-table').addEventListener('click', () => {
 
 /* ---------- Table ---------- */
 
-function cardHTML(card, { button = false, playable = true, small = false, index = null, picked: isPicked = false } = {}) {
+function cardHTML(card, { button = false, playable = true, small = false, index = null, picked: isPicked = false, attrs = '', cls: more = '' } = {}) {
   const s = suitOf(card), r = rankOf(card);
   const red = s === 'H' || s === 'D';
   const inner = `<span class="corner">${RANK[r] || r}<br>${SUIT[s].sym}</span><span class="pip">${SUIT[s].sym}</span>`;
-  const cls = `card ${red ? 'red' : ''} ${small ? 'small' : ''}`;
-  if (!button) return `<span class="${cls}" role="img" aria-label="${cardLabel(card)}">${inner}</span>`;
+  const cls = `card ${red ? 'red' : ''} ${small ? 'small' : ''} ${more}`;
+  if (!button) return `<span class="${cls}" ${attrs} role="img" aria-label="${cardLabel(card)}">${inner}</span>`;
   const pick = index === null ? '' : ` data-i="${index}" aria-pressed="${isPicked}"`;
-  return `<button type="button" class="${cls} ${playable ? 'can' : ''} ${isPicked ? 'picked' : ''}" data-card="${card}"${pick} aria-label="${cardLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
+  return `<button type="button" class="${cls} ${playable ? 'can' : ''} ${isPicked ? 'picked' : ''}" ${attrs} data-card="${card}"${pick} aria-label="${cardLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
 }
 const backHTML = (back, count) => `<span class="card back back-${esc(back)}" aria-hidden="true">${count != null ? `<b>${count}</b>` : ''}</span>`;
 
@@ -765,7 +766,90 @@ const NO_TURN_GLOW = new Set(['dutch', 'chunkergories', 'chunknames']);
 
 const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, renderSpectate: () => renderSpectate() });
 
+// Cards and tiles fly between the hand, the seats and the board instead of popping in.
+// Every element with data-fly="key" is measured before a redraw. Afterwards, an element whose key
+// was in another part of the table glides over from there; a new key flies in from data-fly-from
+// (keys to try, like the card that was in your hand) or data-fly-src (a selector, or seat:N for a player).
+const flying = new Map();
+let flyGame = null;
+function flySnap() {
+  const snap = new Map();
+  if ($('#table').hidden || flyGame !== `${room?.game?.gameNo}:${room?.game?.id}`) return snap;
+  for (const el of $('#table').querySelectorAll('[data-fly]')) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width) snap.set(el.dataset.fly, { rect, area: el.closest('#hand,#center,#actions,#opponents')?.id });
+  }
+  return snap;
+}
+function flySource(el, snap) {
+  for (const key of (el.dataset.flyFrom || '').split(' ')) if (key && snap.has(key)) return snap.get(key).rect;
+  const src = el.dataset.flySrc;
+  if (!src) return null;
+  const node = src.startsWith('seat:')
+    ? document.querySelector(`#opponents .seat[data-player="${CSS.escape(room.seats[Number(src.slice(5))]?.id || '')}"] .avatar`)
+    : document.querySelector(src);
+  return node?.getBoundingClientRect() ?? null;
+}
+function flyAfter(snap) {
+  flyGame = `${room.game.gameNo}:${room.game.id}`;
+  if (!snap.size || reducedMotion()) return;
+  for (const el of $('#table').querySelectorAll('[data-fly]')) {
+    const key = el.dataset.fly;
+    if (flying.has(key)) { el.style.visibility = 'hidden'; continue; }
+    const to = el.getBoundingClientRect();
+    if (!to.width) continue;
+    const before = snap.get(key);
+    const area = el.closest('#hand,#center,#actions,#opponents')?.id;
+    // Something that stayed put in its part of the table doesn't move, even if the layout shifted a little.
+    // Tiles on the board are the exception: rearranging a set slides them.
+    if (before && before.area === area && !(area === 'center' && el.dataset.tile)) continue;
+    const from = before?.rect || flySource(el, snap);
+    if (!from) continue;
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    if (Math.hypot(dx, dy) < 3) continue;
+    fly(el, key, dx, dy, from.width / to.width, to, !before);
+  }
+}
+function fly(el, key, dx, dy, scale, to, arriving) {
+  const clone = el.cloneNode(true);
+  clone.removeAttribute('data-fly');
+  clone.removeAttribute('id');
+  clone.classList.add('flyer');
+  Object.assign(clone.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
+  clone.style.setProperty('--w', `${to.width}px`);
+  clone.style.setProperty('--tw', `${to.width}px`);
+  $('#emote-layer').append(clone);
+  el.style.visibility = 'hidden';
+  // A played card lifts in an arc and lands with a small settle; a card sliding along the board just glides.
+  const frames = arriving || Math.hypot(dx, dy) > 120
+    ? [{ transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(-8deg)` },
+      { transform: `translate(${dx * 0.45}px,${dy * 0.45 - 28}px) scale(${Math.max(scale, 1) * 1.12}) rotate(4deg)`, offset: 0.55 },
+      { transform: 'scale(1.04) rotate(-1deg)', offset: 0.85 },
+      { transform: 'none' }]
+    : [{ transform: `translate(${dx}px,${dy}px) scale(${scale})` }, { transform: 'none' }];
+  const anim = clone.animate(frames, { duration: frames.length > 2 ? 480 : 260, easing: 'cubic-bezier(.2,.7,.25,1)' });
+  flying.set(key, anim);
+  const done = () => {
+    clone.remove();
+    flying.delete(key);
+    const now = $('#table').querySelector(`[data-fly="${CSS.escape(key)}"]`);
+    if (now) now.style.visibility = '';
+  };
+  anim.onfinish = done;
+  anim.oncancel = done;
+}
+
+// Games that draw their own hand: Speed's cards and Tile Rummy's rack.
+const OWN_HAND = new Set(['speed', 'tile-rummy']);
+
 function renderTable() {
+  const snap = flySnap();
+  drawTable();
+  flyAfter(snap);
+}
+
+function drawTable() {
   const { game } = room;
   const v = game.view;
   $('#table-game').textContent = room.games.find(g => g.id === game.id)?.name || '';
@@ -782,11 +866,24 @@ function renderTable() {
   const myTurn = !watching && v.turn === game.seat && !v.over;
   const renderers = { spades: renderSpades, chunk: renderChunk, president: renderPresident, 'oh-hell': renderOhHell, bs: renderBS,
     'liars-dice': renderLiarsDice, bunco: renderBunco, 'pass-the-chunk': renderPassTheChunk, farkle: renderFarkle, yacht: renderYacht, dutch: renderDutch, imposter: imposter.renderTable, chuggle: renderChuggle, chunknames: renderChunknames,
-    chunkergories: () => renderChunkergories({ room, $, esc, playerChip, act, setPrompt, scoreLine }) };
+    chunkergories: () => renderChunkergories({ room, $, esc, playerChip, act, setPrompt, scoreLine }),
+    speed: renderSpeed, 'tile-rummy': renderTileRummy };
   $('#table').classList.toggle('dice-table', DICE_GAMES.has(game.id));
+  $('#hand').classList.toggle('speed-hand', game.id === 'speed');
+  $('#hand').classList.toggle('tile-rack', game.id === 'tile-rummy');
   if (DICE_GAMES.has(game.id)) startThrow(`${game.gameNo}:${v.rollNo}`);
   renderers[game.id](v, myTurn, watching);
   renderWatchers();
+  if (OWN_HAND.has(game.id)) {
+    const watched = watching ? room.seats[viewSeat()] : null;
+    $('#hand').setAttribute('aria-label', watched ? `${watched.name}’s ${game.id === 'speed' ? 'hand' : 'rack'}` : `Your ${game.id === 'speed' ? 'hand' : 'rack'}`);
+    $('#hand').classList.toggle('watched', watching);
+    if (watching) renderSpectate();
+    const turnName = v.turn != null && room.seats[v.turn] ? room.seats[v.turn].name : '';
+    if (!myTurn && !v.over && turnName && !$('#prompt').dataset.keep) $('#prompt').textContent = watching ? `${turnName}’s turn.` : `Waiting for ${turnName}…`;
+    delete $('#prompt').dataset.keep;
+    return maybeShowResult();
+  }
   if (DICE_GAMES.has(game.id) || SHARED_TABLE.has(game.id)) {
     // Dice games, Dutch and the word games show everyone's cards or dice on the table, so spectators get the bet row but no hand to follow.
     if (watching) renderSpectate({ follow: false });
@@ -805,7 +902,10 @@ function renderTable() {
     $('#hand').classList.toggle('my-turn', Boolean(can));
   } else {
     const draw = game.id === 'chunk' ? chunkHTML : cardHTML;
-    $('#hand').innerHTML = (v.hand || []).map(card => draw(card, { button: !watching, playable: myTurn && v.playable.includes(card) })).join('');
+    // Chunk has two of most cards, so each copy gets its own key. New cards fly in from the draw pile.
+    const copies = {};
+    const flyAttrs = card => (game.id === 'chunk' ? `data-fly="h-${card}-${(copies[card] = (copies[card] ?? -1) + 1)}" data-fly-src="#draw"` : '');
+    $('#hand').innerHTML = (v.hand || []).map(card => draw(card, { button: !watching, playable: myTurn && v.playable.includes(card), attrs: flyAttrs(card) })).join('');
     $('#hand').classList.toggle('my-turn', myTurn);
   }
   $('#hand').style.setProperty('--n', Math.max(2, v.hand?.length || 0));
@@ -826,6 +926,14 @@ function renderWatchers() {
   $('#table-watchers').title = `${watchers} watching${room.betCount ? `, ${room.betCount} ${room.betCount === 1 ? 'bet' : 'bets'} on this game` : ''}`;
 }
 
+// The top card of the discard flies in from the hand that played it: yours (or the one you watch), or a seat.
+function chunkTopAttrs(v) {
+  const l = v.last;
+  const by = l?.type === 'play' ? l.seat : null;
+  const from = by === null || !v.played ? '' : by === viewSeat() ? `data-fly-from="h-${v.top}-0 h-${v.top}-1"` : `data-fly-src="seat:${by}"`;
+  return `data-fly="top-${v.played}" ${from}`;
+}
+
 function renderChunk(v, myTurn) {
   $('#opponents').innerHTML = seatOrder().map(seat => {
     const n = v.handSizes[seat];
@@ -836,7 +944,7 @@ function renderChunk(v, myTurn) {
   const colorName = COLOR[v.color];
   $('#center').innerHTML = `<div class="piles">
       <button type="button" class="pile" id="draw" ${myTurn && !v.drew && !v.pending && v.stock ? '' : 'disabled'} aria-label="Draw a card. ${v.stock} left">${backHTML('blue', v.stock)}<span>Draw</span></button>
-      <div class="pile">${chunkHTML(v.top)}<span>Color: <b class="swatch c-${colorName}">${colorName}</b></span></div>
+      <div class="pile"><span class="stack">${v.under ? chunkHTML(v.under, { attrs: 'aria-hidden="true"' }).replace('class="card', 'class="under card') : ''}${chunkHTML(v.top, { attrs: chunkTopAttrs(v) })}</span><span>Color: <b class="swatch c-${colorName}">${colorName}</b></span></div>
       <p class="dir" aria-label="Play goes ${v.dir > 0 ? 'clockwise' : 'counterclockwise'}">${v.dir > 0 ? '↻' : '↺'}</p>
     </div>`;
   const name = seat => (seat === room.game.seat ? 'You' : room.seats[seat]?.name);
@@ -904,6 +1012,176 @@ function renderSpades(v, myTurn, watching) {
     }).join('')}`;
 }
 
+
+/* ---------- Speed ---------- */
+
+// No highlights in Speed: every card looks the same, and a card that doesn't fit just shakes.
+let speedAim = null;
+let speedAimFor = '';
+const speedFits = (card, top) => Boolean(top) && [1, 12].includes(Math.abs(rankOf(card) - rankOf(top)));
+
+function renderSpeed(v, myTurn, watching) {
+  const me = viewSeat();
+  const opp = 1 - me;
+  if (speedAimFor !== String(room.game.gameNo)) { speedAim = null; speedAimFor = String(room.game.gameNo); }
+  $('#opponents').innerHTML = playerChip(opp, `${v.handSizes[opp]} in hand · ${v.stocks[opp]} in stock`);
+  const side = p => `<div class="pile speed-side" id="speed-side-${p}">${backHTML('blue', v.sides[p])}<span>${v.sides[p] ? 'Spare' : 'Empty'}</span></div>`;
+  const pile = p => {
+    const top = v.centers[p];
+    // A flipped card comes off the side pile; a played one from the player who played it.
+    const src = v.by[p] < 0 ? `#speed-side-${p}` : v.by[p] === me ? '#speed-stock' : `seat:${v.by[p]}`;
+    const under = v.unders[p] ? cardHTML(v.unders[p], { cls: 'under', attrs: 'aria-hidden="true"' }) : '';
+    const card = top ? cardHTML(top, { attrs: `data-fly="c-${top}" data-fly-src="${src}"` }) : '<span class="card slot" aria-hidden="true"></span>';
+    const label = `Center pile ${p + 1}: ${top ? cardLabel(top) : 'empty'}`;
+    return `<button type="button" class="speed-pile ${speedAim === p ? 'aim' : ''}" data-pile="${p}" ${watching ? 'disabled' : `aria-pressed="${speedAim === p}"`} aria-label="${label}${watching ? '' : '. Tap to aim cards that fit both piles here'}"><span class="stack">${under}${card}</span></button>`;
+  };
+  $('#center').innerHTML = `<div class="speed-table">${side(0)}${pile(0)}${pile(1)}${side(1)}</div>`;
+  const back = room.seats[me]?.back || 'red';
+  $('#actions').innerHTML = `<div class="pile speed-stock" id="speed-stock">${backHTML(back, v.stocks[me])}<span>${watching ? `${esc(room.seats[me].name)}’s stock` : 'Your stock'}</span></div>`;
+  $('#hand').innerHTML = (v.hand || []).map(card => cardHTML(card, { button: !watching, cls: 'speed-card', attrs: `data-fly="c-${card}" data-fly-src="#speed-stock"` })).join('');
+  $('#hand').style.setProperty('--n', 5);
+  $('#hand').classList.toggle('my-turn', false);
+  if (v.phase === 'ready') setPrompt('Get ready…');
+  else if (v.stuck) setPrompt('Nobody can play. Flipping new center cards…');
+  else if (!watching && !v.over) setPrompt('Play a card one above or below a center card. Aces go on Kings and 2s. No turns: go!');
+  else if (!v.over) setPrompt(`${room.seats[me].name} vs ${room.seats[opp].name}`);
+  const left = seat => v.handSizes[seat] + v.stocks[seat];
+  $('#score-strip').innerHTML = `<p>${esc(seatName(me))} <b>${left(me)}</b> left</p><p>${esc(seatName(opp))} <b>${left(opp)}</b> left</p>`;
+}
+
+function shake(el, text) {
+  if (text) status(text, 'error');
+  if (!el || reducedMotion()) return;
+  el.animate([{ translate: '0' }, { translate: '-7px' }, { translate: '6px' }, { translate: '-4px' }, { translate: '2px' }, { translate: '0' }], { duration: 300, easing: 'ease-out' });
+}
+
+function playSpeed(button) {
+  const v = room.game.view;
+  const card = button.dataset.card;
+  if (v.over) return;
+  if (v.phase === 'ready') return shake(button, 'Get ready. The center cards flip in a moment.');
+  if (v.stuck) return shake(button, 'Hold on. New center cards are flipping.');
+  const piles = [0, 1].filter(p => speedFits(card, v.centers[p]));
+  if (!piles.length) return shake(button, '');
+  status('');
+  const pile = piles.includes(speedAim) ? speedAim : piles[0];
+  call('game:act', { action: { type: 'play', card, pile } }).catch(error => {
+    // The other player may have covered that pile a moment earlier.
+    shake($(`#hand [data-card="${card}"]`), /can’t go|isn't in/.test(error.message) ? '' : error.message);
+  });
+}
+
+/* ---------- Tile Rummy ---------- */
+
+// While it's your turn you move tiles on a copy of the table; Done sends the whole table to be checked.
+let trWork = null;
+const trSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function trState(v) {
+  const key = `${room.game.gameNo}:${v.moves}`;
+  if (!trWork || trWork.key !== key) trWork = { key, table: v.table.map(set => [...set]), rack: [...v.hand], sel: null };
+  return trWork;
+}
+
+function trSummary(v, w) {
+  const before = new Set(v.table.flat());
+  const added = w.table.flat().filter(id => !before.has(id));
+  const bad = w.table.filter(set => !readSet(set)).length;
+  const fresh = w.table.filter(set => set.every(id => !before.has(id)) && readSet(set));
+  const value = fresh.reduce((sum, set) => sum + readSet(set).value, 0);
+  return { before, added, bad, value, changed: !trSame(w.table, v.table) };
+}
+
+function renderTileRummy(v, myTurn, watching) {
+  const me = viewSeat();
+  const opened = v.opened[me];
+  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.handSizes[seat]} tiles${v.opened[seat] ? '' : ' · not out yet'}`)).join('');
+  const w = myTurn ? trState(v) : { table: v.table, rack: v.hand || [], sel: null };
+  const sum = trSummary(v, w);
+  // Tiles new to the board fly in from the player who laid them down.
+  const by = v.last?.type === 'play' ? v.last.seat : null;
+  const src = by === null || by === me ? '' : `seat:${by}`;
+  const tile = (id, where) => tileHTML(id, { button: myTurn, selected: w.sel === id, where }).replace('data-fly=', `${src ? `data-fly-src="${src}" ` : ''}data-fly=`);
+  const sets = w.table.map((set, i) => {
+    const read = readSet(set);
+    const label = read ? `${read.kind === 'run' ? 'Run' : 'Group'} worth ${read.value}` : 'Not a valid set yet';
+    return `<div class="tr-set ${read ? '' : 'bad'}" data-set="${i}" role="group" aria-label="${label}">${(read ? read.tiles : set).map(id => tile(id, 'set')).join('')}</div>`;
+  }).join('');
+  const empty = !w.table.length && !myTurn ? '<p class="pile-note">No sets on the table yet.</p>' : '';
+  $('#center').innerHTML = `<div class="tr-board">
+    <div class="tr-sets">${sets}${empty}${myTurn ? `<button type="button" class="tr-set tr-new" data-set="new">${w.sel ? 'Start a new set here' : '+ New set'}</button>` : ''}</div>
+    <div class="tr-pool" id="tr-pool" aria-label="${v.stock} tiles left in the pool"><span class="ntile back" aria-hidden="true"></span><span>${v.stock} left</span></div>
+  </div>`;
+  $('#hand').innerHTML = sortTiles(w.rack).map(id => tileHTML(id, { button: myTurn, selected: w.sel === id, where: 'rack' }).replace('data-fly=', 'data-fly-src="#tr-pool" data-fly=')).join('')
+    || '<p class="hint">Rack empty</p>';
+  $('#hand').classList.toggle('my-turn', myTurn);
+  const buttons = [];
+  if (myTurn) {
+    const ready = sum.added.length && !sum.bad && (opened || sum.value >= v.firstMeld);
+    if (sum.changed) {
+      buttons.push(`<button type="button" class="button primary" id="tr-done" ${ready ? '' : 'aria-disabled="true"'}>Done</button>`);
+      buttons.push('<button type="button" class="button ghost" id="tr-reset">Undo all</button>');
+    } else buttons.push(`<button type="button" class="button ghost" id="tr-draw">${v.stock ? 'Draw a tile' : 'Pass'}</button>`);
+    const first = opened ? '' : ` First play: new sets from your rack worth ${v.firstMeld}+ (yours: ${sum.value}).`;
+    setPrompt(w.sel ? 'Tap a set to add the tile, or New set to start one.'
+      : sum.bad ? `Sets outlined in red aren’t runs or groups yet.${first}`
+      : sum.changed ? `Press Done to play ${sum.added.length} tile${sum.added.length === 1 ? '' : 's'}.${first}`
+      : `Your turn: tap a tile, then where it goes. Or ${v.stock ? 'draw' : 'pass'}.${first}`);
+  } else if (v.last) {
+    const l = v.last;
+    setPrompt(`${seatName(l.seat)} ${l.type === 'play' ? `played ${l.tiles.length} tile${l.tiles.length === 1 ? '' : 's'}` : l.type === 'draw' ? 'drew a tile' : 'passed'}.${v.turn != null && !v.over ? ` ${seatName(v.turn) === 'You' ? 'Your' : `${seatName(v.turn)}’s`} turn.` : ''}`);
+  }
+  $('#actions').innerHTML = buttons.join('');
+  $('#score-strip').innerHTML = `<p>${opened ? 'You’re out on the table' : `First play needs ${v.firstMeld}+`}</p><p>${v.stock} tiles in the pool</p>`;
+  if (watching) $('#score-strip').innerHTML = `<p>${v.stock} tiles in the pool</p>`;
+}
+
+function trWhere(w, id) {
+  if (w.rack.includes(id)) return 'rack';
+  return w.table.findIndex(set => set.includes(id));
+}
+
+function trMove(v, w, id, dest) {
+  const before = new Set(v.table.flat());
+  const opened = v.opened[room.game.seat];
+  const target = dest === 'rack' || dest === 'new' ? dest : w.table[Number(dest)];
+  if (dest === 'rack' && !v.hand.includes(id)) return status('Tiles from the table have to stay on the table.', 'error');
+  if (!opened && Array.isArray(target) && target.some(t => before.has(t))) return status('On your first play, build new sets from your own rack.', 'error');
+  const from = trWhere(w, id);
+  if (from === 'rack') w.rack.splice(w.rack.indexOf(id), 1);
+  else w.table[from].splice(w.table[from].indexOf(id), 1);
+  if (dest === 'rack') w.rack.push(id);
+  else if (dest === 'new') w.table.push([id]);
+  else target.splice(target.length, 0, id);
+  w.table = w.table.filter(set => set.length).map(arrange);
+  w.sel = null;
+  status('');
+  renderTable();
+}
+
+function trTap(event) {
+  if (room?.game?.id !== 'tile-rummy') return false;
+  const v = room.game.view;
+  if (v.turn !== room.game.seat || v.over) return false;
+  const tile = event.target.closest('[data-tile]');
+  const set = event.target.closest('[data-set]');
+  const inRack = event.currentTarget.id === 'hand';
+  if (!tile && !set && !inRack) return false;
+  const w = trState(v);
+  const id = tile?.dataset.tile;
+  if (w.sel && id === w.sel) { w.sel = null; renderTable(); return true; }
+  if (w.sel) {
+    const from = trWhere(w, w.sel);
+    if (set && String(from) !== set.dataset.set) { trMove(v, w, w.sel, set.dataset.set); return true; }
+    if (inRack && from !== 'rack') { trMove(v, w, w.sel, 'rack'); return true; }
+  }
+  if (!id) return true;
+  if (!v.opened[room.game.seat] && new Set(v.table.flat()).has(id)) { status('On your first play, build new sets from your own rack.', 'error'); return true; }
+  w.sel = id;
+  status('');
+  renderTable();
+  return true;
+}
 
 /* ---------- President, Oh Hell and BS ---------- */
 
@@ -1794,8 +2072,10 @@ $('#actions').addEventListener('submit', event => {
 });
 
 $('#hand').addEventListener('click', event => {
+  if (trTap(event)) return;
   const button = event.target.closest('button[data-card]');
   if (!button) return;
+  if (room.game.id === 'speed') return playSpeed(button);
   const card = button.dataset.card;
   const v = room.game.view;
   if (PICK_GAMES.has(room.game.id)) return togglePick(button, v);
@@ -1818,7 +2098,12 @@ $('#suit-grid').addEventListener('click', event => {
   act({ type: 'play', card: pendingWild, color: button.dataset.suit });
 });
 $('#suit-cancel').addEventListener('click', () => $('#suit-dialog').close());
-$('#center').addEventListener('click', event => { if (event.target.closest('#draw')) act({ type: 'draw' }); });
+$('#center').addEventListener('click', event => {
+  if (trTap(event)) return;
+  if (event.target.closest('#draw')) act({ type: 'draw' });
+  const pile = event.target.closest('[data-pile]');
+  if (pile && room.game.id === 'speed') { speedAim = speedAim === Number(pile.dataset.pile) ? null : Number(pile.dataset.pile); renderTable(); }
+});
 $('#opponents').addEventListener('click', event => {
   const button = event.target.closest('[data-catch]');
   if (button) act({ type: 'catch', target: Number(button.dataset.catch) });
@@ -1834,6 +2119,14 @@ $('#actions').addEventListener('click', event => {
   if (event.target.closest('#call')) act({ type: 'call' });
   if (event.target.closest('#call-bs')) act({ type: 'call' });
   if (event.target.closest('#allow')) act({ type: 'allow' });
+  if (event.target.closest('#tr-draw')) act({ type: room.game.view.stock ? 'draw' : 'pass' });
+  if (event.target.closest('#tr-reset')) { trWork = null; status(''); renderTable(); }
+  const done = event.target.closest('#tr-done');
+  if (done && done.getAttribute('aria-disabled')) {
+    const v = room.game.view;
+    const sum = trSummary(v, trState(v));
+    status(sum.bad ? 'Every set needs 3 or more tiles in a run or a group.' : !sum.added.length ? 'Add at least one tile from your rack.' : `Your first play needs ${v.firstMeld} or more. These sets are worth ${sum.value}.`, 'error');
+  } else if (done) act({ type: 'play', table: trWork.table });
   if (event.target.closest('#play-picked')) {
     const cards = [...picked].sort((a, b) => a - b).map(i => room.game.view.hand[i]);
     picked.clear();
@@ -1993,7 +2286,7 @@ const strip = $('#pack-strip');
 const fiber = pack.querySelector('.pack-fiber');
 const tear = $('#pack-tear');
 const SLICES = 16;
-const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', chuggle: '🔠', chunknames: '🔑', nertz: '⚡' };
+const GAME_ICONS = { president: '👑', 'oh-hell': '😈', bs: '🤥', 'liars-dice': '🎲', bunco: '🎯', 'pass-the-chunk': '🥔', farkle: '🎲', yacht: '⛵', dutch: '🧀', chuggle: '🔠', chunknames: '🔑', nertz: '⚡', speed: '💨', 'tile-rummy': '🔢' };
 let tearState = null;
 
 // Crimped edges: a zigzag along the bottom of the pack, and small teeth along the top of each strip slice.

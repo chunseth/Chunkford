@@ -52,7 +52,9 @@ const BETS_OPEN = {
   chunkergories: state => state.round < state.rounds,
   chuggle: state => state.round < state.rounds,
   chunknames: state => state.left.every(left => left > 2),
-  nertz: state => Math.max(...state.scores) < state.target * 0.6
+  nertz: state => Math.max(...state.scores) < state.target * 0.6,
+  speed: state => state.hands.every((h, s) => h.length + state.stocks[s].length > 6),
+  'tile-rummy': state => state.racks.every(r => r.length > 4)
 };
 
 export class Room {
@@ -386,6 +388,8 @@ export class Room {
           act = () => engine.apply(state, call.seat, { type: 'call' });
         }
       }
+      // Bots in a game with no turns get a fresh reaction time once the pause ends.
+      if (engine.realtime) this.botClock?.clear();
       this.timer = setTimeout(() => {
         if (!this.playing || this.state !== state) return;
         try { act(); } catch (error) { console.error('pause step failed', error); engine.advance(state); }
@@ -412,9 +416,14 @@ export class Room {
     }, wait);
   }
 
-  // Real-time games (Nertz) have no turns: every bot runs on its own clock, and people who are away
-  // count as stuck so the table never waits on them.
+  // Games with no turns (Nertz, Speed). Nertz sets each bot's pace itself; Speed bots use botDelay().
   scheduleRealtime() {
+    return this.live.botPace ? this.schedulePaced() : this.scheduleClocked();
+  }
+
+  // Nertz: every bot runs on its own clock, and people who are away
+  // count as stuck so the table never waits on them.
+  schedulePaced() {
     const { state } = this;
     const engine = this.live;
     const idle = this.seats.map((id, seat) => { const m = this.members.get(id); return m && !m.bot && !m.connected ? seat : -1; }).filter(seat => seat >= 0);
@@ -443,6 +452,45 @@ export class Room {
       this.botNext.set(next, Date.now() + engine.botPace(state, next, action) * SCALE);
       this.afterMove();
     }, Math.max(0, this.botNext.get(next) - now));
+  }
+
+  // Speed: bots (and people who stepped away) play on their own clocks.
+  // Each bot keeps its next play time across moves, so a fast person can't hold the bots back.
+  scheduleClocked() {
+    const { state } = this;
+    const engine = this.live;
+    const now = Date.now();
+    this.botClock ||= new Map();
+    let next = Infinity;
+    this.seats.forEach((id, seat) => {
+      const member = this.members.get(id);
+      if (!member) return;
+      const awayFor = member.connected ? -1 : now - member.awaySince;
+      if (!member.bot && awayFor < 0) return;
+      if (!member.bot && awayFor < AWAY_GRACE) { next = Math.min(next, now + AWAY_GRACE - awayFor); return; }
+      const key = `${this.gameNo}:${seat}`;
+      if (!this.botClock.has(key)) this.botClock.set(key, now + engine.botDelay() * SCALE);
+      next = Math.min(next, this.botClock.get(key));
+    });
+    if (next === Infinity) return;
+    this.timer = setTimeout(() => {
+      if (!this.playing || this.state !== state || state.pause) return;
+      const at = Date.now();
+      let moved = false;
+      for (const [key, when] of this.botClock) {
+        const [gameNo, seat] = key.split(':').map(Number);
+        if (gameNo !== this.gameNo) { this.botClock.delete(key); continue; }
+        const member = this.members.get(this.seats[seat]);
+        // Someone who came back plays for themselves again.
+        if (member && !member.bot && member.connected) { this.botClock.delete(key); continue; }
+        if (when > at + 5 || moved || state.over || state.pause) continue;
+        const action = engine.botAction(state, seat);
+        this.botClock.set(key, at + engine.botDelay() * SCALE);
+        if (!action) continue;
+        try { engine.apply(state, seat, action); moved = true; } catch (error) { console.error('bot move failed', error); }
+      }
+      if (moved) this.afterMove(); else this.schedule();
+    }, Math.max(0, next - now));
   }
 
   lobby() {
