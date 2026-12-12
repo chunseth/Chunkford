@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { shuffle } from '../deck.js';
 import { placesFrom } from '../dice.js';
 
-// Chuggle: everyone gets the same shaken grid of letters and has three minutes to find words.
+// Chuggle: everyone gets the same shaken grid of letters and has one minute to find words.
 // A word is a path of touching letters (sideways, up and down, or diagonal), each letter used once.
 // When time is up, a word more than one player found scores nothing. Longer words score more.
 // Three rounds; the highest total wins. Everyone shares one 4×4 grid, however many play.
@@ -13,7 +13,7 @@ const DICE = ['OECSTN', 'IELTBH', 'UARPGT', 'EIGRFS', 'AEMHRY', 'EEKYCS', 'OOQSH
   'OOLNTD', 'AEJWND', 'OIXTPM', 'EASLRT', 'IAVCSN', 'AUZBML', 'EATFWD', 'UICRHS'];
 
 export const ROUNDS = 3;
-export const ROUND_MS = 180000;
+export const ROUND_MS = 60000;
 const TICK_MS = 5000; // how often the clock ticks for bots and for the countdown everyone sees
 const REVIEW_MS = 15000;
 const TICKS = ROUND_MS / TICK_MS;
