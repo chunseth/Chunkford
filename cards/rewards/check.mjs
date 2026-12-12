@@ -266,4 +266,51 @@ assert.equal(p.chips, 100);
   assert.equal(recordWatch(w, r, 'watcher', t0, t0 + 86400000).xp, 5, 'resets the next day');
 }
 
+// Every game on the room server has its own badges, and every badge group is a real game.
+const { games: serverGames } = await import('../../cards-server/games/index.js');
+const groups = new Set(BADGES.map(b => b.group));
+for (const id of Object.keys(serverGames)) assert.ok(groups.has(id), `${id} has badges`);
+for (const g of groups) assert.ok(g === 'general' || serverGames[g], `${g} is a game`);
+
+// Each game's badges come from its own stats. earned() lists the game's badges a result gives.
+const earned = (res, meId = 'me') => {
+  const q = load();
+  q.lastDay = '2026-12-10';
+  return record(q, res, meId, noon).badges.map(b => b.id).filter(id => BADGES.find(b => b.id === id).group === res.gameId).sort();
+};
+const one = (gameId, stats, won = true) => earned(result(gameId, { won, stats }));
+assert.deepEqual(one('president', { playedQuad: true, presidentStreak: 3, rankHistory: ['scum', 'president', 'vp'] }), ['pr-quad', 'pr-rise', 'pr-streak', 'pr-win']);
+assert.deepEqual(one('president', { rankHistory: ['scum', 'vp', 'president'] }, false), []);
+assert.deepEqual(one('oh-hell', { allBidsMade: true, zeroOnMax: true, hookMade: true }, false), ['oh-all', 'oh-hook', 'oh-zero']);
+assert.deepEqual(one('bs', { callsWon: 5, liesInRow: 5, noLies: true }), ['bs-calls', 'bs-honest', 'bs-lies']);
+assert.deepEqual(one('bs', { noLies: true }, false), []);
+assert.deepEqual(one('liars-dice', { exactCall: true, diceLeft: 5 }), ['ld-clean', 'ld-exact']);
+assert.deepEqual(one('liars-dice', { diceLeft: 1 }), ['ld-thread']);
+assert.deepEqual(one('liars-dice', { diceLeft: 0 }, false), []);
+assert.deepEqual(one('bunco', { buncos: 3, headWin: true }), ['bu-head', 'bu-one', 'bu-three']);
+assert.deepEqual(one('pass-the-chunk', { keptAll: true, chipsLeft: 1 }), ['pc-fumes', 'pc-kept']);
+assert.deepEqual(one('farkle', { hotDice: 3, sixKind: true, comeback: true }), ['fa-comeback', 'fa-hot', 'fa-hot-3', 'fa-six']);
+assert.deepEqual(one('yacht', { yachts: 2, score: 310 }), ['ya-300', 'ya-one', 'ya-two']);
+assert.deepEqual(one('yacht', { yachts: 0, score: 95 }, false), ['ya-wreck']);
+assert.deepEqual(one('dutch', { calledDutch: true, dutchWon: true, zero: true }), ['du-call', 'du-zero']);
+assert.deepEqual(one('dutch', { calledDutch: true, dutchWon: false }, false), ['du-early']);
+assert.deepEqual(one('chunkergories', { perfectRounds: 1, matched: 3, votedOut: 3 }), ['cg-minds', 'cg-nice-try', 'cg-ten']);
+assert.deepEqual(one('chuggle', { words: 10, longest: 'triangle' }), ['cu-long', 'cu-ten']);
+assert.deepEqual(one('chuggle', { words: 0, longest: '' }, false), ['cu-none']);
+assert.deepEqual(one('imposter', { imposter: true }), ['im-fooled']);
+assert.deepEqual(one('imposter', { votedRight: true }), ['im-knew']);
+assert.deepEqual(one('imposter', { wronglyAccused: true }, false), ['im-not-me']);
+assert.deepEqual(one('nertz', { nertzCalls: 3, beats: 5, beaten: 5 }), ['ne-again', 'ne-beat', 'ne-call', 'ne-slow']);
+assert.deepEqual(one('tile-rummy', { wentOut: true, tilesLeft: 0 }), ['tr-out']);
+assert.deepEqual(one('tile-rummy', { wentOut: false, tilesLeft: 3 }), ['tr-squeak']);
+assert.deepEqual(one('tile-rummy', { wentOut: false, tilesLeft: 12 }, false), ['tr-stuck']);
+// Badges that read the other players' stats.
+const two = (gameId, mine, theirs, won = true) => earned({ gameId, humans: 2, players: [
+  { id: 'me', won, stats: mine }, { id: 'p1', won: !won, stats: theirs }] });
+assert.deepEqual(two('speed', { cardsLeft: 0 }, { cardsLeft: 12 }), ['sd-blowout']);
+assert.deepEqual(two('speed', { cardsLeft: 0 }, { cardsLeft: 1 }), ['sd-hair']);
+assert.deepEqual(two('speed', { cardsLeft: 16 }, { cardsLeft: 0 }, false), ['sd-stuck']);
+assert.deepEqual(two('chunknames', { clueGiver: true, found: 5 }, { hitTrap: true }), ['cn-five', 'cn-gift', 'cn-giver']);
+assert.deepEqual(two('chunknames', { hitTrap: true }, {}, false), ['cn-trap']);
+
 console.log(`ok: ${BADGES.length} badges, XP, chips, store and reward pool pass`);

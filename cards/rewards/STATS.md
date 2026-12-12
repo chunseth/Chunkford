@@ -10,11 +10,11 @@ The server's `result` event carries `players[].stats`, one object per seat. The 
 
 Each game's length (short, medium or long) is set in `cards/rewards/<game>.js`, not by the server.
 
-## Chunk (shipped)
+## Chunk
 
 `wildFinish`, `bigWin`, `called` (booleans), `caught` (number of catches).
 
-## Spades (shipped)
+## Spades
 
 `nilMade`, `setOpponents`, `boston`, `noBagPenalty` (booleans).
 
@@ -85,3 +85,64 @@ Each game's length (short, medium or long) is set in `cards/rewards/<game>.js`, 
 | `words` | number | Words that scored (found by nobody else) |
 | `longest` | string | Longest word that scored |
 | `score` | number | Final score |
+
+## Dutch
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `calledDutch` | boolean | Called Dutch |
+| `dutchWon` | boolean | Called Dutch and had the lowest grid |
+| `zero` | boolean | Finished on 0 |
+| `total` | number | Final grid total |
+
+## Chunkergories
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `perfectRounds` | number | Rounds where every answer scored |
+| `bestRound` | number | Best round's points |
+| `matched` | number | Answers that matched someone else's |
+| `votedOut` | number | Answers the table voted out |
+| `score` | number | Final score |
+
+## Chunknames
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `team` | string | Your team's name |
+| `clueGiver` | boolean | You gave your team's clues |
+| `found` | number | Your team's words you found |
+| `hitTrap` | boolean | You tapped the trap word |
+
+## Imposter
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `imposter` | boolean | You were an imposter |
+| `caught` | boolean | You were an imposter and the table voted you out |
+| `votedRight` | boolean | You voted for an imposter in a vote that caught them |
+| `wronglyAccused` | boolean | The table voted you out and you weren't an imposter |
+
+## Nertz
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `nertzCalls` | number | Rounds you ended by emptying your Nertz pile |
+| `beats` | number | Races to a pile you won |
+| `beaten` | number | Races to a pile you lost |
+| `cardsPlayed` | number | Cards you put in the middle |
+
+## Speed
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `cardsLeft` | number | Cards left in your hand and stock at the end |
+| `plays` | number | Cards you played |
+
+## Tile Rummy
+
+| Stat | Type | Meaning |
+| --- | --- | --- |
+| `wentOut` | boolean | You emptied your rack first |
+| `tilesLeft` | number | Tiles left on your rack |
+| `rackValue` | number | Value of the tiles left on your rack |

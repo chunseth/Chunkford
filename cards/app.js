@@ -579,19 +579,13 @@ $('#room-form').addEventListener('submit', async event => {
   if (!profile.name) return openNameDialog();
   const code = $('#code').value;
   if (intent === 'join' && code.length !== 4) { status('Enter the 4-letter table code.', 'error'); return $('#code').focus(); }
-  if (intent === 'solo' && !hostable(profile).includes('nertz')) { status('Unlock Nertz in the shop to play it solo.', 'error'); return; }
   const form = event.currentTarget;
   form.setAttribute('aria-busy', 'true');
-  $('#host').disabled = $('#join').disabled = $('#solo').disabled = true;
+  $('#host').disabled = $('#join').disabled = true;
   status(intent === 'join' ? 'Joining…' : 'Setting up your table…');
   try {
     await connect();
     const res = await call(intent === 'join' ? 'room:join' : 'room:create', { code, profile: publicProfile() });
-    if (intent === 'solo') {
-      // Solo Nertz: a private table with just you, started right away.
-      await call('room:game', { gameId: 'nertz', options: {} });
-      await call('room:start');
-    }
     sessionStorage.setItem('chunkford.cards.room', res.code);
     history.replaceState(null, '', `/cards/r/${res.code}`);
     status('');
@@ -601,12 +595,13 @@ $('#room-form').addEventListener('submit', async event => {
     else status(error.message, 'error');
   } finally {
     form.removeAttribute('aria-busy');
-    $('#host').disabled = $('#join').disabled = $('#solo').disabled = false;
+    $('#host').disabled = $('#join').disabled = false;
   }
 });
 
 /* ---------- Lobby ---------- */
 
+const MAX_LOBBY = 20; // Matches MAX_PLAYERS in cards-server/rooms.js.
 const isHost = () => room && room.hostId === room.you;
 const memberName = id => [...(room.players || []), ...(room.watchers || []), ...(room.seats || [])].find(p => p.id === id);
 
@@ -615,9 +610,9 @@ function renderLobby() {
   const current = room.games.find(game => game.id === room.gameId);
   $('#lobby-code').textContent = room.code;
   $('#copy-link').setAttribute('aria-label', `Copy invite link for table ${room.code}`);
-  $('#player-count').textContent = `${room.players.length} / ${current.max}`;
-  // Show at most six seats' worth of tiles so big games don't push Start off screen; the count shows the real limit.
-  const openSeats = Math.max(0, Math.min(current.max, 6) - room.players.length);
+  $('#player-count').textContent = `${room.players.length} / ${MAX_LOBBY}`;
+  // Everyone who joins gets a tile; the list scrolls once it outgrows the column.
+  const openSeats = Math.max(0, current.min - room.players.length);
   $('#players').innerHTML = room.players.map((player, index) => {
     const manage = host && room.players.length > 1;
     const tag = player.id === room.hostId ? 'Host' : player.bot ? 'Bot' : !player.connected ? 'Away' : '';
@@ -633,17 +628,15 @@ function renderLobby() {
   $('#add-bot').hidden = !host;
   $('#add-bot').disabled = room.players.length >= Math.max(...room.games.map(game => game.max));
 
-  // Chunk, Spades, Imposter and Chunkergories are free to host; the rest unlock as the host levels up.
-  const unlocked = new Set(hostable(profile));
-  $('#game-options').innerHTML = room.games.map(game => {
-    const checked = game.id === room.gameId;
-    const locked = host && !unlocked.has(game.id) && !checked;
-    const seats = game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`;
-    const label = locked ? 'Buy it in the shop or level up to unlock' : game.available ? seats : `Seats ${game.max}. Too many at the table.`;
-    return `<label class="game-option ${checked ? 'on' : ''} ${locked ? 'locked' : ''} ${game.available ? '' : 'off'}" data-game="${game.id}" title="${label}">
-      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''} ${!host || !game.available || locked ? 'disabled' : ''}>
-      <b>${game.name}</b><span class="sr">${label}</span>${locked ? '<i class="lock" aria-hidden="true">🔒</i>' : ''}</label>`;
-  }).join('');
+  $('#current-game-icon').dataset.game = current.id;
+  $('#current-game-icon').dataset.letter = current.name[0];
+  $('#current-game-name').textContent = current.name;
+  $('#current-game-seats').textContent = seatsText(current);
+  $('#choose-game').disabled = !host;
+  $('#choose-game').setAttribute('aria-label', host ? `Game: ${current.name}. Change game` : `Game: ${current.name}`);
+  $('#choose-game-cue').hidden = !host;
+  if (!host) $('#game-dialog').close();
+  else if ($('#game-dialog').open) renderGameChoices();
   // A game can offer one number setting: Spades' target score or Chunkergories' number of rounds.
   // Imposter shows its own settings panel instead (imposter.renderSettings below).
   const [optionKey, choices] = current.id === 'imposter' ? [] : Object.entries(current.options).find(([, list]) => list.every(Number.isFinite)) || [];
@@ -657,14 +650,50 @@ function renderLobby() {
   }
   const bots = Math.max(0, current.min - room.players.length);
   const fill = bots ? `${bots} ${bots === 1 ? 'bot joins' : 'bots join'}.` : '';
-  const lockedCount = host ? room.games.filter(game => !unlocked.has(game.id)).length : 0;
-  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : room.gameId === 'chunknames' ? 'Teams alternate seats. The first two players give the clues.' : '', fill, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
+  const extra = room.players.length - current.max;
+  const watch = extra > 0 ? `${current.name} seats ${current.max}: the first ${current.max} play and ${extra === 1 ? 'the last player watches' : `the last ${extra} watch`}.` : '';
+  const lockedCount = host ? lockedGames().length : 0;
+  $('#seat-note').textContent = [room.gameId === 'spades' ? 'Partners sit across.' : room.gameId === 'chunknames' ? 'Teams alternate seats. The first two players give the clues.' : '', fill, watch, lockedCount ? `${lockedCount} more game${lockedCount === 1 ? '' : 's'} unlock as you level up.` : ''].filter(Boolean).join(' ');
   imposter.renderSettings();
   $('#start').hidden = !host;
   $('#wait-note').hidden = host;
   if ($('#lobby-details').open) renderLobbyDetails();
   if ($('#seat-dialog').open) renderSeatActions();
 }
+
+const seatsText = game => (game.min === game.max ? `${game.max} players` : `${game.min}–${game.max} players`);
+// Chunk, Spades, Imposter and Chunkergories are free to host; the rest unlock through the shop or levelling up. The picked game always counts as open.
+const isUnlocked = game => game.id === room.gameId || hostable(profile).includes(game.id);
+const lockedGames = () => room.games.filter(game => !isUnlocked(game));
+
+function renderGameChoices() {
+  $('#game-options').innerHTML = room.games.filter(isUnlocked).map(game => {
+    const checked = game.id === room.gameId;
+    const note = game.available ? seatsText(game) : `Seats ${game.max}. ${room.players.length - game.max} will watch.`;
+    return `<label class="game-option ${checked ? 'on' : ''}">
+      <input type="radio" name="game" value="${game.id}" ${checked ? 'checked' : ''}>
+      <span class="game-icon" data-game="${game.id}" data-letter="${esc(game.name[0])}" aria-hidden="true"></span>
+      <span class="game-option-text"><b>${esc(game.name)}</b><small>${note}</small></span></label>`;
+  }).join('');
+  const locked = lockedGames();
+  $('#locked-section').hidden = !locked.length;
+  $('#locked-games').innerHTML = locked.map(game => `<li class="game-option locked">
+      <span class="game-icon" data-game="${game.id}" data-letter="${esc(game.name[0])}" aria-hidden="true"></span>
+      <span class="game-option-text"><b>${esc(game.name)}</b><small>${seatsText(game)}</small></span>
+      <span class="sr">Locked.</span><i class="lock" aria-hidden="true">🔒</i></li>`).join('');
+}
+
+// Remember whether the last input was a tap or a key, so focus moved by code (the game card after the
+// game picker closes, the page after hosting) only shows a ring for keyboard users.
+addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'pointer'; }, true);
+addEventListener('keydown', () => { document.documentElement.dataset.input = 'keys'; }, true);
+
+$('#choose-game').addEventListener('click', () => {
+  if (!isHost()) return;
+  renderGameChoices();
+  $('#game-dialog').showModal();
+  ($('#game-options input:checked') || $('#game-options input:not(:disabled)'))?.focus();
+});
 
 function renderLobbyDetails(reset = false) {
   const scores = $('#lobby-details').dataset.kind === 'scores';
@@ -711,7 +740,10 @@ $('#seat-dialog').addEventListener('click', event => {
   const request = button.dataset.move ? call('room:move', { target, direction: Number(button.dataset.move) }) : call('room:remove', { target });
   request.catch(error => status(error.message, 'error'));
 });
-$('#game-options').addEventListener('change', event => call('room:game', { gameId: event.target.value, options: room.options }).catch(error => status(error.message, 'error')));
+$('#game-options').addEventListener('change', event => {
+  $('#game-dialog').close();
+  call('room:game', { gameId: event.target.value, options: room.options }).catch(error => status(error.message, 'error'));
+});
 $('#target').addEventListener('change', event => call('room:game', { gameId: room.gameId, options: { [event.target.dataset.key || 'target']: Number(event.target.value) } }).catch(error => status(error.message, 'error')));
 $('#add-bot').addEventListener('click', () => call('room:bot').catch(error => status(error.message, 'error')));
 $('#start').addEventListener('click', () => call('room:start').catch(error => status(error.message, 'error')));
@@ -764,12 +796,28 @@ function playerChip(seat, extra = '') {
   </div>`;
 }
 
+// Upright phones: past three other players, one row of seats would scroll sideways and hide where cards
+// come from. Every game with a row of players up top uses this, except the ones whose middle needs the
+// full width (Chuggle's grid, Tile Rummy's board, Chunkergories' sheet, Yacht's score card). Instead the seats wrap around the felt: up the left side, across the top and down the right,
+// in play order from the seat after yours.
+const ringScreen = matchMedia('(max-width: 680px) and (orientation: portrait)');
+function seatRing(seats, chip) {
+  const ring = ringScreen.matches && seats.length > 3;
+  $('#table .felt').classList.toggle('ring', ring);
+  $('#opponents').classList.toggle('ring', ring);
+  if (!ring) return seats.map(chip).join('');
+  const side = Math.ceil((seats.length - 3) / 2);
+  const group = (name, list) => `<div class="ring-${name}">${list.map(chip).join('')}</div>`;
+  return group('top', seats.slice(side, seats.length - side)) + group('left', seats.slice(0, side).reverse()) + group('right', seats.slice(seats.length - side));
+}
+ringScreen.addEventListener('change', () => { if (room?.game && !$('#table').hidden) renderTable(); });
+
 // Games where the whole table is on show and there's no hand to follow.
 const SHARED_TABLE = new Set(['dutch', 'imposter', 'chunkergories', 'chuggle', 'chunknames']);
 // Of those, games where the hand area never lights up for your turn.
 const NO_TURN_GLOW = new Set(['dutch', 'chunkergories', 'chunknames']);
 
-const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, renderSpectate: () => renderSpectate() });
+const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, seatRing, renderSpectate: () => renderSpectate() });
 
 // Cards and tiles fly between the hand, the seats and the board instead of popping in.
 // Every element with data-fly="key" is measured before a redraw. Afterwards, an element whose key
@@ -845,6 +893,23 @@ function fly(el, key, dx, dy, scale, to, arriving) {
   anim.oncancel = done;
 }
 
+// A big hand (14 or more cards, or any hand too wide for the screen) splits into two overlapping rows,
+// so every card stays big enough to read and tap instead of scrolling sideways or squeezing thin.
+function splitHand() {
+  const hand = $('#hand');
+  hand.classList.remove('two-rows');
+  const cards = [...hand.children].filter(el => el.classList.contains('card'));
+  hand.style.setProperty('--n', Math.max(2, cards.length));
+  if (cards.length < 4 || (cards.length < 14 && hand.scrollWidth <= hand.clientWidth + 2)) return;
+  const top = Math.ceil(cards.length / 2);
+  const gap = document.createElement('span');
+  gap.className = 'hand-break';
+  gap.setAttribute('aria-hidden', 'true');
+  cards[top].before(gap);
+  hand.classList.add('two-rows');
+  hand.style.setProperty('--n', Math.max(2, top));
+}
+
 // Games that draw their own hand: Speed's cards and Tile Rummy's rack.
 const OWN_HAND = new Set(['speed', 'tile-rummy']);
 
@@ -861,6 +926,9 @@ function drawTable() {
   $('#table-code').textContent = room.code;
   $('#prompt').textContent = '';
   const watching = game.seat < 0;
+  $('#table .felt').classList.remove('ring');
+  $('#opponents').classList.remove('ring');
+  renderReactBar(watching);
   if (game.id === 'nertz') {
     // Nertz is real time with drag and drop, so it draws its own table.
     nertz.render(v, watching);
@@ -903,7 +971,10 @@ function drawTable() {
   if (PICK_GAMES.has(game.id)) {
     // President and BS: tap cards to pick a set, then press Play.
     const can = !watching && (game.id === 'bs' ? v.myTurn : myTurn && v.plays.length > 0);
-    $('#hand').innerHTML = (v.hand || []).map((card, i) => cardHTML(card, { button: !watching, playable: can, index: i, picked: picked.has(i) })).join('');
+    // President's cards carry keys so a played set flies from your hand onto the pile (see presidentPile).
+    const copies = {};
+    const flyAttrs = card => (game.id === 'president' ? `data-fly="h-${card}-${(copies[card] = (copies[card] ?? -1) + 1)}"` : '');
+    $('#hand').innerHTML = (v.hand || []).map((card, i) => cardHTML(card, { button: !watching, playable: can, index: i, picked: picked.has(i), attrs: flyAttrs(card) })).join('');
     $('#hand').classList.toggle('my-turn', Boolean(can));
   } else {
     const draw = game.id === 'chunk' ? chunkHTML : cardHTML;
@@ -913,7 +984,7 @@ function drawTable() {
     $('#hand').innerHTML = (v.hand || []).map(card => draw(card, { button: !watching, playable: myTurn && v.playable.includes(card), attrs: flyAttrs(card) })).join('');
     $('#hand').classList.toggle('my-turn', myTurn);
   }
-  $('#hand').style.setProperty('--n', Math.max(2, v.hand?.length || 0));
+  splitHand();
   const watched = watching ? room.seats[viewSeat()] : null;
   $('#hand').setAttribute('aria-label', watched ? `${watched.name}’s hand` : 'Your hand');
   $('#hand').classList.toggle('watched', watching);
@@ -940,12 +1011,12 @@ function chunkTopAttrs(v) {
 }
 
 function renderChunk(v, myTurn) {
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const n = v.handSizes[seat];
     const tag = n === 1 ? (v.called[seat] ? ' · Chunk!' : ' · last card') : '';
     const chip = playerChip(seat, `${n} card${n === 1 ? '' : 's'}${tag}`);
     return v.catchable.includes(seat) ? chip.replace('<span class="bubble"', `<button type="button" class="catch" data-catch="${seat}">Catch!</button><span class="bubble"`) : chip;
-  }).join('');
+  });
   const colorName = COLOR[v.color];
   $('#center').innerHTML = `<div class="piles">
       <button type="button" class="pile" id="draw" ${myTurn && !v.drew && !v.pending && v.stock ? '' : 'disabled'} aria-label="Draw a card. ${v.stock} left">${backHTML('blue', v.stock)}<span>Draw</span></button>
@@ -978,6 +1049,67 @@ function renderChunk(v, myTurn) {
   $('#score-strip').textContent = '';
 }
 
+// Bids pick a number on a scroll wheel built into the page: flick or drag it, tap a number, or use the arrow keys.
+// The number in the middle band is the bid. The wheel is only rebuilt when its numbers change, so a room
+// update mid-scroll doesn't snap it back.
+// A scroll wheel like a phone's picker: a column of options that snaps so one sits in the middle.
+// options are { value, text, off }; an option that's off shows struck through and can't be bid.
+function wheelHTML(id, options, label) {
+  const items = options.map((o, i) => `<div class="bid-item" role="option" id="${id}-opt-${i}" data-value="${o.value}" aria-selected="false" ${o.off ? 'aria-disabled="true"' : ''}>${o.text}${o.off ? '<span class="sr"> (not allowed)</span>' : ''}</div>`).join('');
+  return `<div class="bid-wheel" id="${id}" role="listbox" tabindex="0" aria-label="${label}"><div class="bid-pad" aria-hidden="true"></div>${items}<div class="bid-pad" aria-hidden="true"></div></div>`;
+}
+// Makes a wheel scroll, snap, click and use the arrow keys. onChange(option) runs whenever the middle option changes.
+function bindWheel(wheel, start, onChange) {
+  const options = [...wheel.querySelectorAll('.bid-item')];
+  const last = options.length - 1;
+  const row = () => options[0].offsetHeight || 1;
+  let at = -1;
+  const choose = index => {
+    if (index === at) return;
+    at = index;
+    options.forEach((o, i) => o.setAttribute('aria-selected', String(i === index)));
+    wheel.setAttribute('aria-activedescendant', options[index].id);
+    onChange(options[index]);
+  };
+  const scrollTo = (index, smooth = true) => wheel.scrollTo({ top: index * row(), behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
+  const current = () => Math.max(0, Math.min(last, Math.round(wheel.scrollTop / row())));
+  scrollTo(start, false);
+  choose(start);
+  let frame = 0;
+  wheel.addEventListener('scroll', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => choose(current())); });
+  wheel.addEventListener('click', event => {
+    const item = event.target.closest('.bid-item');
+    if (item) scrollTo(options.indexOf(item));
+  });
+  wheel.addEventListener('keydown', event => {
+    const step = { ArrowUp: -1, ArrowDown: 1, PageUp: -3, PageDown: 3 }[event.key];
+    const to = event.key === 'Home' ? 0 : event.key === 'End' ? last : step ? Math.max(0, Math.min(last, current() + step)) : null;
+    if (to === null) return;
+    event.preventDefault();
+    scrollTo(to);
+    choose(to);
+  });
+}
+const wheelOff = option => option.getAttribute('aria-disabled') === 'true';
+
+// Spades and Oh Hell: how many tricks, 0 (or Nil) to max. Oh Hell's dealer can't make the bids add up.
+function showBidWheel(max, { start = 0, nil = false, forbidden = null } = {}) {
+  const key = `${max}:${forbidden}`;
+  if ($('#bid-wheel')?.dataset.key === key) return;
+  const options = Array.from({ length: max + 1 }, (_, n) => ({ value: n, text: n === 0 && nil ? 'Nil' : n, off: n === forbidden }));
+  $('#actions').innerHTML = `<form id="bid-form" class="bids">
+    <input type="hidden" id="bid" value="">
+    ${wheelHTML('bid-wheel', options, 'Number of tricks')}
+    <button class="button primary" type="submit">Bid</button></form>`;
+  $('#bid-wheel').dataset.key = key;
+  let first = Math.min(max, start);
+  if (first === forbidden) first = first < max ? first + 1 : first - 1;
+  bindWheel($('#bid-wheel'), first, option => {
+    $('#bid').value = wheelOff(option) ? '' : option.dataset.value;
+    $('#bid-form button[type=submit]').disabled = wheelOff(option);
+  });
+}
+
 function renderSpades(v, myTurn, watching) {
   const me = viewSeat();
   const pos = seat => ['bottom', 'left', 'top', 'right'][(seat - me + 4) % 4];
@@ -995,12 +1127,7 @@ function renderSpades(v, myTurn, watching) {
     const partner = v.bids[(me + 2) % 4];
     $('#prompt').textContent = `Your bid: how many tricks will you take?${partner !== null ? ` Your partner bid ${partner === 0 ? 'nil' : partner}.` : ''}`;
     $('#prompt').dataset.keep = '1';
-    const previousBid = $('#bid')?.value || '';
-    $('#actions').innerHTML = `<form id="bid-form" class="bids">
-      <label class="field"><span class="sr">Number of tricks</span><select id="bid" required>
-      <option value="" disabled>Tricks</option>${Array.from({ length: 14 }, (_, n) => `<option value="${n}">${n === 0 ? 'Nil' : n}</option>`).join('')}
-      </select></label><button class="button primary" type="submit">Bid</button></form>`;
-    $('#bid').value = previousBid;
+    showBidWheel(13, { start: 1, nil: true });
   } else {
     if (myTurn) { $('#prompt').textContent = v.trick.length ? 'Your turn. Follow suit if you can.' : v.broken ? 'Your lead.' : 'Your lead. Spades aren’t broken yet.'; $('#prompt').dataset.keep = '1'; }
     $('#actions').innerHTML = '';
@@ -1221,14 +1348,14 @@ function togglePick(button, v) {
 function pickedCards(v) { return [...picked].map(i => v.hand[i]); }
 
 function renderPresident(v, myTurn) {
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const out = v.finished.indexOf(seat);
     const title = v.ranks ? TITLE[v.ranks[seat]] : '';
     const info = out >= 0 ? `Out #${out + 1}` : `${v.handSizes[seat]} cards${v.passed[seat] ? ' · passed' : ''}`;
     return playerChip(seat, [title, info].filter(Boolean).join(' · '));
-  }).join('');
+  });
   const pile = v.pile;
-  $('#center').innerHTML = `<div class="pile-row">${pile ? `<div class="fan">${pile.cards.map(c => cardHTML(c)).join('')}</div><p class="pile-note">${esc(seatName(pile.seat))} played ${describeSet(pile.cards)}</p>` : '<p class="pile-note">New pile. The leader plays any set.</p>'}</div>`;
+  $('#center').innerHTML = `<div class="pile-row">${pile ? `<div class="fan">${presidentPile(pile)}</div><p class="pile-note">${esc(seatName(pile.seat))} played ${describeSet(pile.cards)}</p>` : '<p class="pile-note">New pile. The leader plays any set.</p>'}</div>`;
   const me = room.game.seat;
   if (v.phase === 'handOver' && v.lastOrder) {
     setPrompt(`Hand ${v.handNo} done: ${v.lastOrder.map((seat, i) => `${i + 1}. ${seatName(seat)}`).join(', ')}`);
@@ -1246,6 +1373,18 @@ function renderPresident(v, myTurn) {
   $('#score-strip').innerHTML = `<p>Hand <b>${v.handNo}</b> of ${v.totalHands}${me >= 0 && v.ranks ? ` · You’re ${TITLE[v.ranks[me]]}` : ''}${swapText}</p><p>${scoreLine(v.scores)}</p>`;
 }
 
+// The set on the pile flies in from whoever played it: from your hand if it was you (or the player you
+// watch), otherwise from their seat. Each play gets its own keys, so cards already down stay put.
+function presidentPile(pile) {
+  const mine = pile.seat === viewSeat();
+  const copies = {};
+  return pile.cards.map((card, i) => {
+    const copy = (copies[card] = (copies[card] ?? -1) + 1);
+    const from = mine ? `data-fly-from="h-${card}-${copy} h-${card}-${copy ? 0 : 1}"` : `data-fly-src="seat:${pile.seat}"`;
+    return cardHTML(card, { attrs: `data-fly="pile-${pile.seat}-${pile.cards.join('.')}-${i}" ${from}` });
+  }).join('');
+}
+
 // "a 7", "a pair of 7s", "three Kings", "four Aces"
 function describeSet(cards) {
   const r = rankOf(cards[0]);
@@ -1258,7 +1397,7 @@ const scoreLine = scores => scores.map((score, seat) => ({ score, seat })).sort(
 
 function renderOhHell(v, myTurn, watching) {
   const bidText = seat => (v.bids[seat] === null ? (v.phase === 'bid' ? 'bidding…' : '') : `Bid ${v.bids[seat]} · took ${v.tricks[seat]}`);
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${bidText(seat)}${seat === v.dealer ? ' · dealer' : ''}`)).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${bidText(seat)}${seat === v.dealer ? ' · dealer' : ''}`));
   const trumpName = SUIT[v.trump].name;
   $('#center').innerHTML = `<div class="pile-row">
       <div class="trump"><span class="pile-note">Trump</span>${cardHTML(v.trumpCard, { small: true })}</div>
@@ -1269,11 +1408,7 @@ function renderOhHell(v, myTurn, watching) {
   if (v.phase === 'handOver' && v.handSummary) setPrompt(v.handSummary.map(h => `${seatName(h.seat)} ${h.made ? `+${h.delta}` : 'missed'}`).join(' · '));
   if (v.phase === 'bid' && myTurn) {
     setPrompt(`Trump is ${trumpName}. How many tricks will you take?${v.forbidden !== null && v.forbidden >= 0 && v.forbidden <= v.size ? ` As dealer you can’t bid ${v.forbidden}.` : ''}`);
-    const previous = $('#bid')?.value || '';
-    $('#actions').innerHTML = `<form id="bid-form" class="bids"><label class="field"><span class="sr">Number of tricks</span><select id="bid" required>
-      <option value="" disabled>Tricks</option>${Array.from({ length: v.size + 1 }, (_, n) => `<option value="${n}" ${n === v.forbidden ? 'disabled' : ''}>${n}${n === v.forbidden ? ' (not allowed)' : ''}</option>`).join('')}
-      </select></label><button class="button primary" type="submit">Bid</button></form>`;
-    $('#bid').value = previous && Number(previous) !== v.forbidden ? previous : '';
+    showBidWheel(v.size, { start: 0, forbidden: v.forbidden });
   } else {
     if (myTurn) setPrompt(v.trick.length ? `Your turn. Follow ${SUIT[suitOf(v.trick[0].card)].name} if you can.` : `Your lead. Trump is ${trumpName}.`);
     $('#actions').innerHTML = '';
@@ -1284,7 +1419,7 @@ function renderOhHell(v, myTurn, watching) {
 
 let bsTimer = null;
 function renderBS(v, myTurn, watching) {
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.handSizes[seat]} card${v.handSizes[seat] === 1 ? '' : 's'}`)).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.handSizes[seat]} card${v.handSizes[seat] === 1 ? '' : 's'}`));
   const claim = v.claim;
   const reveal = v.reveal;
   $('#center').innerHTML = `<div class="pile-row">
@@ -1435,12 +1570,12 @@ function renderDutch(v, myTurn, watching) {
   const trading = acting && v.phase === 'power' && v.power === 'swap';
   const mineClickable = acting && (v.phase === 'hold' || (v.phase === 'power' && (v.power === 'own' || v.power === 'swap')));
 
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const can = peekOther || (trading && seat !== v.dutch);
     const grid = `<span class="dutch-mini">${v.grids[seat].map((card, slot) => dutchSlotHTML(seat, slot, card, { small: true, can, picked: dutchPick.theirs?.seat === seat && dutchPick.theirs.slot === slot })).join('')}</span>`;
     const tag = v.dutch === seat ? '<b class="dutch-tag">Dutch!</b>' : v.totals ? `<b>${v.totals[seat]} pts</b>` : '';
     return playerChip(seat, `${grid}${tag}`);
-  }).join('');
+  });
 
   const drawnCard = v.drawn ? cardHTML(v.drawn) : v.holding ? backHTML('blue') : '';
   $('#center').innerHTML = `<div class="piles">
@@ -1896,11 +2031,11 @@ function resetDiceSel(key, keep = []) {
 function renderLiarsDice(v, myTurn, watching) {
   const me = room.game.seat;
   const lastBid = seat => [...v.bids].reverse().find(b => b.seat === seat);
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
     const n = v.diceCounts[seat];
     const b = lastBid(seat);
     return playerChip(seat, n ? `${n} ${n === 1 ? 'die' : 'dice'}${b ? ` · bid ${b.count}×${b.face}` : ''}` : 'out');
-  }).join('');
+  });
   const r = v.reveal;
   if (r) {
     const hit = d => d === r.face || d === 1;
@@ -1916,40 +2051,138 @@ function renderLiarsDice(v, myTurn, watching) {
   }
   $('#hand').innerHTML = v.myDice ? (v.myDice.length ? diceRow(v.myDice, (d, i) => ({ hit: v.bid && (d === v.bid.face || d === 1), thrown: i })) : '<p class="hint">You’re out of dice. Watch the rest play out.</p>') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
   if (myTurn) {
-    const min = v.bid ? (v.bid.face < 6 ? v.bid.count : v.bid.count + 1) : 1;
-    const prevCount = Number($('#ld-count')?.value) || min;
-    const prevFace = Number($('#ld-face')?.value) || (v.bid && v.bid.face < 6 && prevCount === v.bid.count ? v.bid.face + 1 : 2);
     setPrompt(v.bid ? `Raise the bid, or call it. There are ${v.totalDice} dice on the table.` : `You open. There are ${v.totalDice} dice on the table.`);
-    $('#actions').innerHTML = `<form id="ld-form" class="bids">
-        <label class="field"><span class="sr">How many</span><select id="ld-count">${Array.from({ length: v.totalDice - min + 1 }, (_, i) => min + i).map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
-        <label class="field"><span class="sr">Face</span><select id="ld-face">${[2, 3, 4, 5, 6].map(f => `<option value="${f}">${f}s</option>`).join('')}</select></label>
-        <button class="button primary" type="submit">Bid</button>
-      </form>${v.bid ? '<button type="button" class="button bs-call" id="ld-liar">Liar!</button><button type="button" class="button ghost" id="ld-exact">Spot on</button>' : ''}`;
-    $('#ld-count').value = String(Math.max(min, Math.min(prevCount, v.totalDice)));
-    $('#ld-face').value = String(Math.min(6, prevFace));
+    showDiceWheels(v);
   } else $('#actions').innerHTML = '';
   $('#score-strip').innerHTML = `<p>Round <b>${v.round}</b> · ${v.totalDice} dice on the table · 1s are wild</p>`;
 }
 
+// Liar's Dice bids: one wheel for how many dice, one for which face. A raise needs more dice, or the
+// same number of a higher face, so faces that wouldn't beat the bid strike through as you scroll.
+function showDiceWheels(v) {
+  const key = `${room.game.gameNo}:${v.round}:${v.bids.length}:${v.totalDice}`;
+  if ($('#ld-form')?.dataset.key === key) return;
+  const min = v.bid ? (v.bid.face < 6 ? v.bid.count : v.bid.count + 1) : 1;
+  const counts = Array.from({ length: Math.max(1, v.totalDice - min + 1) }, (_, i) => ({ value: min + i, text: min + i }));
+  const faces = [2, 3, 4, 5, 6].map(f => ({ value: f, text: `${f}s` }));
+  $('#actions').innerHTML = `<form id="ld-form" class="bids ld-form" data-key="${key}">
+      <input type="hidden" id="ld-count"><input type="hidden" id="ld-face">
+      ${wheelHTML('ld-count-wheel', counts, 'How many dice')}<span class="ld-times" aria-hidden="true">×</span>${wheelHTML('ld-face-wheel', faces, 'Face')}
+      <button class="button primary" type="submit">Bid</button>
+    </form>${v.bid ? '<button type="button" class="button bs-call" id="ld-liar">Liar!</button><button type="button" class="button ghost" id="ld-exact">Spot on</button>' : ''}`;
+  const faceItems = [...$('#ld-face-wheel').querySelectorAll('.bid-item')];
+  const check = () => {
+    const count = Number($('#ld-count').value);
+    const face = Number($('#ld-face').value);
+    // Only the bid's own count limits the face: any face goes with more dice.
+    faceItems.forEach(item => {
+      const off = Boolean(v.bid) && count === v.bid.count && Number(item.dataset.value) <= v.bid.face;
+      item.setAttribute('aria-disabled', String(off));
+    });
+    // No raise is left when the bid already claims every die on the table as 6s: call it instead.
+    $('#ld-form button[type=submit]').disabled = count > v.totalDice || (Boolean(v.bid) && count === v.bid.count && face <= v.bid.face);
+  };
+  bindWheel($('#ld-count-wheel'), 0, option => { $('#ld-count').value = option.dataset.value; check(); });
+  const firstFace = v.bid && min === v.bid.count ? v.bid.face + 1 : 2;
+  bindWheel($('#ld-face-wheel'), firstFace - 2, option => { $('#ld-face').value = option.dataset.value; check(); });
+}
+
 function renderPassTheChunk(v, myTurn) {
+  const moves = planChips(v);
+  const shown = shownChips(v);
   const chips = n => (n ? `${'●'.repeat(Math.min(n, 6))}${n > 6 ? ` ${n}` : ''}` : 'no chips');
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, chips(v.chips[seat]))).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, chips(shown.chips[seat])));
   const l = v.last;
   const OUT = d => (d <= 2 ? '← left' : d <= 4 ? 'right →' : d === 5 ? 'middle' : 'keep');
   $('#center').innerHTML = `<div class="pile-row">
-      <div class="pot"><span class="pot-chips">${v.middle}</span><span>in the middle</span></div>
+      <div class="pot"><span class="pot-chips">${shown.middle}</span><span>in the middle</span></div>
       ${l ? `<div class="last-roll"><p class="pile-note">${esc(seatName(l.seat))} rolled</p><div class="dice-row">${l.dice.map((d, i) => `<figure>${dieHTML(d, { small: true, thrown: i })}<figcaption>${OUT(d)}</figcaption></figure>`).join('')}</div></div>` : ''}
     </div>`;
   const me = room.game.seat;
-  $('#hand').innerHTML = me >= 0 ? `<p class="my-chips"><b>${v.chips[me]}</b> chip${v.chips[me] === 1 ? '' : 's'}</p>` : '';
+  $('#hand').innerHTML = me >= 0 ? `<p class="my-chips"><b>${shown.chips[me]}</b> chip${shown.chips[me] === 1 ? '' : 's'}</p>` : '';
   if (myTurn) setPrompt(`Your turn: roll ${Math.min(3, v.chips[me])} ${Math.min(3, v.chips[me]) === 1 ? 'die' : 'dice'}.`);
   $('#actions').innerHTML = myTurn ? '<button type="button" class="button primary" id="roll-dice">Roll</button>' : '';
   $('#score-strip').innerHTML = '<p>1–2 left · 3–4 right · 5 middle · 6 keep</p>';
+  launchChips(moves);
+}
+
+// After every Pass the Chunk roll, a chip flies from the roller to the left or right neighbour or into the
+// middle, one per die, each leaving as its die lands. The counts follow the chips: the roller's goes down
+// as a chip leaves and the receiver's goes up as it lands, so the numbers on screen run a beat behind the
+// server's until every chip is home.
+let chipRollShown = '';
+let chipGame = null;
+let chipMoves = []; // chips still on their way: { from, to (a seat or 'middle'), launched }
+function planChips(v) {
+  if (chipGame !== room.game.gameNo) { chipGame = room.game.gameNo; chipMoves = []; chipRollShown = ''; }
+  const key = `${room.game.gameNo}:${v.rollNo}`;
+  if (!v.last || key === chipRollShown) return [];
+  chipRollShown = key;
+  if (reducedMotion()) return [];
+  const { seat, dice, left, right } = v.last;
+  const moves = dice.map((d, i) => ({ from: seat, to: d <= 2 ? left : d <= 4 ? right : d === 5 ? 'middle' : null, i, launched: false })).filter(m => m.to !== null);
+  chipMoves.push(...moves);
+  return moves;
+}
+function shownChips(v) {
+  const chips = v.chips.slice();
+  let middle = v.middle;
+  for (const m of chipMoves) {
+    if (m.to === 'middle') middle -= 1;
+    else chips[m.to] -= 1;
+    if (!m.launched) chips[m.from] += 1;
+  }
+  return { chips: chips.map(c => Math.max(0, c)), middle: Math.max(0, middle) };
+}
+const redrawChips = () => { if (room?.game?.id === 'pass-the-chunk' && !$('#table').hidden) renderTable(); };
+function launchChips(moves) {
+  const spot = s => (s === 'middle' ? $('#center .pot') : s === room.game.seat ? $('#hand .my-chips')
+    : document.querySelector(`#opponents [data-player="${CSS.escape(room.seats[s]?.id || '')}"] .avatar`));
+  const fresh = throwElapsed !== null;
+  for (const m of moves) {
+    const delay = fresh ? Math.max(0, m.i * THROW_STAGGER + THROW_MS * LAND_AT - throwElapsed) : m.i * 120;
+    const done = () => { chipMoves = chipMoves.filter(x => x !== m); redrawChips(); };
+    const flown = flyChip(spot(m.from), spot(m.to), delay, {
+      leave: () => { m.launched = true; redrawChips(); },
+      land: done
+    });
+    if (!flown) done();
+  }
+}
+function flyChip(from, to, delay, { leave, land }) {
+  const a = from?.getBoundingClientRect();
+  const b = to?.getBoundingClientRect();
+  if (!a?.width || !b?.width) return false;
+  const x = a.left + a.width / 2;
+  const y = a.top + a.height / 2;
+  const dx = b.left + b.width / 2 - x;
+  const dy = b.top + b.height / 2 - y;
+  const lift = Math.min(90, 30 + Math.hypot(dx, dy) * 0.25);
+  const chip = document.createElement('span');
+  chip.className = 'fly-chip';
+  Object.assign(chip.style, { left: `${x}px`, top: `${y}px` });
+  $('#emote-layer').append(chip);
+  const anim = chip.animate([
+    { transform: 'translate(-50%,-50%) scale(.5)', opacity: 0 },
+    { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: 0.12 },
+    { transform: `translate(calc(-50% + ${dx / 2}px),calc(-50% + ${dy / 2 - lift}px)) scale(1.2)`, opacity: 1, offset: 0.55 },
+    { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.85)`, opacity: 1 }
+  ], { duration: 700, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
+  const leaving = setTimeout(leave, delay);
+  anim.onfinish = () => {
+    chip.remove();
+    land();
+    // The table redraws as counts change, so bump whatever now stands where the chip landed.
+    const landed = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.avatar,.pot,.my-chips');
+    landed?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
+  };
+  anim.oncancel = () => { clearTimeout(leaving); chip.remove(); land(); };
+  return true;
 }
 
 function renderFarkle(v, myTurn) {
   const me = room.game.seat;
-  $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`)).join('');
+  $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`));
   resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.roll.join()}:${v.turnPoints}`);
   const live = myTurn && !v.paused;
   const sel = [...diceSel].sort((a, b) => a - b);
@@ -2141,11 +2374,12 @@ $('#actions').addEventListener('click', event => {
 $('#actions').addEventListener('submit', event => {
   if (event.target.id !== 'bid-form') return;
   event.preventDefault();
-  const button = event.target.querySelector('button');
+  const button = event.target.querySelector('button[type=submit]');
+  if ($('#bid').value === '' || button.disabled) return;
   button.disabled = true;
   act({ type: 'bid', bid: Number($('#bid').value) }).finally(() => { button.disabled = false; });
 });
-imposter.setup({ room: () => room, isHost, call, act, status, playerChip, seatOrder, setPrompt, mySeat: () => room.game.seat });
+imposter.setup({ room: () => room, isHost, call, act, status, playerChip, seatOrder, seatRing, setPrompt, mySeat: () => room.game.seat });
 
 function showRules(id) {
   $('#rules-title').textContent = `How to play ${RULES[id]?.name || ''}`.trim();
@@ -2158,6 +2392,22 @@ $('#show-reactions').addEventListener('click', () => {
   $('#emotes').innerHTML = selectedEmoteSet().emotes.map(emoji => `<button class="emoji-choice" type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
   renderTipBox();
   $('#reaction-dialog').showModal();
+});
+
+// Spectators keep their six reactions on screen in a row at the bottom, so they can react as often as they like.
+function renderReactBar(watching) {
+  const bar = $('#react-bar');
+  bar.hidden = !watching;
+  $('#show-reactions').hidden = watching;
+  if (!watching) return;
+  const emotes = selectedEmoteSet().emotes;
+  if (bar.dataset.set === emotes.join()) return;
+  bar.dataset.set = emotes.join();
+  bar.innerHTML = emotes.map(emoji => `<button type="button" data-emote="${esc(emoji)}" aria-label="Send ${esc(emoji)}">${esc(emoji)}</button>`).join('');
+}
+$('#react-bar').addEventListener('click', event => {
+  const button = event.target.closest('[data-emote]');
+  if (button) call('emote', { emoji: button.dataset.emote }).catch(error => status(error.message, 'error'));
 });
 
 // Tipping: a player in the current game sends another player chips for a bad beat or a good play.
@@ -2655,7 +2905,7 @@ function render() {
   const atTable = Boolean(room?.playing || pendingResult);
   if (atTable) {
     selectTab('play');
-    for (const id of ['lobby-details', 'seat-dialog']) $(`#${id}`).close();
+    for (const id of ['lobby-details', 'seat-dialog', 'game-dialog']) $(`#${id}`).close();
   } else {
     for (const id of ['reaction-dialog', 'suit-dialog', 'rules-dialog']) $(`#${id}`).close();
   }

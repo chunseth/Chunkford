@@ -83,7 +83,6 @@
             <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" inputmode="text">
             <button class="button ghost" id="join" type="submit" name="intent" value="join">Join</button>
           </div>
-          <button class="button ghost solo-button" id="solo" type="submit" name="intent" value="solo">Play Nertz solo</button>
         </form>
         <div id="lobby" class="cr-lobby" hidden>
           <div class="lobby-head">
@@ -105,7 +104,11 @@
             <section class="lobby-settings" aria-labelledby="game-title">
               <h2 id="game-title" class="sr">Game</h2>
               <div class="lobby-game">
-                <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="game-title"></div>
+                <button id="choose-game" class="current-game" type="button" aria-haspopup="dialog" aria-describedby="current-game-seats">
+                  <span id="current-game-icon" class="game-icon" aria-hidden="true"></span>
+                  <span class="current-game-text"><b id="current-game-name"></b><small id="current-game-seats"></small></span>
+                  <span id="choose-game-cue" class="current-game-cue">Change</span>
+                </button>
                 <label class="field" id="target-field" hidden><span class="sr">Play to</span><select id="target"></select></label>
               </div>
               <p class="seat-row"><span id="seat-note" class="hint"></span><button class="quiet" id="lobby-rules" type="button" aria-haspopup="dialog">How to play</button><button class="quiet" id="lobby-waiting" type="button" aria-haspopup="dialog">Play while you wait</button></p>
@@ -157,6 +160,7 @@
         <div id="hand" class="hand" aria-label="Your hand"></div>
       </div>
       <div id="score-strip" class="score-strip wrap"></div>
+      <div id="react-bar" class="react-bar" role="group" aria-label="Send a reaction" hidden></div>
     </section>
   </main>
 
@@ -164,6 +168,23 @@
     <div class="dialog-inner">
       <h2 id="details-title"></h2>
       <ul id="lobby-entries" class="lobby-entries"></ul>
+      <form method="dialog"><button class="button ghost" type="submit">Done</button></form>
+    </div>
+  </dialog>
+
+  <dialog id="game-dialog" class="game-dialog" aria-labelledby="game-dialog-title">
+    <div class="dialog-inner">
+      <h2 id="game-dialog-title">Choose a game</h2>
+      <div class="game-dialog-list" tabindex="-1">
+        <section aria-labelledby="unlocked-title">
+          <h3 id="unlocked-title">Unlocked</h3>
+          <div id="game-options" class="game-options" role="radiogroup" aria-labelledby="unlocked-title"></div>
+        </section>
+        <section id="locked-section" aria-labelledby="locked-title">
+          <h3 id="locked-title">Locked <small>Buy in the shop or level up</small></h3>
+          <ul id="locked-games" class="game-options locked-games"></ul>
+        </section>
+      </div>
       <form method="dialog"><button class="button ghost" type="submit">Done</button></form>
     </div>
   </dialog>

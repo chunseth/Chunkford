@@ -1,5 +1,5 @@
 /* Imposter: lobby settings and the word card on the table. Uses the Card Room's colors from app.css. */
-.game-option:has(input[value=imposter])::before{content:"?";background:var(--violet);color:#1d0b3a;text-shadow:none}
+.game-icon[data-game=imposter]{background:var(--violet);color:#1d0b3a;text-shadow:none}.game-icon[data-game=imposter]::before{content:"?"}
 
 .imposter-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;align-items:end}
 .imposter-settings[hidden]{display:none}
@@ -27,10 +27,35 @@
 .center:has(.imp-card){display:grid;align-content:center;gap:4px}
 .imp-mine{margin:0;font-size:.9rem;color:#f6f3eacc}
 .imp-form .field input{min-height:44px;width:min(240px,52vw)}
-.imp-votes{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
-.cr .imp-votes .button{min-height:42px;padding:6px 12px;font-size:.9rem}
-.opponents .seat:has(.seat-info){max-width:190px}
-.opponents .seat-info{overflow-wrap:anywhere}
+/* Every player in a wrapping grid, so a big table never scrolls sideways. The felt scrolls down instead. */
+.felt:has(.imp-card){grid-template-rows:auto auto auto auto auto;overflow-y:auto;overscroll-behavior:contain}
+#table .felt:has(.imp-card) .opponents{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:5px;overflow:visible;padding:6px 2px 2px}
+#table .felt:has(.imp-card) .opponents .seat{min-width:0;max-width:none;padding:4px 8px 4px 4px;border-radius:14px;column-gap:7px}
+#table .felt:has(.imp-card) .opponents .seat .avatar{width:28px;height:28px;font-size:1rem}
+#table .felt:has(.imp-card) .opponents .seat-name{font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#table .felt:has(.imp-card) .opponents .seat-info{font:600 .68rem var(--font);line-height:1.2;overflow-wrap:anywhere;white-space:normal}
+.imp-pick{display:grid;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:14px}
+.imp-pick .seat{width:100%;border-style:dashed;border-color:#ffd23f88}
+.imp-pick:hover .seat,.imp-pick:focus-visible .seat{border-style:solid;border-color:var(--gold);background:#1d3b33}
+.imp-pick:active .seat{transform:scale(.97)}
+.imp-pick:disabled{cursor:default;opacity:.6}
+.seat.imp-me{border-color:#ffffff55}
+.seat.imp-picked{border-color:var(--gold)}
+.seat.imp-voting{border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f55,0 0 22px #ffd23f55;animation:imp-pop .35s ease-out}
+.seat.imp-accused{border-color:var(--pink);box-shadow:0 0 0 2px #ff5c8a66}
+.seat.imp-gone{opacity:.55}.seat.imp-gone.imp-accused{opacity:1}
+.imp-tag{color:var(--pink)}
+.imp-vote-news{animation:imp-pop .35s ease-out}
+@keyframes imp-pop{from{transform:scale(.92);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.seat.imp-voting,.imp-vote-news{animation:none}}
+@media(max-width:680px){
+  #table .felt:has(.imp-card) .opponents{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:4px}
+  #table .felt:has(.imp-card) .opponents .seat{padding:3px 5px 3px 3px;column-gap:5px}
+  #table .felt:has(.imp-card) .opponents .seat .avatar{width:22px;height:22px;font-size:.8rem;box-shadow:0 0 0 2px var(--pc,#ffffff44)}
+  #table .felt:has(.imp-card) .opponents .seat-name{font-size:.7rem}
+  #table .felt:has(.imp-card) .opponents .seat-name small{display:none}
+  #table .felt:has(.imp-card) .opponents .seat-info{font-size:.62rem}
+}
 
 .imp-suggest{display:grid;gap:6px;width:100%;margin:2px 0 4px;text-align:left}
 .imp-suggest[hidden],.imp-suggest [hidden]{display:none}

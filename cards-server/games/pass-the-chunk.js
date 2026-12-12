@@ -4,6 +4,8 @@ import { roll, placesFrom } from '../dice.js';
 // 1–2 passes a chip left, 3–4 passes one right, 5 puts one in the middle, 6 keeps it.
 // With no chips you sit out but stay in, since chips can come back. Last player holding chips wins the middle.
 const START = 3;
+// A short breather after every roll so everyone sees the dice and the chips land before the next roll.
+const BETWEEN_ROLLS = 1000;
 export const OUTCOME = d => (d <= 2 ? 'left' : d <= 4 ? 'right' : d === 5 ? 'middle' : 'keep');
 
 const holders = state => state.chips.map((c, i) => (c > 0 ? i : -1)).filter(i => i >= 0);
@@ -57,10 +59,13 @@ export default {
       state.lapStart = next;
     }
     state.turn = next;
+    state.pause = { ms: BETWEEN_ROLLS, next: true };
   },
 
   advance(state) {
+    const { next } = state.pause || {};
     state.pause = null;
+    if (next) return;
     const winner = holders(state)[0] ?? state.last.seat;
     state.chips[winner] += state.middle;
     state.wonMiddle = state.middle;

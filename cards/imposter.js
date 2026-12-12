@@ -104,21 +104,29 @@ function bindTable() {
     button.disabled = true;
     app.act({ type: form.id === 'imp-clue-form' ? 'clue' : 'guess', word }).finally(() => { button.disabled = false; });
   });
-  $('#actions').addEventListener('click', event => {
+  $('#opponents').addEventListener('click', event => {
     const button = event.target.closest('[data-imp-vote]');
-    if (!button) return;
-    $('#actions').querySelectorAll('[data-imp-vote]').forEach(b => { b.disabled = true; });
-    app.act({ type: 'vote', target: Number(button.dataset.impVote) }).finally(() => {
-      $('#actions').querySelectorAll('[data-imp-vote]').forEach(b => { b.disabled = false; });
-    });
+    if (!button || button.disabled) return;
+    const all = $('#opponents').querySelectorAll('[data-imp-vote]');
+    all.forEach(b => { b.disabled = true; });
+    app.act({ type: 'vote', target: Number(button.dataset.impVote) }).finally(() => all.forEach(b => { b.disabled = false; }));
   });
 }
 
-function outcome(v, who) {
-  if (v.accused === null) return 'The vote was a tie, so nobody was caught.';
+// "Alice", "Alice and Bob", "Alice, Bob and Cara".
+const listOf = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+// What this round's vote did, and what it means for the rest of the game.
+function outcome(v, who, Who) {
+  const many = v.imposterCount > 1;
+  const leftCount = v.imposterCount - v.caught.length;
+  const roundsLeft = v.voteRounds - v.voteRound;
+  const tail = !leftCount ? '' : leftCount > roundsLeft ? ` That leaves ${leftCount} ${leftCount === 1 ? 'imposter' : 'imposters'} and no ${roundsLeft ? 'more' : ''} votes to spare, so the imposters win.`
+    : ` ${leftCount} ${leftCount === 1 ? 'imposter' : 'imposters'} left to find in ${roundsLeft} ${roundsLeft === 1 ? 'round' : 'rounds'}.`;
+  if (v.accused === null) return `The vote was a tie, so nobody is out.${many ? tail : ' The imposter gets away.'}`;
   const you = v.accused === app.mySeat();
-  if (v.imposter === v.accused) return you ? 'The table voted you out, and you’re the imposter!' : `The table voted out ${who(v.accused)}, and they’re the imposter!`;
-  return you ? 'The table voted you out, but you’re not the imposter.' : `The table voted out ${who(v.accused)}, who isn’t the imposter.`;
+  if (v.caught.includes(v.accused)) return `${Who(v.accused)} ${you ? 'are' : 'is'} out, and ${you ? 'you’re' : 'they’re'} ${many ? 'an' : 'the'} imposter!`;
+  return `${Who(v.accused)} ${you ? 'are' : 'is'} out, but ${you ? 'you’re' : 'they’re'} not ${many ? 'an' : 'the'} imposter.${many ? tail : ''}`;
 }
 
 export function renderTable(v, myTurn, watching) {
@@ -127,31 +135,53 @@ export function renderTable(v, myTurn, watching) {
   const who = seat => (seat === me ? 'you' : esc(room.seats[seat]?.name || 'someone'));
   const Who = seat => (seat === me ? 'You' : esc(room.seats[seat]?.name || 'Someone'));
   const voteCount = seat => (v.votes ? v.votes.filter(t => t === seat).length : 0);
+  const many = v.imposterCount > 1;
 
-  $('#opponents').innerHTML = app.seatOrder().map(seat => {
+  // Everyone at the table, you included, in a grid that wraps so nobody is off screen.
+  // While you vote, the seats are the buttons.
+  $('#table .felt').classList.remove('ring');
+  $('#opponents').classList.remove('ring');
+  $('#opponents').innerHTML = room.seats.map((p, seat) => {
     const clues = v.clues[seat];
-    let info = clues.length ? clues.map(esc).join(' · ') : 'no clue yet';
-    if (v.phase === 'vote' && !v.votes) info += v.voted[seat] ? ' · voted' : ' · voting';
-    if (v.votes) info = `${voteCount(seat)} ${voteCount(seat) === 1 ? 'vote' : 'votes'} · ${info}`;
-    if (v.imposter === seat) info = `imposter · ${info}`;
-    return app.playerChip(seat, info);
+    const bits = [];
+    if (v.imposters.includes(seat)) bits.push('<b class="imp-tag">imposter</b>');
+    else if (v.out.includes(seat)) bits.push('<b class="imp-tag">out</b>');
+    if (v.votes && v.votes[seat] !== null) bits.push(`voted <b>${who(v.votes[seat])}</b>`);
+    if (v.votes && voteCount(seat)) bits.push(`${voteCount(seat)} ${voteCount(seat) === 1 ? 'vote' : 'votes'}`);
+    if (v.phase === 'vote' && !v.votes) bits.push(v.voted[seat] ? 'voted' : 'voting');
+    if (v.guesses[seat]) bits.push(`guessed <b>${esc(v.guesses[seat])}</b>`);
+    bits.push(clues.length ? clues.map(esc).join(' · ') : 'no clue yet');
+    let chip = app.playerChip(seat, bits.join(' · '));
+    const marks = [seat === me ? 'imp-me' : '', seat === v.lastVoter ? 'imp-voting' : '', v.myVote === seat ? 'imp-picked' : '', v.accused === seat ? 'imp-accused' : '', v.out.includes(seat) ? 'imp-gone' : ''].filter(Boolean).join(' ');
+    if (marks) chip = chip.replace('class="seat ', `class="seat ${marks} `);
+    return v.canVote && seat !== me && !v.out.includes(seat) ? `<button type="button" class="imp-pick" data-imp-vote="${seat}" aria-label="Vote for ${esc(p.name)}">${chip}</button>` : chip;
   }).join('');
+  $('#opponents').classList.toggle('imp-voting-now', Boolean(v.canVote));
 
-  // The middle of the table: your word (or that you're the imposter), then what happened.
+  // The middle of the table: your word (or that you're an imposter), then what happened.
+  const someone = many ? `${v.imposterCount} players have` : 'Someone has';
   let card;
-  if (watching) card = `<p class="imp-label">Category</p><p class="imp-word">${esc(v.category)}</p><p class="imp-sub">Only players see the secret word.</p>`;
-  else if (v.youAreImposter) card = `<p class="imp-label">You’re the imposter</p><p class="imp-word imp-secret">?</p><p class="imp-sub">Category: <b>${esc(v.category)}</b>. Blend in and work out the word.</p>`;
-  else card = `<p class="imp-label">Your word</p><p class="imp-word">${esc(v.myWord)}</p><p class="imp-sub">Category: <b>${esc(v.category)}</b>${v.decoyMode ? '. Someone has a different word and may not know it.' : '. One player doesn’t have it.'}</p>`;
+  if (watching) card = `<p class="imp-label">Category</p><p class="imp-word">${esc(v.category)}</p><p class="imp-sub">${many ? `${v.imposterCount} imposters this round. ` : ''}Only players see the secret word.</p>`;
+  else if (v.youAreImposter) card = `<p class="imp-label">You’re ${many ? 'an' : 'the'} imposter</p><p class="imp-word imp-secret">?</p><p class="imp-sub">Category: <b>${esc(v.category)}</b>. ${many ? `There are ${v.imposterCount} imposters, and you don’t know the others. ` : ''}Blend in and work out the word.</p>`;
+  else card = `<p class="imp-label">Your word</p><p class="imp-word">${esc(v.myWord)}</p><p class="imp-sub">Category: <b>${esc(v.category)}</b>${v.decoyMode ? `. ${someone} a different word and may not know it.` : many ? `. ${v.imposterCount} players don’t have it.` : '. One player doesn’t have it.'}</p>`;
   let news = '';
   if (v.phase === 'done' || v.over) {
-    const decoy = v.decoy ? ` Their decoy word was <b>${esc(v.decoy)}</b>.` : '';
-    const guess = v.guess ? ` ${Who(v.imposter)} guessed <b>${esc(v.guess)}</b>${v.guessRight ? ', which steals the win!' : ', which is wrong.'}` : '';
-    news = `<p class="imp-news">The word was <b>${esc(v.word)}</b>. ${Who(v.imposter)} ${v.imposter === me ? 'were' : 'was'} the imposter.${decoy}${guess}</p>`;
-  } else if (v.votes) news = `<p class="imp-news">${outcome(v, who)}</p>`;
+    const names = listOf(v.imposters.map(Who));
+    const decoy = v.decoy ? ` ${many ? 'Their' : 'The'} decoy word was <b>${esc(v.decoy)}</b>.` : '';
+    const guessed = v.imposters.filter(s => v.guesses[s]);
+    const guess = guessed.length ? ` ${guessed.map(s => `${Who(s)} guessed <b>${esc(v.guesses[s])}</b>`).join(', ')}${v.guessRight ? ', which steals the win!' : guessed.length > 1 ? ', all wrong.' : ', which is wrong.'}` : '';
+    news = `<p class="imp-news">The word was <b>${esc(v.word)}</b>. ${names} ${v.imposters.length > 1 ? 'were the imposters' : v.imposters[0] === me ? 'were the imposter' : 'was the imposter'}.${decoy}${guess}</p>`;
+  } else if (v.phase === 'guess' || (v.tallied && v.reveal !== 'guessed')) news = `<p class="imp-news">${outcome(v, who, Who)}</p>`;
+  else if (v.reveal === 'guessed') {
+    const g = v.caught[v.caught.length - 1];
+    news = `<p class="imp-news">${Who(g)} guessed <b>${esc(v.guesses[g])}</b>${v.guessRight ? ', and that’s the word! The imposters win.' : ', which is wrong.'}</p>`;
+  }
+  else if (v.lastVoter !== null) news = `<p class="imp-news imp-vote-news">${Who(v.lastVoter)} voted for <b>${who(v.votes[v.lastVoter])}</b></p>`;
   $('#center').innerHTML = `<div class="imp-card ${v.youAreImposter ? 'imp-is-imposter' : ''}">${card}</div>${news}`;
 
   const mine = me >= 0 ? v.clues[me] : [];
   $('#hand').innerHTML = watching ? '<p class="hint">You’re watching this round. You’ll get a seat in the next one.</p>'
+    : v.youAreOut && !v.over && v.phase !== 'done' ? '<p class="imp-mine">You’re out. Watch the rest of the game.</p>'
     : `<p class="imp-mine">${mine.length ? `Your clues: <b>${mine.map(esc).join(' · ')}</b>` : 'You haven’t given a clue yet.'}</p>`;
 
   // Actions are rebuilt only when the step changes, so typing isn't wiped by updates from the table.
@@ -163,9 +193,6 @@ export function renderTable(v, myTurn, watching) {
         <label class="field"><span class="sr">Your clue</span><input id="imp-clue" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="One-word clue" enterkeyhint="send"></label>
         <button class="button primary" type="submit">Give clue</button></form>`;
       $('#imp-clue').focus({ preventScroll: true });
-    } else if (v.canVote) {
-      $('#actions').innerHTML = `<div class="imp-votes" role="group" aria-label="Vote for the imposter">${room.seats.map((p, seat) => (seat === me ? ''
-        : `<button type="button" class="button ghost" data-imp-vote="${seat}">${esc(p.emoji)} ${esc(p.name)}</button>`)).join('')}</div>`;
     } else if (v.canGuess) {
       $('#actions').innerHTML = `<form id="imp-guess-form" class="bids imp-form">
         <label class="field"><span class="sr">Your guess</span><input id="imp-guess" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="The secret word" enterkeyhint="send"></label>
@@ -176,14 +203,16 @@ export function renderTable(v, myTurn, watching) {
 
   const turnName = v.turn != null ? Who(v.turn) : '';
   let prompt = '';
-  if (v.phase === 'clue') prompt = myTurn ? 'Your turn. Give a one-word clue that proves you know the word, without giving it away.' : `${turnName} is thinking of a clue…`;
+  if (v.phase === 'clue' && v.voteRound > 1 && !myTurn) prompt = `Round ${v.voteRound}: one more clue each. ${turnName} is thinking…`;
+  else if (v.phase === 'clue') prompt = myTurn ? 'Your turn. Give a one-word clue that proves you know the word, without giving it away.' : `${turnName} is thinking of a clue…`;
   else if (v.phase === 'vote' && !v.votes) {
-    const left = v.voted.filter(x => !x).length;
-    prompt = v.canVote ? 'Who’s the imposter? Tap a player to vote.' : `Waiting on ${left} ${left === 1 ? 'vote' : 'votes'}…`;
-  } else if (v.phase === 'guess') prompt = v.canGuess ? 'You’re caught! Guess the secret word to steal the win.' : `${Who(v.imposter)} gets one guess at the word…`;
-  else if (v.votes && v.phase === 'vote') prompt = 'The votes are in.';
+    const left = v.voted.filter((x, s) => !x && !v.out.includes(s)).length;
+    prompt = v.canVote ? `Who’s ${many ? 'an' : 'the'} imposter? Tap a player to vote.` : v.youAreOut ? 'The players still in are voting…' : `Waiting on ${left} ${left === 1 ? 'vote' : 'votes'}…`;
+  } else if (v.phase === 'guess') prompt = v.canGuess ? 'You’re caught! Guess the secret word to steal the win.' : `${Who(v.turn)} gets one guess at the word…`;
+  else if (v.votes && !v.accused) prompt = 'The votes are in. Here’s who everyone picked…';
   app.setPrompt(prompt);
-  $('#score-strip').innerHTML = `<p>${v.phase === 'clue' ? `Clue round <b>${v.clueRound}</b> of ${v.rounds}` : v.phase === 'vote' ? 'Voting' : v.phase === 'guess' ? 'Last chance' : 'Round over'} · ${esc(categoryName(v.category))}${v.decoyMode ? ' · decoy word on' : ''}</p>`;
+  const roundTag = v.voteRounds > 1 ? `Round <b>${v.voteRound}</b> of ${v.voteRounds} · ${v.caught.length} of ${v.imposterCount} caught · ` : '';
+  $('#score-strip').innerHTML = `<p>${roundTag}${v.phase === 'clue' ? `Clues <b>${v.clueRound}</b> of ${v.rounds}` : v.phase === 'vote' ? 'Voting' : v.phase === 'guess' ? 'Last chance' : 'Game over'} · ${esc(categoryName(v.category))}${many ? ` · ${v.imposterCount} imposters` : ''}${v.decoyMode ? ' · decoy word on' : ''}</p>`;
 }
 
 /* ---------- End of a round: suggest a word ---------- */

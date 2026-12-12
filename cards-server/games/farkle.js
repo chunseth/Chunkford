@@ -41,12 +41,15 @@ function startTurn(state, seat) {
   checkRoll(state);
 }
 
+// How long fresh dice sit on the table before the roller can keep any, so everyone sees them land.
+const AFTER_ROLL = 2000;
+
 function checkRoll(state) {
   if (best(state.roll) === 0) {
     state.farkle = true;
     state.last = { seat: state.turn, type: 'farkle', lost: state.turnPoints };
     state.pause = { ms: 2200 };
-  }
+  } else state.pause = { ms: AFTER_ROLL, look: true };
   if (state.roll.length === 6 && state.roll.filter(d => d === state.roll[0]).length === 6) state.stats[state.turn].sixKind = true;
 }
 
@@ -139,7 +142,9 @@ export default {
   },
 
   advance(state) {
+    const { look } = state.pause || {};
     state.pause = null;
+    if (look) return;
     state.banked = false;
     nextTurn(state);
   },
