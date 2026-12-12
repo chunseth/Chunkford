@@ -6,14 +6,11 @@ import { placesFrom } from '../dice.js';
 // Chuggle: everyone gets the same shaken grid of letters and has three minutes to find words.
 // A word is a path of touching letters (sideways, up and down, or diagonal), each letter used once.
 // When time is up, a word more than one player found scores nothing. Longer words score more.
-// Three rounds; the highest total wins. Up to four players share a 4×4 grid; five or more get 5×5.
+// Three rounds; the highest total wins. Everyone shares one 4×4 grid, however many play.
 
-// Our own letter dice, built from English letter frequencies. Q is printed as Qu and counts as two letters.
-const SMALL_DICE = ['OECSTN', 'IELTBH', 'UARPGT', 'EIGRFS', 'AEMHRY', 'EEKYCS', 'OOQSHN', 'IERDLN',
+// Our own letter dice, built from English letter frequencies. Q is always printed as Qu and counts as two letters.
+const DICE = ['OECSTN', 'IELTBH', 'UARPGT', 'EIGRFS', 'AEMHRY', 'EEKYCS', 'OOQSHN', 'IERDLN',
   'OOLNTD', 'AEJWND', 'OIXTPM', 'EASLRT', 'IAVCSN', 'AUZBML', 'EATFWD', 'UICRHS'];
-const BIG_DICE = ['EASDTN', 'EENCHR', 'OIHLNY', 'UAMGCT', 'AAXWHT', 'IEQHGP', 'EEINPT', 'OEHSNT', 'AOKBCR',
-  'IAVNSC', 'OEZFLR', 'AEJNLT', 'IIKLNR', 'UEDTRS', 'EESHPR', 'OECDSL', 'AARSTD', 'AEIMWF', 'UAMBRS',
-  'OORDTS', 'OIYMLF', 'OERTDL', 'EOBTGL', 'IUVWYP', 'IUGNST'];
 
 export const ROUNDS = 3;
 export const ROUND_MS = 180000;
@@ -33,8 +30,8 @@ export const pointsFor = word => {
 };
 const tile = face => (face === 'Q' ? 'qu' : face.toLowerCase());
 
-export function shake(size) {
-  const dice = shuffle((size === 5 ? BIG_DICE : SMALL_DICE).slice());
+export function shake() {
+  const dice = shuffle(DICE.slice());
   return dice.map(die => die[randomInt(die.length)]);
 }
 
@@ -93,9 +90,9 @@ function startRound(state) {
   // Shake until the board holds a fair number of words, so no round is a dud.
   let board, words;
   for (let tries = 0; tries < 20; tries++) {
-    board = shake(state.size);
+    board = shake();
     words = solve(board, state.minLen);
-    if (words.length >= (state.size === 5 ? 120 : 40)) break;
+    if (words.length >= 40) break;
   }
   state.board = board;
   state.solutions = words;
@@ -147,8 +144,7 @@ export default {
   setup(n, options = {}, extra = null) {
     // The room passes { bots: [seats] }; tests can pass the list of seats directly.
     const bots = Array.isArray(extra) ? extra : extra?.bots ?? null;
-    const size = n >= 5 ? 5 : 4;
-    const state = { n, size, minLen: size === 5 ? 4 : 3, round: 1, rounds: ROUNDS, scores: Array(n).fill(0), turn: null,
+    const state = { n, size: 4, minLen: 3, round: 1, rounds: ROUNDS, scores: Array(n).fill(0), turn: null,
       bots: bots ?? [...Array(n).keys()], skill: Array.from({ length: n }, () => 0.7 + Math.random() * 0.6),
       stats: Array.from({ length: n }, () => ({ words: 0, longest: '' })), review: null, over: false, pause: null };
     startRound(state);

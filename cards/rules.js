@@ -149,10 +149,10 @@ export const RULES = {
     name: 'Chuggle',
     goal: 'Score the most points over three rounds of word hunting.',
     steps: [
-      'Everyone gets the same grid of letters and three minutes to find words in it. Up to four players get a 4×4 grid; five or more get a bigger 5×5 one.',
-      'A word is a chain of <b>touching</b> letters: side to side, up and down, or diagonal. Each letter can be used once per word. <b>Qu</b> is one tile.',
-      '<b>Swipe</b> across the letters, or tap them one at a time and tap the last one again. You can also type the word and press Enter.',
-      'Words need 3 letters (4 on the 5×5 grid) and have to be in the word list. Your words stay secret until time runs out.',
+      'Everyone gets the same 4×4 grid of letters and three minutes to find words in it.',
+      'A word is a chain of <b>touching</b> letters: side to side, up and down, or diagonal. Each letter can be used once per word. Q always comes as <b>Qu</b>, one tile.',
+      '<b>Swipe</b> across the letters, or tap them one at a time and tap the last one again.',
+      'Words need 3 letters and have to be in the word list. Your words stay secret until time runs out.',
       'Then a word that <b>more than one player</b> found scores nothing. The rest score by length: 3–4 letters 1, 5 letters 2, 6 letters 3, 7 letters 5, and 8 or more 11.'
     ]
   },
