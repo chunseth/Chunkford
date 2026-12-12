@@ -125,10 +125,11 @@ export const RULES = {
     name: 'Imposter',
     goal: 'Everyone shares a secret word except the imposter. Catch the imposter, or, as the imposter, don’t get caught.',
     steps: [
-      'Everyone sees the same secret word and its category, except one player: the <b>imposter</b>, who only sees the category.',
+      'Everyone sees the same secret word and its category, except the <b>imposter</b>, who only sees the category. Bigger tables have more: <b>2 imposters</b> for 7–9 players, <b>3</b> for 10–12 and <b>4</b> for 13 or more. Imposters don’t know who the others are.',
       'Take turns giving a <b>one-word clue</b> for the word. Show you know it without making it easy for the imposter to work out.',
-      'After the clue rounds, everyone votes for who they think the imposter is. A <b>tie</b> means nobody is caught, and the imposter wins.',
-      'If the table catches the imposter, the imposter gets <b>one guess</b> at the word. A right guess steals the win.',
+      'After the clues, everyone votes for who they think an imposter is. The votes are shown <b>one player at a time</b>, and the most-voted player is <b>out</b>. A <b>tie</b> puts nobody out.',
+      'There’s one vote for each imposter, so the table has to catch them all, with no misses. After each vote the players still in give <b>one more clue</b> each, then vote again.',
+      'A caught imposter gets <b>one guess</b> at the word. A right guess wins it for the imposters.',
       'With <b>decoy word</b> on, the imposter gets a different word from the same category and doesn’t know they’re the imposter. The host can also type the table’s own custom words.'
     ]
   },
