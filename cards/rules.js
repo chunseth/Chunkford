@@ -186,7 +186,7 @@ export const RULES = {
       'Two players, no turns. Both of you play as fast as you can at the same time.',
       'Play any card that is <b>one above or one below</b> either center card. Suits don’t matter. Aces go on Kings and on 2s.',
       'Your hand refills to five from your own stock after every card.',
-      'If a card can go on both piles, tap a center pile first to aim at it.',
+      '<b>Drag</b> a card onto the pile you want. Drop it on a pile it doesn’t fit and your hand freezes for a moment.',
       'When neither of you can play, the spare piles flip a new card onto each center pile.'
     ]
   },

@@ -888,6 +888,13 @@ function fly(el, key, dx, dy, scale, to, arriving) {
   $('#emote-layer').append(clone);
   el.style.visibility = 'hidden';
   // A played card lifts in an arc and lands with a small settle; a card sliding along the board just glides.
+  // A card drawn into your hand slides straight off the pile, a beat after the card you played has left,
+  // so the two never look like two cards being drawn.
+  if (arriving && el.dataset.flyStyle === 'draw') {
+    const anim = clone.animate([{ transform: `translate(${dx}px,${dy}px) scale(${scale})` }, { transform: 'none' }],
+      { duration: 320, delay: 170, fill: 'backwards', easing: 'cubic-bezier(.25,.8,.3,1)' });
+    return track(clone, key, anim);
+  }
   const frames = arriving || Math.hypot(dx, dy) > 120
     ? [{ transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(-8deg)` },
       { transform: `translate(${dx * 0.45}px,${dy * 0.45 - 28}px) scale(${Math.max(scale, 1) * 1.12}) rotate(4deg)`, offset: 0.55 },
@@ -895,6 +902,9 @@ function fly(el, key, dx, dy, scale, to, arriving) {
       { transform: 'none' }]
     : [{ transform: `translate(${dx}px,${dy}px) scale(${scale})` }, { transform: 'none' }];
   const anim = clone.animate(frames, { duration: frames.length > 2 ? 480 : 260, easing: 'cubic-bezier(.2,.7,.25,1)' });
+  track(clone, key, anim);
+}
+function track(clone, key, anim) {
   flying.set(key, anim);
   const done = () => {
     clone.remove();
@@ -1162,15 +1172,18 @@ function renderSpades(v, myTurn, watching) {
 
 /* ---------- Speed ---------- */
 
-// No highlights in Speed: every card looks the same, and a card that doesn't fit just shakes.
-let speedAim = null;
-let speedAimFor = '';
+// Speed is drag and drop: pick a card up and let go on a center pile. No highlights: every card looks
+// the same. Dropping on a pile it doesn't fit sends it back and freezes your hand for a moment.
+const SPEED_FREEZE_MS = 750;
 const speedFits = (card, top) => Boolean(top) && [1, 12].includes(Math.abs(rankOf(card) - rankOf(top)));
+let speedDrag = null; // { card, ghost, x0, y0, ox, oy, w, started, pointer, over }
+let speedFrozenUntil = 0;
+let speedFreezeTimer = 0;
+let speedPending = null; // the card you dropped, waiting for the server to take it
 
 function renderSpeed(v, myTurn, watching) {
   const me = viewSeat();
   const opp = 1 - me;
-  if (speedAimFor !== String(room.game.gameNo)) { speedAim = null; speedAimFor = String(room.game.gameNo); }
   $('#opponents').innerHTML = playerChip(opp, `${v.handSizes[opp]} in hand · ${v.stocks[opp]} in stock`);
   const side = p => `<div class="pile speed-side" id="speed-side-${p}">${backHTML('blue', v.sides[p])}<span>${v.sides[p] ? 'Spare' : 'Empty'}</span></div>`;
   const pile = p => {
@@ -1179,18 +1192,20 @@ function renderSpeed(v, myTurn, watching) {
     const src = v.by[p] < 0 ? `#speed-side-${p}` : v.by[p] === me ? '#speed-stock' : `seat:${v.by[p]}`;
     const under = v.unders[p] ? cardHTML(v.unders[p], { cls: 'under', attrs: 'aria-hidden="true"' }) : '';
     const card = top ? cardHTML(top, { attrs: `data-fly="c-${top}" data-fly-src="${src}"` }) : '<span class="card slot" aria-hidden="true"></span>';
-    const label = `Center pile ${p + 1}: ${top ? cardLabel(top) : 'empty'}`;
-    return `<button type="button" class="speed-pile ${speedAim === p ? 'aim' : ''}" data-pile="${p}" ${watching ? 'disabled' : `aria-pressed="${speedAim === p}"`} aria-label="${label}${watching ? '' : '. Tap to aim cards that fit both piles here'}"><span class="stack">${under}${card}</span></button>`;
+    return `<div class="speed-pile" data-pile="${p}" role="img" aria-label="Center pile ${p + 1}: ${top ? cardLabel(top) : 'empty'}"><span class="stack">${under}${card}</span></div>`;
   };
   $('#center').innerHTML = `<div class="speed-table">${side(0)}${pile(0)}${pile(1)}${side(1)}</div>`;
   const back = room.seats[me]?.back || 'red';
   $('#actions').innerHTML = `<div class="pile speed-stock" id="speed-stock">${backHTML(back, v.stocks[me])}<span>${watching ? `${esc(room.seats[me].name)}’s stock` : 'Your stock'}</span></div>`;
-  $('#hand').innerHTML = (v.hand || []).map(card => cardHTML(card, { button: !watching, cls: 'speed-card', attrs: `data-fly="c-${card}" data-fly-src="#speed-stock"` })).join('');
+  $('#hand').innerHTML = (v.hand || []).map(card => cardHTML(card, { button: !watching, cls: `speed-card ${card === speedPending || (speedDrag?.started && speedDrag.card === card) ? 'speed-lifted' : ''}`, attrs: `data-fly="c-${card}" data-fly-src="#speed-stock" data-fly-style="draw"` })).join('');
   $('#hand').style.setProperty('--n', 5);
   $('#hand').classList.toggle('my-turn', false);
-  if (v.phase === 'ready') setPrompt('Get ready…');
+  $('#hand').classList.toggle('frozen', !watching && performance.now() < speedFrozenUntil);
+  // The prompt carries the miss so the layout doesn't jump; the frozen hand and its bar show how long.
+  if (!watching && performance.now() < speedFrozenUntil) setPrompt('Wrong pile! Frozen for a moment…');
+  else if (v.phase === 'ready') setPrompt('Get ready…');
   else if (v.stuck) setPrompt('Nobody can play. Flipping new center cards…');
-  else if (!watching && !v.over) setPrompt('Play a card one above or below a center card. Aces go on Kings and 2s. No turns: go!');
+  else if (!watching && !v.over) setPrompt('Drag a card onto a center card one above or below it. Aces go on Kings and 2s. No turns: go!');
   else if (!v.over) setPrompt(`${room.seats[me].name} vs ${room.seats[opp].name}`);
   const left = seat => v.handSizes[seat] + v.stocks[seat];
   $('#score-strip').innerHTML = `<p>${esc(seatName(me))} <b>${left(me)}</b> left</p><p>${esc(seatName(opp))} <b>${left(opp)}</b> left</p>`;
@@ -1202,20 +1217,116 @@ function shake(el, text) {
   el.animate([{ translate: '0' }, { translate: '-7px' }, { translate: '6px' }, { translate: '-4px' }, { translate: '2px' }, { translate: '0' }], { duration: 300, easing: 'ease-out' });
 }
 
-function playSpeed(button) {
+const speedLive = () => room?.game?.id === 'speed' && room.game.seat >= 0 && !room.game.view.over;
+
+function speedFreeze() {
+  speedFrozenUntil = performance.now() + SPEED_FREEZE_MS;
+  clearTimeout(speedFreezeTimer);
+  speedFreezeTimer = setTimeout(() => { if (speedLive()) renderTable(); }, SPEED_FREEZE_MS + 10);
+}
+
+// Sends a card to a pile. A card that doesn't fit there is a miss: it goes back and your hand freezes.
+function speedPlay(card, pile, from) {
   const v = room.game.view;
-  const card = button.dataset.card;
-  if (v.over) return;
-  if (v.phase === 'ready') return shake(button, 'Get ready. The center cards flip in a moment.');
-  if (v.stuck) return shake(button, 'Hold on. New center cards are flipping.');
-  const piles = [0, 1].filter(p => speedFits(card, v.centers[p]));
-  if (!piles.length) return shake(button, '');
+  if (v.phase === 'ready' || v.stuck) {
+    if (from) trFlyFrom.set(`c-${card}`, from);
+    renderTable();
+    return shake($(`#hand [data-card="${card}"]`), v.phase === 'ready' ? 'Get ready. The center cards flip in a moment.' : 'Hold on. New center cards are flipping.');
+  }
+  if (!speedFits(card, v.centers[pile])) {
+    if (from) trFlyFrom.set(`c-${card}`, from);
+    speedFreeze();
+    renderTable();
+    return shake($(`#hand [data-card="${card}"]`));
+  }
   status('');
-  const pile = piles.includes(speedAim) ? speedAim : piles[0];
+  speedPending = card;
+  // The card lands on the pile from wherever you let go of it.
+  if (from) trFlyFrom.set(`c-${card}`, from);
   call('game:act', { action: { type: 'play', card, pile } }).catch(error => {
-    // The other player may have covered that pile a moment earlier.
+    // The other player covered that pile a moment earlier: no penalty, the card just comes back.
+    speedPending = null;
+    renderTable();
     shake($(`#hand [data-card="${card}"]`), /can’t go|isn't in/.test(error.message) ? '' : error.message);
-  });
+  }).finally(() => { if (speedPending === card) speedPending = null; });
+}
+
+function speedDown(event) {
+  if (!speedLive() || speedDrag || event.button > 0) return;
+  const el = event.target.closest('button[data-card]');
+  if (!el) return;
+  event.preventDefault();
+  if (performance.now() < speedFrozenUntil) return shake(el);
+  const r = el.getBoundingClientRect();
+  speedDrag = { card: el.dataset.card, x0: event.clientX, y0: event.clientY, ox: event.clientX - r.left, oy: event.clientY - r.top, w: r.width, started: false, pointer: event.pointerId };
+}
+
+function speedPileAt(x, y) {
+  const piles = [...document.querySelectorAll('#center .speed-pile')];
+  // Generous drop zones: the pile's box plus a margin, so a quick fling still counts.
+  const hit = piles.find(p => { const b = p.getBoundingClientRect(); return x > b.left - 14 && x < b.right + 14 && y > b.top - 18 && y < b.bottom + 18; });
+  return hit ? Number(hit.dataset.pile) : null;
+}
+
+function speedMove(event) {
+  const d = speedDrag;
+  if (!d || event.pointerId !== d.pointer) return;
+  const dx = event.clientX - d.x0, dy = event.clientY - d.y0;
+  if (!d.started) {
+    if (Math.hypot(dx, dy) < 4) return;
+    const el = $(`#hand [data-card="${d.card}"]`);
+    if (!el) { speedDrag = null; return; }
+    const ghost = el.cloneNode(true);
+    ghost.removeAttribute('data-fly');
+    ghost.classList.add('speed-ghost');
+    ghost.style.setProperty('--w', `${d.w}px`);
+    ghost.style.left = `${d.x0 - d.ox}px`;
+    ghost.style.top = `${d.y0 - d.oy}px`;
+    document.body.append(ghost);
+    el.classList.add('speed-lifted');
+    Object.assign(d, { ghost, started: true });
+  }
+  event.preventDefault();
+  d.ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.08) rotate(${Math.max(-8, Math.min(8, dx / 30))}deg)`;
+  const over = speedPileAt(event.clientX, event.clientY);
+  if (over !== d.over) {
+    d.over = over;
+    document.querySelectorAll('#center .speed-pile').forEach(p => p.classList.toggle('drop-over', Number(p.dataset.pile) === over));
+  }
+}
+
+function speedUp(event) {
+  const d = speedDrag;
+  if (!d || event.pointerId !== d.pointer) return;
+  speedDrag = null;
+  document.querySelectorAll('#center .speed-pile.drop-over').forEach(p => p.classList.remove('drop-over'));
+  if (!d.started) return shake($(`#hand [data-card="${d.card}"]`), speedLive() ? 'Drag the card onto a center pile.' : '');
+  const from = d.ghost.getBoundingClientRect();
+  d.ghost.remove();
+  if (!speedLive()) return;
+  const pile = event.type === 'pointerup' ? speedPileAt(event.clientX, event.clientY) : null;
+  if (pile === null) {
+    // Let go away from the piles: the card glides back, no penalty.
+    trFlyFrom.set(`c-${d.card}`, from);
+    return renderTable();
+  }
+  speedPlay(d.card, pile, from);
+}
+
+$('#hand').addEventListener('pointerdown', speedDown);
+addEventListener('pointermove', speedMove, { passive: false });
+addEventListener('pointerup', speedUp);
+addEventListener('pointercancel', speedUp);
+
+// Keyboard players can't drag: Enter or Space on a card plays it on the first pile it fits, and a miss still freezes.
+function playSpeed(button, event) {
+  if (event?.detail !== 0) return;
+  const v = room.game.view;
+  if (v.over) return;
+  if (performance.now() < speedFrozenUntil) return shake(button);
+  const card = button.dataset.card;
+  const pile = [0, 1].find(p => speedFits(card, v.centers[p]));
+  speedPlay(card, pile ?? 0, null);
 }
 
 /* ---------- Tile Rummy ---------- */
@@ -2458,7 +2569,7 @@ $('#hand').addEventListener('click', event => {
   if (trTap(event)) return;
   const button = event.target.closest('button[data-card]');
   if (!button) return;
-  if (room.game.id === 'speed') return playSpeed(button);
+  if (room.game.id === 'speed') return playSpeed(button, event);
   const card = button.dataset.card;
   const v = room.game.view;
   if (PICK_GAMES.has(room.game.id)) return togglePick(button, v);
@@ -2484,8 +2595,6 @@ $('#suit-cancel').addEventListener('click', () => $('#suit-dialog').close());
 $('#center').addEventListener('click', event => {
   if (trTap(event)) return;
   if (event.target.closest('#draw')) act({ type: 'draw' });
-  const pile = event.target.closest('[data-pile]');
-  if (pile && room.game.id === 'speed') { speedAim = speedAim === Number(pile.dataset.pile) ? null : Number(pile.dataset.pile); renderTable(); }
 });
 $('#opponents').addEventListener('click', event => {
   const button = event.target.closest('[data-catch]');

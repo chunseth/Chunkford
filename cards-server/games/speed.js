@@ -20,10 +20,10 @@ export const fits = (card, top) => {
 const legalPiles = (state, card) => [0, 1].filter(p => fits(card, state.centers[p].at(-1)));
 const canMove = (state, seat) => state.hands[seat].some(card => legalPiles(state, card).length);
 
-function refill(state, seat) {
+// The card you draw takes the spot of the card you just played, so the rest of your hand stays put.
+function refill(state, seat, slot) {
   const hand = state.hands[seat];
-  while (hand.length < HAND && state.stocks[seat].length) hand.push(state.stocks[seat].pop());
-  sortHand(hand);
+  if (hand.length < HAND && state.stocks[seat].length) hand.splice(slot, 0, state.stocks[seat].pop());
 }
 
 function checkStuck(state) {
@@ -121,7 +121,7 @@ export default {
     state.plays[seat] += 1;
     state.stuck = false;
     state.log.push({ type: 'play', seat, card, pile });
-    refill(state, seat);
+    refill(state, seat, i);
     if (!hand.length && !state.stocks[seat].length) return finish(state, [seat], 'played out first');
     checkStuck(state);
   },

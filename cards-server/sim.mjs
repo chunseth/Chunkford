@@ -258,7 +258,8 @@ console.log('chunk start ok');
   s.pause = null;
   try { games.speed.apply(s, 1, { type: 'play', card: 'C12', pile: 1 }); } catch (e) { refused = /can’t go/.test(e.message); }
   if (!refused) throw new Error('speed allowed an illegal card');
-  if (s.centers[0].at(-1) !== 'C6' || s.hands[0].length !== 5) throw new Error('speed play should refill the hand');
+  // The drawn card takes the played card's spot; the rest of the hand doesn't move.
+  if (s.centers[0].at(-1) !== 'C6' || s.hands[0].length !== 2 || s.hands[0][0] === 'C6' || s.hands[0][1] !== 'D2') throw new Error('speed draw should take the played card’s spot');
   // Nobody can move after this play, so the table pauses and then flips.
   s.hands = [['C10', 'D2'], ['H2', 'S2']]; s.stocks = [[], []]; s.centers = [['S9'], ['H9']]; s.sides = [['D7'], ['C7']]; s.pause = null; s.stuck = false;
   games.speed.apply(s, 0, { type: 'play', card: 'C10', pile: 0 });
