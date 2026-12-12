@@ -133,7 +133,9 @@ function finish(state) {
   state.result = {
     winners,
     points: seatsFrom(state, 0).map(seat => (winners.includes(seat) ? 1 : 0)),
-    stats: seatsFrom(state, 0).map(seat => ({ place: winners.includes(seat) ? 1 : 0, imposter: isImposter(state, seat), caught: state.caught.includes(seat) })),
+    // votedRight: voted for an imposter in a vote that caught them. wronglyAccused: voted out without being one.
+    stats: seatsFrom(state, 0).map(seat => ({ place: winners.includes(seat) ? 1 : 0, imposter: isImposter(state, seat), caught: state.caught.includes(seat),
+      votedRight: state.history.some(h => h.imposter && h.votes[seat] === h.out), wronglyAccused: state.out.includes(seat) && !isImposter(state, seat) })),
     summary: state.guessRight ? 'got caught but guessed the word' : imposterWins ? 'fooled the table' : many ? 'caught every imposter' : 'caught the imposter'
   };
 }
@@ -265,7 +267,7 @@ export default {
       if (state.shown < state.order.length) { state.pause = { ms: VOTE_STEP }; return; }
       // The last vote is shown: whoever was voted out is out, and everyone sees the result.
       const out = state.accused;
-      state.history.push({ round: state.voteRound, out, imposter: out !== null && isImposter(state, out) });
+      state.history.push({ round: state.voteRound, out, imposter: out !== null && isImposter(state, out), votes: state.votes.slice() });
       if (out !== null) {
         state.out.push(out);
         if (isImposter(state, out)) state.caught.push(out);
