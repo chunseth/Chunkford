@@ -18,6 +18,9 @@ export const PAY = {
 export const PLACE_XP = [15, 10, 6, 3]; // 2nd to 5th.
 export const WITH_FRIENDS = 10; // Two or more people at the table.
 export const FIRST_OF_DAY = 25; // First game of the calendar day.
+export const WATCHED = 5; // Watching a game to the end as a spectator.
+export const WATCH_CAP = 10; // Watched games that pay XP per calendar day.
+export const WATCH_MIN_MS = 60 * 1000; // You have to be in the room this long first.
 
 // Lines of XP for one finished game. day is the local date as YYYY-MM-DD.
 export function xpFor({ length = 'medium', me, result, lastDay, day }) {

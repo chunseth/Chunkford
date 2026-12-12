@@ -1,6 +1,6 @@
 // Profile, XP, levels and badges, kept in this browser and saved to the player's account by name (account.js).
 // The XP rules live in rewards/xp.js and each game's badges in rewards/<game>.js.
-import { levelOf, levelStart, xpFor } from './rewards/xp.js';
+import { levelOf, levelStart, xpFor, WATCHED, WATCH_CAP, WATCH_MIN_MS } from './rewards/xp.js';
 import { BADGES, GAMES } from './rewards/index.js';
 import { KINDS, FREE_GAMES, STARTER_BACKS, EMOTE_PACKS, STARTER_EMOTE_PACK, priceOf } from './rewards/catalog.js';
 import { rollReward } from './rewards/pool.js';
@@ -219,6 +219,23 @@ export function record(profile, result, myId, now = Date.now(), rng = Math.rando
   const rewards = rollLevelUps(profile, beforeLevel, level, rng);
   save(profile);
   return { xp, gained, chips, badges, rewards, level, levelUp: level > beforeLevel, unlocked: BACKS.filter(b => b.level > beforeLevel && b.level <= level) };
+}
+
+// Spectators get a little XP for each game they watch to the end, up to WATCH_CAP games a day.
+// since is when you came into the room; joining at the last second doesn't count.
+export function recordWatch(profile, result, myId, since, now = Date.now(), rng = Math.random) {
+  if (result.players.some(p => p.id === myId) || !since || now - since < WATCH_MIN_MS) return null;
+  const day = localDay(now);
+  if (profile.watchDay !== day) { profile.watchDay = day; profile.watchedToday = 0; }
+  if (profile.watchedToday >= WATCH_CAP) return { xp: 0, capped: true };
+  const beforeLevel = levelOf(profile.xp);
+  profile.xp += WATCHED;
+  profile.watchedToday += 1;
+  profile.watched = (profile.watched || 0) + 1;
+  const level = levelOf(profile.xp);
+  const rewards = rollLevelUps(profile, beforeLevel, level, rng);
+  save(profile);
+  return { xp: WATCHED, level, levelUp: level > beforeLevel, rewards, left: WATCH_CAP - profile.watchedToday };
 }
 
 /* ---------- Chips: the database keeps the balance and checks every change ---------- */
