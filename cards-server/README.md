@@ -1,8 +1,12 @@
 # Card room server
 
-Socket.io server for the Card Room page at `/cards/`. It holds the tables in memory (up to 20 players each), deals and checks every move, and runs the bots.
+Socket.io server for the Card Room page at `/cards/`. It holds the rooms in memory (up to 20 people each; when a game seats fewer, the first ones in the lobby play and the rest watch), deals and checks every move, and runs the bots.
 
 Games live in `games/`: Chunk, Spades, President, Oh Hell, BS, Dutch, Speed, Tile Rummy and Nertz, the team word game Chunknames, the dice games Liar’s Dice, Bunco, Pass the Chunk, Farkle and Yacht (shared helpers in `dice.js`), and the word games Imposter, Chunkergories and Chuggle (its word list is `words/enable.txt`). Imposter keeps its word list in `games/imposter-words.js` and Chunkergories its categories in `chunkergories-lists.js`: edit those files to add or change words. Each one exports `setup`, `legalActions`, `apply`, `botAction` and `view`. A game can also export `cleanOptions` and `checkOptions`, for its own lobby settings (Imposter's word list); `advance`, for pauses between tricks and hands; `botCall`, for BS’s call window; `seatsFor(n)`, to fill the table to a size it needs (Bunco seats tables of four); and `botDelay(state, peopleSeats)`, to speed up bots nobody is watching. `setup` gets the bot seats as a third argument (`{ bots }`, a list of seat numbers), for games like Chunkergories where everyone moves at once and each phase is a timed `pause`. Imposter gets `bots` as one true or false per seat, with its word ideas. Every game also gets `options.people`, the seats held by people (Chunknames gives the guessing turn to one). A game with `realtime: true` (Speed, Nertz) has no turns. If it has `botPace` (Nertz), each bot gets its own pace from that and `presence`/`wakeAt` handle away players and stalls; otherwise (Speed) the room asks `botAction` for each bot on its own `botDelay()` clock, and a `null` action means the bot has nothing to play.
+
+A game can also split a big room into tables that play at the same time: set `roomMax` (people per room) above `maxPlayers` (people per table) and export `tableSizes(n)`, which returns the size of each table. Spades plays tables of four, Oh Hell splits at 8 or more, and Tile Rummy splits past 4. The room keeps a separate state and bot timer per table, spectators switch tables with `room:table`, and the game ends when every table is done, with each table's winners winning.
+
+Anyone can sit out the next game (`room:sit-out`) to free their seat, and anyone can ask to host (`host:request`), which the host answers with `host:answer`.
 
 ## Run it locally
 

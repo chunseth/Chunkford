@@ -47,6 +47,13 @@ export default {
   name: 'Oh Hell',
   minPlayers: 3,
   maxPlayers: 7,
+  // Up to 7 share one table. With 8 or more, the room splits into even tables of 4 to 6.
+  roomMax: 20,
+  tableSizes: n => {
+    if (n <= 7) return [n];
+    const count = Math.ceil(n / 6);
+    return Array.from({ length: count }, (_, i) => Math.floor(n / count) + (i < n % count ? 1 : 0));
+  },
 
   setup(n) {
     const top = Math.min(MAX_HAND, Math.floor(51 / n));

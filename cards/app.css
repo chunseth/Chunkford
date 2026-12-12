@@ -316,7 +316,7 @@ button.current-game:disabled{opacity:1;border-color:var(--edge);background:var(-
 .cr #target{min-height:44px;padding:4px 6px;font-size:.83rem}
 #seat-note{font-size:.76rem;line-height:1.2}
 #seat-note:empty{display:none}
-.lobby-actions{display:flex;gap:8px;align-items:center;min-height:44px}
+.lobby-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:44px}
 .cr .lobby-actions .button{min-height:44px;padding:6px 12px;font-size:.88rem}
 #start{flex:1}
 #wait-note{color:var(--soft)}
@@ -832,6 +832,7 @@ dialog#pack-dialog.flash .dialog-inner::after{content:"";position:absolute;inset
 .spectate-label{font:800 .66rem var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.75;flex:0 0 auto}
 .spectate-pick{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px 0 8px;border-radius:999px;border:2px solid #ffffff22;background:#0a1f1ccc;color:inherit;font:700 .82rem inherit;cursor:pointer}
 .spectate-pick span{font-size:1.15rem}.spectate-pick small{font-weight:500;opacity:.7}
+.table-pick{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;line-height:1.15;padding:4px 12px}.table-pick small{max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .spectate-pick:hover{border-color:#ffffff55}
 .spectate-pick[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f44;cursor:default}
 .hand.watched .card{filter:saturate(.85)}
@@ -1173,3 +1174,9 @@ button.ntile:hover{transform:translateY(-3px)}
   .hand.tile-rack{flex-wrap:wrap;gap:3px}
 }
 @media(prefers-reduced-motion:reduce){.ntile{transition:none}}
+
+/* The host's prompt when someone asks to host. */
+.host-request{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:min(92vw,460px);padding:12px 14px;border-radius:16px;background:#0a1f1cf2;border:2px solid var(--gold);box-shadow:0 10px 30px #0008;color:#fff}
+.host-request[hidden]{display:none}
+.host-request p{margin:0;flex:1 1 100%;text-align:center;font-weight:700}
+.host-request .button{min-height:44px}

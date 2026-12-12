@@ -3,6 +3,7 @@ import { games } from './games/index.js';
 import * as chips from './chips.js';
 import * as wordBank from './imposter-bank.js';
 
+// Up to 20 people can sit in a room's lobby. Games that seat fewer take the first ones in lobby order; the rest watch.
 const MAX_PLAYERS = 20;
 export const TIP_AMOUNTS = [5, 10, 25];
 export const TIP_REASONS = ['bad-beat', 'good-play'];
@@ -72,8 +73,10 @@ export class Room {
     this.history = [];
     this.bets = new Map();
     this.betLog = [];
-    this.timer = null;
+    this.timers = new Map();
     this.botCount = 0;
+    // Someone asking the host to hand over hosting: { id }.
+    this.hostRequest = null;
     // Imposter words people suggested at this table that haven't been dealt yet: [{ word, by }].
     this.wordIdeas = [];
     rooms.set(this.code, this);
@@ -83,6 +86,25 @@ export class Room {
   // The game on the table, which can differ from the one picked for next time.
   get live() { return games[this.liveId]; }
   get playing() { return Boolean(this.state && !this.state.over); }
+  // The most people a game takes in one room. Games that split into tables (like Spades) take more than one table holds.
+  static roomMax(engine) { return engine.roomMax ?? engine.maxPlayers; }
+
+  // Each table being played: its member ids in seat order and its own game state.
+  // Most games are one table; Spades and Oh Hell split a big room into several (see tableSizes).
+  get tables() {
+    if (!this.state) return [];
+    return this.state.split || [{ ids: this.seats, state: this.state }];
+  }
+
+  // The table and seat at it of a member, or null when they aren't playing.
+  placeOf(id) {
+    const tables = this.tables;
+    for (let t = 0; t < tables.length; t++) {
+      const seat = tables[t].ids.indexOf(id);
+      if (seat >= 0) return { t, seat, table: tables[t] };
+    }
+    return null;
+  }
 
   nameTaken(name, id) {
     const wanted = name.toLowerCase();
@@ -125,6 +147,7 @@ export class Room {
   }
 
   leave(id) {
+    if (this.hostRequest?.id === id) this.hostRequest = null;
     // Seated players keep their seat mid-game (a bot plays it); anyone watching can go.
     if (!this.playing || !this.seats?.includes(id)) this.players = this.players.filter(p => p !== id);
     this.disconnect(id);
@@ -133,6 +156,7 @@ export class Room {
   }
 
   close() {
+    for (const timer of this.timers.values()) clearTimeout(timer);
     clearTimeout(this.timer);
     rooms.delete(this.code);
   }
@@ -166,9 +190,40 @@ export class Room {
   }
 
   // True when everyone in the lobby gets a seat. Any game can start either way: bots fill empty
-  // seats, and players past the game's limit watch it (see start).
+  // seats, and players past the game's limit (or its tables' limit) watch it (see start).
   available(engine) {
-    return this.players.length <= engine.maxPlayers;
+    return this.players.length <= Room.roomMax(engine);
+  }
+
+
+  // Anyone can sit out the next game to free their seat, or take a seat again. The game in progress isn't affected.
+  sitOut(id, on) {
+    const member = this.members.get(id);
+    if (!member || member.bot) throw new Error('Join the table first.');
+    member.sitOut = Boolean(on);
+    if (member.sitOut) this.players = this.players.filter(p => p !== id);
+    else if (!this.players.includes(id)) {
+      if (this.players.length >= MAX_PLAYERS) throw new Error(`The lobby is full at ${MAX_PLAYERS}. Watch this one.`);
+      this.players.push(id);
+    }
+    this.broadcast();
+  }
+
+  // Anyone can ask to be host; the host gets a prompt to hand it over.
+  requestHost(id) {
+    const member = this.members.get(id);
+    if (!member || member.bot) throw new Error('Join the table first.');
+    if (id === this.hostId) throw new Error('You’re already the host.');
+    this.hostRequest = { id };
+    this.broadcast();
+  }
+
+  answerHost(id, accept) {
+    if (id !== this.hostId) throw new Error('Only the host can do that.');
+    const request = this.hostRequest;
+    this.hostRequest = null;
+    if (accept && request && this.members.get(request.id)?.connected) this.hostId = request.id;
+    this.broadcast();
   }
 
   removePlayer(id, target) {
@@ -194,28 +249,38 @@ export class Room {
     const engine = this.engine;
     const problem = engine.checkOptions?.(this.options);
     if (problem) throw new Error(problem);
-    // Bring everyone who is here and not seated into the lobby list first.
+    // Bring everyone who is here, not seated and not sitting out into the lobby list first.
     for (const member of this.members.values()) {
-      if (!member.bot && member.connected && !this.players.includes(member.id) && this.players.length < MAX_PLAYERS) this.players.push(member.id);
+      if (!member.bot && member.connected && !member.sitOut && !this.players.includes(member.id) && this.players.length < MAX_PLAYERS) this.players.push(member.id);
     }
-    // Too many for the table: drop bots first, then the people at the end of the lobby list watch
-    // this game and keep their place in the lobby for the next one.
-    while (this.players.length > engine.maxPlayers) {
+    const max = Room.roomMax(engine);
+    // Bots give up their seats first; if people still outnumber the seats, the first ones in the lobby play and the rest watch.
+    while (this.players.length > max) {
       const bot = [...this.players].reverse().find(p => this.members.get(p).bot);
       if (!bot) break;
       this.players = this.players.filter(p => p !== bot);
       this.members.delete(bot);
     }
-    const want = Math.min(engine.maxPlayers, Math.max(engine.minPlayers, engine.seatsFor?.(this.players.length) ?? 0));
-    while (this.players.length < want) this.addBotUnchecked();
-    this.seats = this.players.slice(0, engine.maxPlayers);
+    const playing = this.players.slice(0, max);
+    const want = Math.max(engine.minPlayers, engine.seatsFor?.(playing.length) ?? 0);
+    while (playing.length < want) { this.addBotUnchecked(); playing.push(this.players.at(-1)); }
+    this.seats = playing;
     this.liveId = this.gameId;
     // Games where everyone moves at once (Chunkergories, Chuggle) need to know which seats bots play.
     const botFlags = this.seats.map(id => Boolean(this.members.get(id)?.bot));
     const bots = botFlags.map((bot, seat) => (bot ? seat : -1)).filter(seat => seat >= 0);
     // Games that care who is a person (Chunknames gives the guessing turn to one) get their seats.
     const people = botFlags.map((bot, seat) => (bot ? -1 : seat)).filter(seat => seat >= 0);
-    if (engine.id === 'imposter') {
+    const sizes = engine.tableSizes?.(this.seats.length) || [this.seats.length];
+    if (sizes.length > 1) {
+      // A big room splits into tables in lobby order, so the host's seating decides who sits together.
+      let at = 0;
+      const tables = sizes.map(size => {
+        const ids = this.seats.slice(at, at += size);
+        return { ids, state: engine.setup(ids.length, this.options) };
+      });
+      this.state = { split: tables, over: false };
+    } else if (engine.id === 'imposter') {
       const seatOfName = name => this.seats.findIndex(id => chips.nameKey(this.members.get(id)?.name) === chips.nameKey(name));
       this.state = engine.setup(this.seats.length, { ...this.options, people }, { bots: botFlags,
         ideas: this.wordIdeas.map(w => ({ word: w.word, seat: this.seats.indexOf(w.by) })),
@@ -224,6 +289,7 @@ export class Room {
       this.state = engine.setup(this.seats.length, { ...this.options, people }, { bots });
     }
     if (this.state.dealt?.fresh) this.wordIdeas = this.wordIdeas.filter(w => w.word !== this.state.dealt.word);
+    for (const member of this.members.values()) { member.follow = null; member.watchTable = null; }
     this.gameNo = (this.gameNo || 0) + 1;
     // Names this game's payouts in the chip bank, so each is paid once even if codes repeat later.
     this.gameKey = `${this.code}:${Date.now().toString(36)}:${this.gameNo}`;
@@ -241,26 +307,59 @@ export class Room {
     this.state = playing;
   }
 
+  // Someone can watch when they aren't seated, or when their own table has finished and others play on.
+  watcher(id) {
+    const place = this.placeOf(id);
+    return !place || (this.tables.length > 1 && place.table.state.over);
+  }
+
   // A spectator picks which seated player to follow. Their hand is shown read-only.
   follow(id, target) {
     if (!this.playing) throw new Error('No game is running.');
-    if (this.seats.includes(id)) throw new Error("You're playing in this game.");
+    if (!this.watcher(id)) throw new Error("You're playing in this game.");
     const member = this.members.get(id);
-    if (!member || !this.seats.includes(target)) throw new Error('Pick a player at the table.');
+    const place = this.placeOf(target);
+    if (!member || !place) throw new Error('Pick a player at the table.');
     member.follow = target;
+    member.watchTable = place.t;
     this.broadcast();
   }
 
-  // The seat a spectator follows: their pick if it's still seated, else the first person, else seat 0.
-  followSeat(member) {
-    const picked = this.seats.indexOf(member.follow);
+  // A spectator moves to another table. They follow its first person until they pick someone.
+  watchTable(id, table) {
+    if (!this.playing) throw new Error('No game is running.');
+    if (!this.watcher(id)) throw new Error("You're playing in this game.");
+    const member = this.members.get(id);
+    if (!member || !Number.isInteger(table) || !this.tables[table]) throw new Error('Pick a table.');
+    member.watchTable = table;
+    member.follow = null;
+    this.broadcast();
+  }
+
+  // The table a watcher sees: the one they picked, else their own finished table, else the first one with a person, else table 0.
+  watchedTable(member) {
+    const tables = this.tables;
+    if (tables[member.watchTable]) return member.watchTable;
+    const own = this.placeOf(member.id);
+    if (own) return own.t;
+    return Math.max(0, tables.findIndex(t => t.ids.some(p => !this.members.get(p)?.bot)));
+  }
+
+  // The seat a spectator follows at that table: their pick if it's still there, else the first person, else seat 0.
+  followSeat(member, t = this.watchedTable(member)) {
+    const ids = this.tables[t].ids;
+    const picked = ids.indexOf(member.follow);
     if (picked >= 0) return picked;
-    const person = this.seats.findIndex(p => !this.members.get(p)?.bot);
+    const person = ids.findIndex(p => !this.members.get(p)?.bot);
     return Math.max(0, person);
   }
 
+  tableBetsOpen(table) {
+    return !table.state.over && (BETS_OPEN[this.liveId]?.(table.state) ?? true);
+  }
+
   get betsOpen() {
-    return this.playing && (BETS_OPEN[this.liveId]?.(this.state) ?? true);
+    return this.playing && this.tables.some(table => this.tableBetsOpen(table));
   }
 
   async bet(id, target, stake) {
@@ -268,7 +367,7 @@ export class Room {
     if (this.seats.includes(id)) throw new Error('Players can’t bet on their own game.');
     if (!this.seats.includes(target)) throw new Error('Pick a player at the table.');
     if (this.bets.has(id)) throw new Error('You already have a bet on this game.');
-    if (!this.betsOpen) throw new Error('Bets are closed. This game is nearly over.');
+    if (!this.tableBetsOpen(this.placeOf(target).table)) throw new Error(this.tables.length > 1 ? 'Bets are closed. That table is nearly done.' : 'Bets are closed. This game is nearly over.');
     if (!Number.isInteger(stake) || stake < 1 || stake > MAX_BET) throw new Error(`Bet between 1 and ${MAX_BET} chips.`);
     const member = this.members.get(id);
     if (!member) throw new Error('Join the table first.');
@@ -291,17 +390,38 @@ export class Room {
 
   act(id, action) {
     if (!this.playing) throw new Error('No game is running.');
-    const seat = this.seats.indexOf(id);
-    if (seat < 0) throw new Error("You're watching this game.");
-    const out = this.live.apply(this.state, seat, action ?? {});
-    this.afterMove();
+    const place = this.placeOf(id);
+    if (!place) throw new Error("You're watching this game.");
+    const out = this.live.apply(place.table.state, place.seat, action ?? {});
+    this.afterMove(place.t);
     return out;
   }
 
-  afterMove() {
+  // After a move at one table, only that table's timer restarts, so a busy table never holds up bots at another.
+  afterMove(t) {
+    if (this.state.split && this.state.split.every(table => table.state.over)) this.combineResults();
     if (this.state.over) this.finish();
     this.broadcast();
-    this.schedule();
+    if (t === undefined) this.schedule();
+    else this.scheduleTable(t);
+  }
+
+  // When every table is done, the room's result covers everyone: each table's winners win.
+  combineResults() {
+    const tables = this.state.split;
+    const result = { winners: [], points: [], stats: [], summary: 'won their tables' };
+    for (const table of tables) {
+      const r = table.state.result;
+      table.ids.forEach((id, seat) => {
+        const global = this.seats.indexOf(id);
+        result.points[global] = r.points[seat];
+        result.stats[global] = { ...r.stats[seat], table: tables.indexOf(table) + 1 };
+        if (r.winners.includes(seat)) result.winners.push(global);
+      });
+    }
+    result.winners.sort((a, b) => a - b);
+    this.state.result = result;
+    this.state.over = true;
   }
 
   finish() {
@@ -360,9 +480,23 @@ export class Room {
   // Runs bots, players who stepped away, and pauses between tricks and hands.
   schedule() {
     clearTimeout(this.timer);
+    for (const timer of this.timers.values()) clearTimeout(timer);
+    this.timers.clear();
     if (!this.playing) return;
-    const { state } = this;
+    this.tables.forEach((_, t) => this.scheduleTable(t));
+  }
+
+  // Each table runs on its own timer, so tables play at the same time.
+  scheduleTable(t) {
+    clearTimeout(this.timers.get(t));
+    this.timers.delete(t);
+    if (!this.playing) return;
+    const table = this.tables[t];
+    if (!table || table.state.over) return;
+    const { state, ids } = table;
     const engine = this.live;
+    const current = () => this.playing && this.tables[t]?.state === state;
+    const later = (fn, wait) => this.timers.set(t, setTimeout(fn, wait));
     if (state.pause) {
       const now = Date.now();
       state.pause.at ||= now;
@@ -370,11 +504,11 @@ export class Room {
       let act = () => engine.advance(state);
       if (state.pause.window) {
         // An open claim: bots may call, and the window closes early once every person has let it go.
-        const seatOf = id => this.seats.indexOf(id);
-        const people = this.seats.filter(id => { const m = this.members.get(id); return m && !m.bot && m.connected; }).map(seatOf);
+        const seatOf = id => ids.indexOf(id);
+        const people = ids.filter(id => { const m = this.members.get(id); return m && !m.bot && m.connected; }).map(seatOf);
         const waiting = people.filter(seat => seat !== state.claim?.seat && !state.allowed?.includes(seat));
         if (!waiting.length) wait = Math.min(wait, 400 * SCALE);
-        state.pause.botCall ??= engine.botCall?.(state, this.seats.map((id, seat) => (this.members.get(id)?.bot ? seat : -1)).filter(seat => seat >= 0)) || false;
+        state.pause.botCall ??= engine.botCall?.(state, ids.map((id, seat) => (this.members.get(id)?.bot ? seat : -1)).filter(seat => seat >= 0)) || false;
         const call = state.pause.botCall;
         if (call && call.delay * SCALE - (now - state.pause.at) < wait) {
           wait = Math.max(0, call.delay * SCALE - (now - state.pause.at));
@@ -383,29 +517,30 @@ export class Room {
       }
       // Bots in a game with no turns get a fresh reaction time once the pause ends.
       if (engine.realtime) this.botClock?.clear();
-      this.timer = setTimeout(() => {
-        if (!this.playing || this.state !== state) return;
+      later(() => {
+        if (!current()) return;
         try { act(); } catch (error) { console.error('pause step failed', error); engine.advance(state); }
-        this.afterMove();
+        this.afterMove(t);
       }, wait);
       return;
     }
+    // Games with no turns (Nertz, Speed) never split into tables, so they run on the room's own timer.
     if (engine.realtime) return this.scheduleRealtime();
-    const member = this.members.get(this.seats[state.turn]);
+    const member = this.members.get(ids[state.turn]);
     if (!member) return;
     let wait = null;
     if (member.bot) {
       // A game can speed up bots nobody is watching, like Bunco tables with no people at them.
-      const people = this.seats.map((id, seat) => (this.members.get(id)?.bot ? -1 : seat)).filter(seat => seat >= 0);
+      const people = ids.map((id, seat) => (this.members.get(id)?.bot ? -1 : seat)).filter(seat => seat >= 0);
       wait = engine.botDelay ? engine.botDelay(state, people) * SCALE : BOT_DELAY;
     }
     else if (!member.connected) wait = Math.max(300, AWAY_GRACE - (Date.now() - member.awaySince));
     if (wait === null) return;
-    this.timer = setTimeout(() => {
-      if (!this.playing || this.state !== state) return;
+    later(() => {
+      if (!current()) return;
       const seat = state.turn;
       engine.apply(state, seat, engine.botAction(state, seat));
-      this.afterMove();
+      this.afterMove(t);
     }, wait);
   }
 
@@ -491,10 +626,11 @@ export class Room {
     return {
       code: this.code,
       hostId: this.hostId,
+      hostRequest: this.hostRequest && this.members.has(this.hostRequest.id) ? this.publicMember(this.hostRequest.id) : null,
       gameId: this.gameId,
       // Custom words stay with the host, so nobody else sees the list.
       options: { ...this.options, words: undefined, used: undefined, wordCount: this.options.words?.length || 0 },
-      games: Object.values(games).map(g => ({ id: g.id, name: g.name, min: g.minPlayers, max: g.maxPlayers, options: g.options || {}, available: this.available(g) })),
+      games: Object.values(games).map(g => ({ id: g.id, name: g.name, min: g.minPlayers, max: Room.roomMax(g), tableMax: g.roomMax ? g.maxPlayers : null, options: g.options || {}, available: this.available(g) })),
       players: this.players.map(id => this.publicMember(id)),
       // Mid-game, lobby players who didn't get a seat are watching too.
       watchers: [...this.members.values()].filter(m => !m.bot && (!this.players.includes(m.id) || (this.playing && !this.seats.includes(m.id)))).map(m => this.publicMember(m.id)),
@@ -510,7 +646,7 @@ export class Room {
 
   publicMember(id) {
     const m = this.members.get(id);
-    return m ? { id: m.id, name: m.name, emoji: m.emoji, back: m.back, bot: m.bot, connected: m.connected } : { id, name: 'Gone', emoji: '👋', bot: true, connected: false };
+    return m ? { id: m.id, name: m.name, emoji: m.emoji, back: m.back, bot: m.bot, connected: m.connected, sitOut: Boolean(m.sitOut) } : { id, name: 'Gone', emoji: '👋', bot: true, connected: false };
   }
 
   broadcast() {
@@ -519,21 +655,33 @@ export class Room {
       if (member.bot || !member.connected) continue;
       const socket = this.io.sockets.sockets.get(member.socketId);
       if (!socket) continue;
-      socket.emit('room', { ...lobby, you: member.id, customWords: member.id === this.hostId ? this.options.words || [] : null, game: this.state ? this.gameFor(member) : null,
+      const game = this.state ? this.gameFor(member) : null;
+      // With several tables, `seats` is the table this member sees, so seat numbers in the game view line up with it.
+      const seats = game?.tables ? this.tables[game.table].ids.map(id => this.publicMember(id)) : lobby.seats;
+      socket.emit('room', { ...lobby, seats, you: member.id, customWords: member.id === this.hostId ? this.options.words || [] : null, game,
         myBet: this.playing ? this.bets.get(member.id) || null : null,
         myBetResults: this.betLog.filter(b => b.id === member.id) });
     }
   }
 
   gameFor(member) {
-    const seat = this.seats.indexOf(member.id);
-    const game = { id: this.liveId, gameNo: this.gameNo, seat };
-    if (seat >= 0) return { ...game, view: this.live.view(this.state, seat) };
+    const game = { id: this.liveId, gameNo: this.gameNo, seat: -1 };
+    const all = this.tables;
+    if (all.length > 1) {
+      // Every table, for the switcher: who sits there and whether it's still playing.
+      game.tables = all.map(table => ({ players: table.ids.map(id => this.publicMember(id)), over: table.state.over }));
+      game.over = this.state.over;
+    }
+    const place = this.placeOf(member.id);
+    const t = this.watchedTable(member);
+    // Players see their own table, and so does someone whose table finished until they pick another one.
+    if (place && (!this.watcher(member.id) || t === place.t)) return { ...game, table: place.t, seat: place.seat, view: this.live.view(place.table.state, place.seat) };
     // Spectators see the game through the player they follow, with nothing they can act on.
     // The table comes from the no-seat view, so no game's turn or call options leak in; only the hand is theirs.
-    const watching = this.followSeat(member);
-    const view = this.live.view(this.state, -1);
-    return { ...game, watching, view: { ...view, hand: this.live.view(this.state, watching).hand ?? null } };
+    const { state } = all[t];
+    const watching = this.followSeat(member, t);
+    const view = this.live.view(state, -1);
+    return { ...game, table: t, ...(place ? { myTable: place.t } : {}), watching, view: { ...view, hand: this.live.view(state, watching).hand ?? null } };
   }
 
   // Someone suggests an Imposter word for a future round, once per game.

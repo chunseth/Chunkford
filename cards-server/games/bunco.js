@@ -31,7 +31,7 @@ export default {
   name: 'Bunco',
   dice: true,
   minPlayers: 4,
-  maxPlayers: 16,
+  maxPlayers: 20,
   // Bunco needs full tables of four, so the room adds bots up to the next multiple of 4.
   seatsFor: n => Math.max(4, Math.ceil(n / 4) * 4),
 

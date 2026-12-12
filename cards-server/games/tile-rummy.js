@@ -139,6 +139,13 @@ export default {
   name: 'Tile Rummy',
   minPlayers: 2,
   maxPlayers: 4,
+  // Up to 4 share one table. A bigger room splits into even tables of 3 or 4 that play at once.
+  roomMax: 20,
+  tableSizes: n => {
+    if (n <= 4) return [n];
+    const count = Math.ceil(n / 4);
+    return Array.from({ length: count }, (_, i) => Math.floor(n / count) + (i < n % count ? 1 : 0));
+  },
 
   setup(n) {
     const stock = shuffle(makeTiles());
