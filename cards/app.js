@@ -777,6 +777,8 @@ function cardHTML(card, { button = false, playable = true, small = false, index 
 }
 // Shared piles (draw piles, spares, the BS pile) use the back you picked.
 const myBack = () => (ownedBacks().some(back => back.id === profile.back) ? profile.back : 'red');
+// A player's cards show their own back; bots borrow yours.
+const seatBack = seat => { const s = room?.seats[seat]; return !s || s.bot ? myBack() : s.back || 'red'; };
 const backHTML = (back, count) => `<span class="card back back-${esc(back)}" aria-hidden="true">${count != null ? `<b>${count}</b>` : ''}</span>`;
 
 // The seat the table is drawn around: yours, or the player you follow as a spectator.
@@ -823,7 +825,7 @@ const SHARED_TABLE = new Set(['dutch', 'imposter', 'chunkergories', 'chuggle', '
 // Of those, games where the hand area never lights up for your turn.
 const NO_TURN_GLOW = new Set(['dutch', 'chunkergories', 'chunknames']);
 
-const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, esc, playerChip, seatRing, renderSpectate: () => renderSpectate() });
+const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTML, seatBack, esc, playerChip, seatRing, renderSpectate: () => renderSpectate() });
 
 // Cards and tiles fly between the hand, the seats and the board instead of popping in.
 // Every element with data-fly="key" is measured before a redraw. Afterwards, an element whose key
@@ -1197,7 +1199,7 @@ function renderSpeed(v, myTurn, watching) {
     return `<div class="speed-pile" data-pile="${p}" role="img" aria-label="Center pile ${p + 1}: ${top ? cardLabel(top) : 'empty'}"><span class="stack">${under}${card}</span></div>`;
   };
   $('#center').innerHTML = `<div class="speed-table">${side(0)}${pile(0)}${pile(1)}${side(1)}</div>`;
-  const back = room.seats[me]?.back || 'red';
+  const back = seatBack(me);
   $('#actions').innerHTML = `<div class="pile speed-stock" id="speed-stock">${backHTML(back, v.stocks[me])}<span>${watching ? `${esc(room.seats[me].name)}’s stock` : 'Your stock'}</span></div>`;
   $('#hand').innerHTML = (v.hand || []).map(card => cardHTML(card, { button: !watching, cls: `speed-card ${card === speedPending || (speedDrag?.started && speedDrag.card === card) ? 'speed-lifted' : ''}`, attrs: `data-fly="c-${card}" data-fly-src="#speed-stock" data-fly-style="draw"` })).join('');
   $('#hand').style.setProperty('--n', 5);
@@ -1840,7 +1842,7 @@ let dutchFlipShown = '';
 // One card of a grid: face up if the view shows it, otherwise the owner's card back.
 // attrs carries the animation keys (data-fly…) from dutchFly.
 function dutchSlotHTML(seat, slot, card, { small = false, can = false, attrs = '', flip = false } = {}) {
-  const back = room.seats[seat]?.back || 'red';
+  const back = seatBack(seat);
   const face = card ? cardHTML(card, { small, cls: flip ? 'dutch-flip' : '' }) : `<span class="card back back-${esc(back)} ${small ? 'small' : ''}" aria-hidden="true"></span>`;
   const where = `${seat === room.game.seat ? 'Your' : `${seatName(seat)}’s`} ${slot < 2 ? 'top' : 'bottom'} ${slot % 2 ? 'right' : 'left'} card`;
   const label = card ? `${where}: ${cardLabel(card)}` : `${where}, face down`;

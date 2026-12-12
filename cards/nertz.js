@@ -4,7 +4,7 @@
 const $ = selector => document.querySelector(selector);
 const FLIP = 3;
 
-export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, playerChip, seatRing, renderSpectate }) {
+export function createNertz({ getRoom, call, status, cardHTML, backHTML, seatBack, esc, playerChip, seatRing, renderSpectate }) {
   let lastSeq = 0;
   let seqGame = null;
   let drag = null; // { from, card, els, ghost, x0, y0, dx, dy, started, tops, state }
@@ -94,7 +94,7 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     const flights = incomingPiles(v, watching);
     $('#center').innerHTML = centerHTML(v);
     const h = v.hand;
-    $('#hand').innerHTML = h ? handHTML(h, watching, r.seats[viewing]?.back || 'red') : '';
+    $('#hand').innerHTML = h ? handHTML(h, watching, seatBack(viewing)) : '';
     $('#hand').setAttribute('aria-label', watching ? `${r.seats[viewing]?.name || 'Player'}’s cards` : 'Your cards');
     $('#hand').classList.remove('my-turn');
     $('#actions').innerHTML = '';
