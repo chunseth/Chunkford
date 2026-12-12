@@ -101,7 +101,7 @@ function cells(state) {
   const rows = Math.max(1, Math.ceil(slots / cols));
   return { cols, rows, gx: 1 / cols, gy: 1 / rows };
 }
-const covered = (state, x, y, { gx, gy }) => state.piles.some(p => Math.abs(p.x - x) < gx * 0.9 && Math.abs(p.y - y) < gy * 0.9);
+const covered = (state, x, y, { gx, gy }) => state.piles.some(p => Math.abs(p.x - x) < gx && Math.abs(p.y - y) < gy);
 function place(state, at) {
   const grid = cells(state);
   const open = [];
