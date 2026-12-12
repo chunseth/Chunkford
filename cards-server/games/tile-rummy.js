@@ -10,6 +10,10 @@ export const COLORS = ['O', 'T', 'P', 'G'];
 const RACK = 14;
 const FIRST_MELD = 30;
 const JOKER_PENALTY = 30;
+// The table is a grid of cells, COLS wide. Each set sits in one row with at least one empty cell either side,
+// so touching tiles always mean one set. Everyone sees the same layout.
+export const COLS = 14;
+const MAX_ROWS = 40;
 
 export const isJoker = id => id[0] === 'J';
 export const colorOf = id => id[0];
@@ -70,6 +74,39 @@ function readGroup(real, jokers) {
 }
 
 const setKey = ids => [...ids].sort().join(',');
+
+// Where each set sits. Sets keep the spot the player gave them if it's free (with a gap either side); an unchanged
+// set keeps its old spot; a changed set stays near the old set it shares most tiles with; anything else goes in
+// the first spot with room, row by row.
+export function layoutTable(table, prevTable = [], prevLayout = [], wanted = null) {
+  const taken = new Set();
+  const fits = (row, col, len) => {
+    if (!Number.isInteger(row) || !Number.isInteger(col) || row < 0 || row >= MAX_ROWS || col < 0 || col + len > COLS) return false;
+    for (let c = col - 1; c <= col + len; c++) if (taken.has(`${row}:${c}`)) return false;
+    return true;
+  };
+  const out = Array(table.length).fill(null);
+  const put = (i, row, col) => { out[i] = { row, col }; for (let c = col; c < col + table[i].length; c++) taken.add(`${row}:${c}`); };
+  if (Array.isArray(wanted)) table.forEach((set, i) => { const p = wanted[i]; if (p && fits(p.row, p.col, set.length)) put(i, p.row, p.col); });
+  const before = prevTable.map((set, i) => ({ set, at: prevLayout[i], key: setKey(set) })).filter(b => b.at);
+  table.forEach((set, i) => {
+    if (out[i]) return;
+    const same = before.find(b => !b.used && b.key === setKey(set));
+    if (same && fits(same.at.row, same.at.col, set.length)) { same.used = true; put(i, same.at.row, same.at.col); }
+  });
+  table.forEach((set, i) => {
+    if (out[i]) return;
+    const near = before.map(b => ({ b, shared: b.set.filter(id => set.includes(id)).length })).filter(x => x.shared).sort((a, b) => b.shared - a.shared)[0]?.b;
+    if (near) {
+      // Same row, as close to the old spot as there's room for.
+      const cols = [...Array(COLS).keys()].sort((a, b) => Math.abs(a - near.at.col) - Math.abs(b - near.at.col));
+      const col = cols.find(c => fits(near.at.row, c, set.length));
+      if (col !== undefined) return put(i, near.at.row, col);
+    }
+    for (let row = 0; row < MAX_ROWS; row++) for (let col = 0; col + set.length <= COLS; col++) if (fits(row, col, set.length)) return put(i, row, col);
+  });
+  return out;
+}
 const rackValue = rack => rack.reduce((sum, id) => sum + tileValue(id), 0);
 
 function finish(state, how) {
@@ -150,7 +187,7 @@ export default {
   setup(n) {
     const stock = shuffle(makeTiles());
     const racks = Array.from({ length: n }, () => sortRack(stock.splice(0, RACK)));
-    return { n, racks, stock, table: [], turn: 0, opened: Array(n).fill(false), plays: Array(n).fill(0), idle: 0, over: false, pause: null, log: [] };
+    return { n, racks, stock, table: [], layout: [], turn: 0, opened: Array(n).fill(false), plays: Array(n).fill(0), idle: 0, over: false, pause: null, log: [] };
   },
 
   legalActions(state, seat) {
@@ -178,7 +215,8 @@ export default {
     }
     if (action.type !== 'play' || !Array.isArray(action.table)) throw new Error('Arrange your tiles, then press Done.');
     if (action.table.length > 60 || action.table.some(set => !Array.isArray(set))) throw new Error('That table isn’t valid.');
-    const proposed = action.table.map(set => set.map(String)).filter(set => set.length);
+    const kept = action.table.map((set, i) => ({ set: set.map(String), at: Array.isArray(action.layout) ? action.layout[i] : null })).filter(x => x.set.length);
+    const proposed = kept.map(x => x.set);
     const flat = proposed.flat();
     if (new Set(flat).size !== flat.length) throw new Error('A tile is on the table twice.');
     const before = new Set(state.table.flat());
@@ -203,7 +241,9 @@ export default {
       if (value < FIRST_MELD) throw new Error(`Your first play needs sets worth ${FIRST_MELD} or more. These are worth ${value}.`);
       state.opened[seat] = true;
     }
+    const oldTable = state.table;
     state.table = reads.map(r => r.tiles);
+    state.layout = layoutTable(state.table, oldTable, state.layout || [], kept.map(x => x.at));
     state.racks[seat] = rack.filter(id => !added.includes(id));
     state.plays[seat] += 1;
     state.idle = 0;
@@ -269,6 +309,9 @@ export default {
       hand: state.racks[seat] ?? null,
       handSizes: state.racks.map(r => r.length),
       table: state.table,
+      // Each set's row and first column on the table grid (see layoutTable).
+      layout: state.layout?.length === state.table.length ? state.layout : layoutTable(state.table),
+      cols: COLS,
       stock: state.stock.length,
       turn: state.turn,
       opened: state.opened,
