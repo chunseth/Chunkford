@@ -1141,7 +1141,7 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .speed-pile .card{--w:var(--cw)}
 .speed-pile .stack .under{transform:rotate(-6deg) translate(-4px,3px);filter:brightness(.9)}
 .speed-pile .stack>.card:last-child{transform:rotate(1.5deg)}
-.speed-board .card.slot{background:#ffffff0d;border:2px dashed #ffffff2a;box-shadow:none}
+.speed-board .card.slot,.hand.speed-hand .card.slot:not(.speed-gap){background:#ffffff0d;border:2px dashed #ffffff2a;box-shadow:none}
 /* Where the card will land if you let go. It shows the target, not whether the card fits. */
 .speed-pile.drop-over .stack>.card:last-child{transform:translateY(-4px) rotate(0);box-shadow:0 0 0 3px #fffaf0,0 12px 22px #0009}
 .speed-pile .stack>.card{transition:transform .12s,box-shadow .12s}
