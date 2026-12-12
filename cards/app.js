@@ -1662,30 +1662,13 @@ const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;
 
 /* ---------- Chuggle ---------- */
 
-// Trace touching letters with a finger or the mouse (or tap them one by one, then tap the last one again),
-// or type the word and press Enter. The grid is only rebuilt when the board changes, so a trace in progress
-// survives the updates that arrive while you play.
-const chug = { key: '', path: [], typed: [], tracing: false, dragged: false, endsAt: 0, timer: null };
+// Trace touching letters with a finger or the mouse (or tap them one by one, then tap the last one again).
+// The grid is only rebuilt when the board changes, so a trace in progress survives the updates that arrive
+// while you play. The other players sit below the grid, where they can't cover the clock.
+const chug = { key: '', path: [], tracing: false, dragged: false, endsAt: 0, timer: null };
 const chugTile = face => face.toLowerCase();
 const chugWord = (board, path) => path.map(i => chugTile(board[i])).join('');
 const chugNear = (size, a, b) => a !== b && Math.abs(Math.floor(a / size) - Math.floor(b / size)) <= 1 && Math.abs((a % size) - (b % size)) <= 1;
-
-// The tiles that spell word on the board, so typed words light up too.
-function chugPath(board, word) {
-  const size = Math.sqrt(board.length);
-  const tiles = board.map(chugTile);
-  const used = new Set();
-  const walk = (i, at, path) => {
-    if (!word.startsWith(tiles[i], at)) return null;
-    path.push(i); used.add(i);
-    if (at + tiles[i].length === word.length) return path;
-    for (let j = 0; j < board.length; j++) if (!used.has(j) && chugNear(size, i, j)) { const found = walk(j, at + tiles[i].length, path); if (found) return found; }
-    path.pop(); used.delete(i);
-    return null;
-  };
-  for (let i = 0; i < board.length && word; i++) { const found = walk(i, 0, []); if (found) return found; }
-  return [];
-}
 
 const chugPoints = n => (n <= 4 ? 1 : n === 5 ? 2 : n === 6 ? 3 : n === 7 ? 5 : 11);
 const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -1696,28 +1679,25 @@ function renderChuggle(v, myTurn, watching) {
   const board = playing ? v.board : v.review?.board || v.board;
   const key = `${room.game.gameNo}:${v.round}:${v.phase}`;
   const fresh = chug.key !== key || !$('#center .chug');
-  if (fresh) Object.assign(chug, { key, path: [], typed: [], tracing: false });
+  if (fresh) Object.assign(chug, { key, path: [], tracing: false });
 
-  $('#opponents').innerHTML = seatOrder().map(seat => {
+  $('#opponents').innerHTML = '';
+  $('#actions').innerHTML = '';
+  $('#hand').innerHTML = watching && playing ? '<p class="hint">You’re watching. You’ll get a seat in the next game.</p>' : '';
+  $('#hand').insertAdjacentHTML('beforeend', `<div class="chug-seats">${seatOrder().map(seat => {
     const extra = playing ? `${v.counts[seat]} word${v.counts[seat] === 1 ? '' : 's'}` : `${v.scores[seat]} pts${v.review ? ` · +${v.review.roundPoints[seat]}` : ''}`;
     return playerChip(seat, extra);
-  }).join('');
+  }).join('')}</div>`);
 
   if (fresh) {
     $('#center').innerHTML = `<div class="chug ${playing ? '' : 'done'}">
       <p class="chug-clock"><span id="chug-time" class="countdown"></span> <small id="chug-when"></small></p>
       <div class="chug-grid" style="--size:${v.size}" role="group" aria-label="Letter grid">
-        ${board.map((face, i) => `<button type="button" class="chug-tile" data-tile="${i}" ${playing && !watching ? '' : 'disabled'} aria-label="${esc(face)}">${esc(face)}</button>`).join('')}
+        ${board.map((face, i) => `<button type="button" class="chug-tile${face.length > 1 ? ' two' : ''}" data-tile="${i}" ${playing && !watching ? '' : 'disabled'} aria-label="${esc(face)}">${esc(face)}</button>`).join('')}
       </div>
       <p class="chug-word" id="chug-word" aria-live="polite"></p>
       ${playing ? '' : `<div class="chug-review" id="chug-review"></div>`}
     </div>`;
-    $('#actions').innerHTML = playing && !watching ? `<form id="chug-form" class="chug-form" autocomplete="off">
-        <label class="sr" for="chug-input">Type a word</label>
-        <input id="chug-input" name="word" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="25" placeholder="Type or trace a word">
-        <button type="submit" class="button primary">Enter</button>
-      </form>` : '';
-    if (playing && !watching && matchMedia('(pointer: fine)').matches) queueMicrotask(() => $('#chug-input')?.focus());
   }
   chugPaint(board);
 
@@ -1730,20 +1710,15 @@ function renderChuggle(v, myTurn, watching) {
   if (v.phase !== 'over') chug.timer = setInterval(tick, 250);
 
   if (playing) {
-    const mine = (v.mine || []).slice().reverse();
+    const mine = v.mine || [];
     const pts = mine.reduce((s, x) => s + x.pts, 0);
-    $('#hand').innerHTML = watching
-      ? '<p class="hint">You’re watching. You’ll get a seat in the next game.</p>'
-      : mine.length ? `<ul class="chug-found" aria-label="Your words">${mine.map(x => `<li>${esc(x.w.toUpperCase())}<small>${x.pts}</small></li>`).join('')}</ul>`
-        : '<p class="hint">Your words show up here.</p>';
-    if (!watching) setPrompt(mine.length ? `${mine.length} word${mine.length === 1 ? '' : 's'}, ${pts} point${pts === 1 ? '' : 's'} if nobody else finds them.` : `Words need ${v.minLen}+ letters. A word someone else also finds scores nothing.`);
+    if (!watching && mine.length) setPrompt(`${mine.length} word${mine.length === 1 ? '' : 's'} · ${pts} point${pts === 1 ? '' : 's'}`);
   } else {
     const r = v.review;
     const order = room.seats.map((_, seat) => seat).sort((a, b) => r.roundPoints[b] - r.roundPoints[a]);
     $('#chug-review').innerHTML = `<h3>Round ${r.round} results</h3><ol>${order.map(seat => `<li class="${seat === me ? 'mine' : ''}"><b>${esc(seatName(seat))} +${r.roundPoints[seat]}</b>
         <span>${r.words[seat].map(x => (x.shared ? `<s title="Someone else found it too">${esc(x.w)}</s>` : `${esc(x.w)}<sup>${x.pts}</sup>`)).join(' ') || '<i>no words</i>'}</span></li>`).join('')}</ol>
       ${r.missed.length ? `<p class="hint">Nobody found: ${r.missed.map(esc).join(', ')} (${r.total} words on the board)</p>` : ''}`;
-    $('#hand').innerHTML = '';
     if (v.phase !== 'over') setPrompt(v.round < v.rounds ? `Round ${v.round} done. A new grid is coming.` : 'That was the last round.');
   }
   $('#score-strip').innerHTML = `<p>Round <b>${v.round}</b> of ${v.rounds} · ${v.size}×${v.size}</p><p>${scoreLine(v.scores)}</p>`;
@@ -1751,7 +1726,7 @@ function renderChuggle(v, myTurn, watching) {
 
 function chugPaint(board) {
   const word = chugWord(board, chug.path);
-  const lit = chug.path.length ? chug.path : chug.typed;
+  const lit = chug.path;
   document.querySelectorAll('.chug-tile').forEach(el => {
     const i = Number(el.dataset.tile);
     const at = lit.indexOf(i);
@@ -1766,9 +1741,8 @@ function chugSubmit(word) {
   const v = room?.game?.view;
   if (!v || v.phase !== 'play' || room.game.seat < 0) return;
   word = word.toLowerCase().replace(/[^a-z]/g, '');
-  const path = chug.path.length ? chug.path.slice() : chugPath(v.board, word);
+  const path = chug.path.slice();
   chug.path = [];
-  chug.typed = [];
   chugPaint(v.board);
   if (!word) return;
   if (word.length < v.minLen) return chugFlash(path, 'bad', `Words need at least ${v.minLen} letters.`);
@@ -1789,6 +1763,25 @@ function chugFlash(path, kind, text) {
   }
 }
 
+// Feedback as a swipe picks up a tile: it gets pushed a little the way the finger is moving, then settles.
+// The first tile of a trace is pressed down instead. Going back a tile nudges the one you return to.
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function chugNudge(size, from, to) {
+  const el = document.querySelector(`.chug-tile[data-tile="${to}"]`);
+  if (!el) return;
+  navigator.vibrate?.(6);
+  if (calmMotion.matches || !el.animate) return;
+  const settle = chug.path.includes(to) ? 'scale(.94)' : 'none';
+  if (from === null) return el.animate([{ transform: 'scale(1)' }, { transform: 'scale(.84)', offset: 0.45 }, { transform: settle }], { duration: 200, easing: 'ease-out' });
+  const dx = (to % size) - (from % size), dy = Math.floor(to / size) - Math.floor(from / size);
+  const push = Math.max(4, el.offsetWidth * 0.14);
+  el.animate([
+    { transform: `translate(${-dx * push * 0.5}px, ${-dy * push * 0.5}px) scale(.96)` },
+    { transform: `translate(${dx * push}px, ${dy * push}px) scale(.9)`, offset: 0.4 },
+    { transform: settle }
+  ], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1.2)' });
+}
+
 // The tile under the pointer, only when it's near the tile's middle, so diagonal swipes don't clip a neighbor.
 function chugTileAt(x, y) {
   const el = document.elementFromPoint(x, y)?.closest('.chug-tile');
@@ -1807,11 +1800,8 @@ $('#center').addEventListener('pointerdown', event => {
   const size = Math.sqrt(v.board.length);
   const last = chug.path[chug.path.length - 1];
   if (chug.path.length && i === last) return chugSubmit(chugWord(v.board, chug.path));
-  if (chug.path.length && chugNear(size, last, i) && !chug.path.includes(i)) chug.path.push(i);
-  else chug.path = [i];
-  const input = $('#chug-input');
-  if (input) input.value = '';
-  chug.typed = [];
+  if (chug.path.length && chugNear(size, last, i) && !chug.path.includes(i)) { chug.path.push(i); chugNudge(size, last, i); }
+  else { chug.path = [i]; chugNudge(size, null, i); }
   Object.assign(chug, { tracing: true, dragged: false });
   // Touch screens hold the pointer on the first tile; let go so the swipe can reach the others.
   if (el.hasPointerCapture?.(event.pointerId)) el.releasePointerCapture(event.pointerId);
@@ -1824,8 +1814,8 @@ window.addEventListener('pointermove', event => {
   if (i === null) return;
   const size = Math.sqrt(v.board.length);
   const last = chug.path[chug.path.length - 1];
-  if (i === chug.path[chug.path.length - 2]) chug.path.pop();
-  else if (chugNear(size, last, i) && !chug.path.includes(i)) chug.path.push(i);
+  if (i === chug.path[chug.path.length - 2]) { chug.path.pop(); chugNudge(size, last, i); }
+  else if (chugNear(size, last, i) && !chug.path.includes(i)) { chug.path.push(i); chugNudge(size, last, i); }
   else return;
   chug.dragged = true;
   chugPaint(v.board);
@@ -1837,24 +1827,6 @@ window.addEventListener('pointerup', () => {
   if (chug.dragged && chug.path.length > 1 && v) chugSubmit(chugWord(v.board, chug.path));
 });
 window.addEventListener('pointercancel', () => { chug.tracing = false; });
-$('#actions').addEventListener('input', event => {
-  if (event.target.id !== 'chug-input') return;
-  const v = room.game.view;
-  // Light up the typed word on the grid, without counting it as a traced path.
-  chug.path = [];
-  chug.typed = chugPath(v.board, event.target.value.toLowerCase().replace(/[^a-z]/g, ''));
-  chugPaint(v.board);
-});
-$('#actions').addEventListener('submit', event => {
-  if (event.target.id !== 'chug-form') return;
-  event.preventDefault();
-  const input = $('#chug-input');
-  const traced = chug.path.length ? chugWord(room.game.view.board, chug.path) : '';
-  const word = input.value || traced;
-  input.value = '';
-  chugSubmit(word);
-});
-
 /* ---------- Chunknames ---------- */
 
 // Two teams find their words on a 5×5 grid. Clue givers see the key; teammates tap words.

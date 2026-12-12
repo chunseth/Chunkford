@@ -46,16 +46,16 @@ assert.ok(solve(board).every(w => w.length >= 3 && pathFor(board, w) && isWord(w
   assert.equal(s.result.points.length, 3);
   assert.equal(s.round, ROUNDS);
 }
-// Five or more players get the big board, and words need four letters there.
+// The board is 4×4 however many play, and Q is always Qu.
 {
-  const s = chuggle.setup(6, {});
-  assert.equal(s.board.length, 25);
-  assert.equal(s.minLen, 4);
-  assert.ok(s.solutions.every(w => w.length >= 4));
+  const s = chuggle.setup(8, {});
+  assert.equal(s.board.length, 16);
+  assert.equal(s.minLen, 3);
+  assert.ok(chuggle.view(s, 0).board.every(face => face !== 'Q'));
 }
 console.log('chuggle rules ok');
 
-// A real server: Alice, Bob and Carol play with two bots on a 5×5 board.
+// A real server: Alice, Bob and Carol play with two bots on a 4×4 board.
 const port = 3998;
 const server = spawn('node', ['index.js'], { env: { ...process.env, PORT: port, TIME_SCALE: '0.02', SUPABASE_URL: '', CHIPS_SECRET: '' }, stdio: 'inherit' });
 await new Promise(r => setTimeout(r, 700));
@@ -78,7 +78,7 @@ await call(alice.s, 'room:bot');
 await call(alice.s, 'room:game', { gameId: 'chuggle' });
 await call(alice.s, 'room:start');
 await new Promise(r => setTimeout(r, 100));
-assert.equal(alice.room.game.view.board.length, 25);
+assert.equal(alice.room.game.view.board.length, 16);
 // Someone who joins mid-game watches the board but can't play.
 const dave = io(url, { auth: { id: 'dave-chuggle-0000000000' }, transports: ['websocket'] });
 await call(dave, 'room:join', { code, profile: { name: 'Dave' } });
