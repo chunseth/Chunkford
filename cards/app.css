@@ -944,7 +944,7 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .chug-clock small{color:var(--soft);font-size:.78rem}
 .chug-clock .countdown{font-variant-numeric:tabular-nums;min-width:4ch}
 .chug-clock .countdown.low{color:var(--pink)}
-.chug-grid{--t:clamp(34px,min(calc((100dvh - 330px) / (var(--size) * 1.12 + .2)),calc((100vw - 60px) / (var(--size) * 1.12 + .2))),76px);box-sizing:border-box;display:grid;grid-template-columns:repeat(var(--size),var(--t));gap:calc(var(--t) * .12);padding:calc(var(--t) * .16);border-radius:16px;background:#0b0918b3;border:1px solid #ffffff1c;touch-action:none;user-select:none;-webkit-user-select:none}
+.chug-grid{--t:clamp(38px,min(calc((100dvh - 380px) / var(--size)),calc((100vw - 64px) / var(--size))),76px);display:grid;grid-template-columns:repeat(var(--size),var(--t));gap:calc(var(--t) * .12);padding:calc(var(--t) * .16);border-radius:16px;background:#0b0918b3;border:1px solid #ffffff1c;touch-action:none;user-select:none;-webkit-user-select:none}
 .chug-tile{width:var(--t);height:var(--t);display:grid;place-items:center;padding:0;border:0;border-radius:calc(var(--t) * .2);background:linear-gradient(180deg,#fffaf0,#efe4cc);box-shadow:inset 0 -4px 0 #cbbb96,0 4px 10px #0007;color:#2a1d3d;font:900 calc(var(--t) * .5)/1 var(--font);cursor:pointer;touch-action:none;transition:transform .1s,background .1s}
 .chug-tile:disabled{cursor:default}
 .chug-tile.on{background:linear-gradient(180deg,#ffe58a,var(--gold));box-shadow:inset 0 -4px 0 var(--gold-edge),0 0 0 3px #fff8,0 4px 12px #0007;transform:scale(.94)}
@@ -953,7 +953,7 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .chug-tile.bad{background:linear-gradient(180deg,#ffc0cc,var(--pink));animation:chug-shake .3s}
 @keyframes chug-shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 .chug-word{min-height:1.4em;margin:0;font:800 1.2rem var(--mono);letter-spacing:.12em;color:var(--gold)}
-.chug.done .chug-grid{--t:clamp(24px,min(calc((100dvh - 520px) / (var(--size) * 1.12 + .2)),calc((100vw - 60px) / (var(--size) * 1.12 + .2))),44px)}
+.chug.done .chug-grid{--t:clamp(24px,min(calc((100dvh - 520px) / var(--size)),calc((100vw - 64px) / var(--size))),44px)}
 .chug.done .chug-word{display:none}
 .chug-review{width:min(100%,640px);max-height:min(46dvh,420px);overflow:auto;padding:8px 12px;border-radius:12px;background:#0b0918cc;border:1px solid #ffffff1c;font-size:.84rem}
 .chug-review h3{margin:0 0 6px;font-size:.95rem}
@@ -964,11 +964,12 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .chug-review s{opacity:.55}
 .chug-review sup{font-size:.62em;color:var(--teal);margin-left:1px}
 .chug-review .hint{margin:8px 0 0;font-size:.78rem}
-.chug-tile.two{font-size:calc(var(--t) * .4);letter-spacing:-.02em}
-/* The other players sit under the grid and wrap into more rows when there are lots of them. */
-#hand:has(.chug-seats){flex-direction:column;overflow:visible;padding:4px;background:none}
-.chug-seats{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;width:100%;max-height:30dvh;overflow-y:auto}
-.chug-seats .seat{flex:0 1 auto;min-width:0;max-width:150px}
+.chug-form{display:flex;gap:6px;width:min(100%,420px)}
+.chug-form input{flex:1;min-width:0;padding:8px 12px;border-radius:12px;border:1px solid var(--edge);background:#0b0918cc;color:var(--text);font:800 1rem var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.chug-form input::placeholder{text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+.chug-found{display:flex;gap:5px;margin:0;padding:0;list-style:none;flex-wrap:nowrap}
+.chug-found li{flex:none;padding:4px 8px;border-radius:999px;background:#0b0918cc;border:1px solid #ffffff22;font:700 .8rem var(--mono)}
+.chug-found small{margin-left:5px;color:var(--teal)}
 @media(prefers-reduced-motion:reduce){.chug-tile{transition:none}.chug-tile.bad{animation:none}}
 /* Chunknames: team rosters up top, a 5×5 word grid, and the clue form in the hand row. */
 .cn-team{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:20px;border:2px solid #ffffff1c;background:#0b091866}
