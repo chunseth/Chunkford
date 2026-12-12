@@ -949,7 +949,10 @@ function drawTable() {
   if (PICK_GAMES.has(game.id)) {
     // President and BS: tap cards to pick a set, then press Play.
     const can = !watching && (game.id === 'bs' ? v.myTurn : myTurn && v.plays.length > 0);
-    $('#hand').innerHTML = (v.hand || []).map((card, i) => cardHTML(card, { button: !watching, playable: can, index: i, picked: picked.has(i) })).join('');
+    // President's cards carry keys so a played set flies from your hand onto the pile (see presidentPile).
+    const copies = {};
+    const flyAttrs = card => (game.id === 'president' ? `data-fly="h-${card}-${(copies[card] = (copies[card] ?? -1) + 1)}"` : '');
+    $('#hand').innerHTML = (v.hand || []).map((card, i) => cardHTML(card, { button: !watching, playable: can, index: i, picked: picked.has(i), attrs: flyAttrs(card) })).join('');
     $('#hand').classList.toggle('my-turn', Boolean(can));
   } else {
     const draw = game.id === 'chunk' ? chunkHTML : cardHTML;
@@ -1317,7 +1320,7 @@ function renderPresident(v, myTurn) {
     return playerChip(seat, [title, info].filter(Boolean).join(' · '));
   });
   const pile = v.pile;
-  $('#center').innerHTML = `<div class="pile-row">${pile ? `<div class="fan">${pile.cards.map(c => cardHTML(c)).join('')}</div><p class="pile-note">${esc(seatName(pile.seat))} played ${describeSet(pile.cards)}</p>` : '<p class="pile-note">New pile. The leader plays any set.</p>'}</div>`;
+  $('#center').innerHTML = `<div class="pile-row">${pile ? `<div class="fan">${presidentPile(pile)}</div><p class="pile-note">${esc(seatName(pile.seat))} played ${describeSet(pile.cards)}</p>` : '<p class="pile-note">New pile. The leader plays any set.</p>'}</div>`;
   const me = room.game.seat;
   if (v.phase === 'handOver' && v.lastOrder) {
     setPrompt(`Hand ${v.handNo} done: ${v.lastOrder.map((seat, i) => `${i + 1}. ${seatName(seat)}`).join(', ')}`);
@@ -1333,6 +1336,18 @@ function renderPresident(v, myTurn) {
   const swap = (v.swaps || [])[0];
   const swapText = swap && v.handNo > 1 && me >= 0 ? (swap.from === me ? ` · You gave ${swap.gave.map(cardShort).join(' ')} and got ${swap.got.map(cardShort).join(' ')}` : ` · You got ${swap.gave.map(cardShort).join(' ')} and gave ${swap.got.map(cardShort).join(' ')}`) : '';
   $('#score-strip').innerHTML = `<p>Hand <b>${v.handNo}</b> of ${v.totalHands}${me >= 0 && v.ranks ? ` · You’re ${TITLE[v.ranks[me]]}` : ''}${swapText}</p><p>${scoreLine(v.scores)}</p>`;
+}
+
+// The set on the pile flies in from whoever played it: from your hand if it was you (or the player you
+// watch), otherwise from their seat. Each play gets its own keys, so cards already down stay put.
+function presidentPile(pile) {
+  const mine = pile.seat === viewSeat();
+  const copies = {};
+  return pile.cards.map((card, i) => {
+    const copy = (copies[card] = (copies[card] ?? -1) + 1);
+    const from = mine ? `data-fly-from="h-${card}-${copy} h-${card}-${copy ? 0 : 1}"` : `data-fly-src="seat:${pile.seat}"`;
+    return cardHTML(card, { attrs: `data-fly="pile-${pile.seat}-${pile.cards.join('.')}-${i}" ${from}` });
+  }).join('');
 }
 
 // "a 7", "a pair of 7s", "three Kings", "four Aces"
