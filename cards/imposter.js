@@ -129,6 +129,21 @@ function outcome(v, who, Who) {
   return `${Who(v.accused)} ${you ? 'are' : 'is'} out, but ${you ? 'you’re' : 'they’re'} not ${many ? 'an' : 'the'} imposter.${many ? tail : ''}`;
 }
 
+// The order voters were revealed in this vote, so each player's pile of voter emojis grows one at a time.
+let revealKey = '';
+let revealed = [];
+function revealOrder(v, gameNo) {
+  const key = `${gameNo}:${v.voteRound}`;
+  if (key !== revealKey) { revealKey = key; revealed = []; }
+  if (!v.votes) return revealed;
+  // Anyone shown that we haven't seen yet (on a fresh page that's everyone shown so far, in seat order), newest last.
+  const shown = v.votes.map((t, s) => (t !== null ? s : -1)).filter(s => s >= 0 && !revealed.includes(s));
+  const last = shown.indexOf(v.lastVoter);
+  if (last >= 0) shown.push(shown.splice(last, 1)[0]);
+  revealed.push(...shown);
+  return revealed;
+}
+
 export function renderTable(v, myTurn, watching) {
   const room = app.room();
   const me = room.game.seat;
@@ -136,6 +151,14 @@ export function renderTable(v, myTurn, watching) {
   const Who = seat => (seat === me ? 'You' : esc(room.seats[seat]?.name || 'Someone'));
   const voteCount = seat => (v.votes ? v.votes.filter(t => t === seat).length : 0);
   const many = v.imposterCount > 1;
+  const order = revealOrder(v, room.game.gameNo);
+  // Each player's votes as the emojis of who voted for them, in the order they came in. The newest one pops in.
+  const voterPile = seat => {
+    const from = order.filter(s => v.votes?.[s] === seat);
+    if (!from.length) return '';
+    const label = `${from.length} ${from.length === 1 ? 'vote' : 'votes'}: ${from.map(s => (s === me ? 'you' : room.seats[s]?.name || 'someone')).join(', ')}`;
+    return `<span class="imp-voters" role="img" aria-label="${esc(label)}">${from.map(s => `<i class="${s === v.lastVoter && v.reveal === 'votes' ? 'imp-new' : ''}" title="${esc(room.seats[s]?.name || '')}">${esc(room.seats[s]?.emoji || '🙂')}</i>`).join('')}<b>${from.length}</b></span>`;
+  };
 
   // Everyone at the table, you included, in a grid that wraps so nobody is off screen.
   // While you vote, the seats are the buttons.
@@ -147,11 +170,11 @@ export function renderTable(v, myTurn, watching) {
     if (v.imposters.includes(seat)) bits.push('<b class="imp-tag">imposter</b>');
     else if (v.out.includes(seat)) bits.push('<b class="imp-tag">out</b>');
     if (v.votes && v.votes[seat] !== null) bits.push(`voted <b>${who(v.votes[seat])}</b>`);
-    if (v.votes && voteCount(seat)) bits.push(`${voteCount(seat)} ${voteCount(seat) === 1 ? 'vote' : 'votes'}`);
     if (v.phase === 'vote' && !v.votes) bits.push(v.voted[seat] ? 'voted' : 'voting');
     if (v.guesses[seat]) bits.push(`guessed <b>${esc(v.guesses[seat])}</b>`);
     bits.push(clues.length ? clues.map(esc).join(' · ') : 'no clue yet');
     let chip = app.playerChip(seat, bits.join(' · '));
+    if (v.votes && voteCount(seat)) chip = chip.replace('<span class="bubble"', `${voterPile(seat)}<span class="bubble"`);
     const marks = [seat === me ? 'imp-me' : '', seat === v.lastVoter ? 'imp-voting' : '', v.myVote === seat ? 'imp-picked' : '', v.accused === seat ? 'imp-accused' : '', v.out.includes(seat) ? 'imp-gone' : ''].filter(Boolean).join(' ');
     if (marks) chip = chip.replace('class="seat ', `class="seat ${marks} `);
     return v.canVote && seat !== me && !v.out.includes(seat) ? `<button type="button" class="imp-pick" data-imp-vote="${seat}" aria-label="Vote for ${esc(p.name)}">${chip}</button>` : chip;
