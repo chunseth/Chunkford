@@ -1205,8 +1205,7 @@ function renderSpeed(v, myTurn, watching) {
   if (!watching && performance.now() < speedFrozenUntil) setPrompt('Wrong pile! Frozen for a moment…');
   else if (v.phase === 'ready') setPrompt('Get ready…');
   else if (v.stuck) setPrompt('Nobody can play. Flipping new center cards…');
-  else if (!watching && !v.over) setPrompt('Drag a card onto a center card one above or below it. Aces go on Kings and 2s. No turns: go!');
-  else if (!v.over) setPrompt(`${room.seats[me].name} vs ${room.seats[opp].name}`);
+  else if (watching && !v.over) setPrompt(`${room.seats[me].name} vs ${room.seats[opp].name}`);
   const left = seat => v.handSizes[seat] + v.stocks[seat];
   $('#score-strip').innerHTML = `<p>${esc(seatName(me))} <b>${left(me)}</b> left</p><p>${esc(seatName(opp))} <b>${left(opp)}</b> left</p>`;
 }
