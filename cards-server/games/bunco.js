@@ -7,6 +7,8 @@ import { roll, placesFrom } from '../dice.js';
 // everyone switches partners. Most rounds won takes the game.
 const ROUNDS = 6;
 const HEAD_GOAL = 21;
+// A breather after every roll so everyone sees the dice land before the next roll.
+const BETWEEN_ROLLS = 2500;
 
 export function rollScore(dice, number) {
   if (dice.every(d => d === number)) return { points: 21, bunco: true };
@@ -74,10 +76,13 @@ export default {
     }
     state.at = (t + 1) % state.tables.length;
     state.turn = state.tables[state.at][state.roller[state.at]];
+    state.pause = { ms: BETWEEN_ROLLS, next: true };
   },
 
   advance(state) {
+    const { next } = state.pause || {};
     state.pause = null;
+    if (next) return;
     const results = state.roundSummary;
     for (const r of results) for (const seat of r.winners) {
       state.wins[seat] += 1;
