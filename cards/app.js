@@ -1191,32 +1191,65 @@ let speedFrozenUntil = 0;
 let speedFreezeTimer = 0;
 let speedPending = null; // the card you dropped, waiting for the server to take it
 
+// Your hand keeps its order on screen: a drawn card goes into the slot you just played from,
+// whatever order the server lists the hand in.
+let speedSlots = { key: '', slots: [] };
+let speedLastSlot = -1;
+function speedArrange(hand) {
+  const key = `${room.game.gameNo}:${viewSeat()}`;
+  if (speedSlots.key !== key) { speedSlots = { key, slots: [...hand] }; speedLastSlot = -1; }
+  const slots = speedSlots.slots.map(card => (card && hand.includes(card) ? card : null));
+  const fresh = hand.filter(card => !slots.includes(card));
+  const gaps = slots.map((card, i) => (card ? -1 : i)).filter(i => i >= 0)
+    .sort((a, b) => (b === speedLastSlot) - (a === speedLastSlot) || a - b);
+  for (const card of fresh) {
+    const gap = gaps.shift();
+    if (gap === undefined) slots.push(card); else slots[gap] = card;
+  }
+  speedSlots.slots = slots;
+  return slots;
+}
+
 function renderSpeed(v, myTurn, watching) {
   const me = viewSeat();
   const opp = 1 - me;
-  $('#opponents').innerHTML = playerChip(opp, `${v.handSizes[opp]} in hand · ${v.stocks[opp]} in stock`);
-  const side = p => `<div class="pile speed-side" id="speed-side-${p}">${backHTML(myBack(), v.sides[p])}<span>${v.sides[p] ? 'Spare' : 'Empty'}</span></div>`;
+  const left = seat => v.handSizes[seat] + v.stocks[seat];
+  $('#opponents').innerHTML = playerChip(opp, `${left(opp)} cards left`);
+  const oppBack = room.seats[opp]?.back || 'blue';
+  const myBack = room.seats[me]?.back || 'red';
+  // Across the table: the other player's stock and their five cards, face down, like sitting opposite them.
+  const oppHand = Array.from({ length: v.handSizes[opp] }, () => backHTML(oppBack)).join('');
+  const side = p => `<div class="speed-side" id="speed-side-${p}" aria-label="Spare pile: ${v.sides[p]} cards">${v.sides[p] ? backHTML('blue', v.sides[p]) : '<span class="card slot" aria-hidden="true"></span>'}</div>`;
   const pile = p => {
     const top = v.centers[p];
-    // A flipped card comes off the side pile; a played one from the player who played it.
-    const src = v.by[p] < 0 ? `#speed-side-${p}` : v.by[p] === me ? '#speed-stock' : `seat:${v.by[p]}`;
+    // A flipped card comes off the spare pile; a played one from the hand that played it.
+    const src = v.by[p] < 0 ? `#speed-side-${p}` : v.by[p] === me ? '#speed-stock' : '#speed-opp-hand';
     const under = v.unders[p] ? cardHTML(v.unders[p], { cls: 'under', attrs: 'aria-hidden="true"' }) : '';
     const card = top ? cardHTML(top, { attrs: `data-fly="c-${top}" data-fly-src="${src}"` }) : '<span class="card slot" aria-hidden="true"></span>';
     return `<div class="speed-pile" data-pile="${p}" role="img" aria-label="Center pile ${p + 1}: ${top ? cardLabel(top) : 'empty'}"><span class="stack">${under}${card}</span></div>`;
   };
-  $('#center').innerHTML = `<div class="speed-table">${side(0)}${pile(0)}${pile(1)}${side(1)}</div>`;
-  const back = seatBack(me);
-  $('#actions').innerHTML = `<div class="pile speed-stock" id="speed-stock">${backHTML(back, v.stocks[me])}<span>${watching ? `${esc(room.seats[me].name)}’s stock` : 'Your stock'}</span></div>`;
-  $('#hand').innerHTML = (v.hand || []).map(card => cardHTML(card, { button: !watching, cls: `speed-card ${card === speedPending || (speedDrag?.started && speedDrag.card === card) ? 'speed-lifted' : ''}`, attrs: `data-fly="c-${card}" data-fly-src="#speed-stock" data-fly-style="draw"` })).join('');
-  $('#hand').style.setProperty('--n', 5);
+  $('#center').innerHTML = `<div class="speed-board">
+    <div class="speed-opp" aria-label="${esc(room.seats[opp].name)}: ${v.handSizes[opp]} in hand, ${v.stocks[opp]} in stock">
+      <div class="speed-stack-pile">${backHTML(oppBack, v.stocks[opp])}</div>
+      <div class="speed-opp-hand" id="speed-opp-hand">${oppHand}</div>
+    </div>
+    <div class="speed-table">${side(0)}${pile(0)}${pile(1)}${side(1)}</div>
+  </div>`;
+  $('#actions').innerHTML = '';
+  // Your side: your stock, then your five cards in the slots they keep.
+  const slots = speedArrange(v.hand || []);
+  const cards = slots.map(card => (card
+    ? cardHTML(card, { button: !watching, cls: `speed-card ${card === speedPending || (speedDrag?.started && speedDrag.card === card) ? 'speed-lifted' : ''}`, attrs: `data-fly="c-${card}" data-fly-src="#speed-stock" data-fly-style="draw"` })
+    : '<span class="card slot speed-gap" aria-hidden="true"></span>')).join('');
+  $('#hand').innerHTML = `<div class="speed-stack-pile speed-stock" id="speed-stock" aria-label="${watching ? `${esc(room.seats[me].name)}’s` : 'Your'} stock: ${v.stocks[me]} cards">${v.stocks[me] ? backHTML(myBack, v.stocks[me]) : '<span class="card slot" aria-hidden="true"></span>'}</div>${cards}`;
+  $('#hand').style.setProperty('--n', 6);
   $('#hand').classList.toggle('my-turn', false);
   $('#hand').classList.toggle('frozen', !watching && performance.now() < speedFrozenUntil);
-  // The prompt carries the miss so the layout doesn't jump; the frozen hand and its bar show how long.
-  if (!watching && performance.now() < speedFrozenUntil) setPrompt('Wrong pile! Frozen for a moment…');
-  else if (v.phase === 'ready') setPrompt('Get ready…');
-  else if (v.stuck) setPrompt('Nobody can play. Flipping new center cards…');
-  else if (watching && !v.over) setPrompt(`${room.seats[me].name} vs ${room.seats[opp].name}`);
-  const left = seat => v.handSizes[seat] + v.stocks[seat];
+  // The prompt only speaks up for a state change, so the table isn't covered in text.
+  if (!watching && performance.now() < speedFrozenUntil) setPrompt('Wrong pile! Frozen…');
+  else if (v.phase === 'ready') setPrompt('Ready… set…');
+  else if (v.stuck) setPrompt('No moves. Flipping!');
+  else setPrompt('');
   $('#score-strip').innerHTML = `<p>${esc(seatName(me))} <b>${left(me)}</b> left</p><p>${esc(seatName(opp))} <b>${left(opp)}</b> left</p>`;
 }
 
@@ -1249,6 +1282,7 @@ function speedPlay(card, pile, from) {
     return shake($(`#hand [data-card="${card}"]`));
   }
   status('');
+  speedLastSlot = speedSlots.slots.indexOf(card);
   speedPending = card;
   // The card lands on the pile from wherever you let go of it.
   if (from) trFlyFrom.set(`c-${card}`, from);
