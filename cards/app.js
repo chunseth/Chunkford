@@ -873,6 +873,12 @@ function flyAfter(snap) {
     const dx = from.left + from.width / 2 - (to.left + to.width / 2);
     const dy = from.top + from.height / 2 - (to.top + to.height / 2);
     if (Math.hypot(dx, dy) < 3) continue;
+    // A tile that only moved within the rack or the board (a re-sort, your own rearranging) glides there
+    // in place, in a straight line, and stays visible the whole way. No copy, no arc.
+    if (!dropped && before && before.area === area) {
+      el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: 280, easing: 'cubic-bezier(.3,.7,.25,1)' });
+      continue;
+    }
     // Something arriving from a seat or a pile starts near its own size, however big the source is.
     const scale = from.width / to.width;
     fly(el, key, dx, dy, before || dropped ? scale : Math.min(Math.max(scale, 0.5), 1.1), to, !before && !dropped);
