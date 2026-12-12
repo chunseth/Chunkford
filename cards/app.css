@@ -425,6 +425,8 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 .bid-item{display:grid;place-items:center;height:var(--row);scroll-snap-align:center;font:800 1.05rem var(--mono);color:#ffffffa0;cursor:pointer;transition:color .15s,font-size .15s}
 .bid-item[aria-selected=true]{color:var(--gold);font-size:1.3rem}
 .bid-item[aria-disabled=true]{color:#ffffff50;text-decoration:line-through}
+.ld-form{align-items:center}.ld-times{font:800 1.2rem var(--mono);color:#ffffffa0}
+.ld-form .bid-wheel{width:76px}
 .cr .bids select{min-height:42px;padding-block:4px}
 .hand{display:flex;justify-content:safe center;align-items:center;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;gap:4px;padding:13px 8px 5px;border-radius:14px;background:linear-gradient(180deg,transparent,#0005)}
 .hand .card{cursor:default;transition:transform .14s cubic-bezier(.2,1.4,.4,1),box-shadow .14s,filter .14s}

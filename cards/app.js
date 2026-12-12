@@ -1047,35 +1047,29 @@ function renderChunk(v, myTurn) {
 // Bids pick a number on a scroll wheel built into the page: flick or drag it, tap a number, or use the arrow keys.
 // The number in the middle band is the bid. The wheel is only rebuilt when its numbers change, so a room
 // update mid-scroll doesn't snap it back.
-function showBidWheel(max, { start = 0, nil = false, forbidden = null } = {}) {
-  const key = `${max}:${forbidden}`;
-  if ($('#bid-wheel')?.dataset.key === key) return;
-  const items = Array.from({ length: max + 1 }, (_, n) => {
-    const off = n === forbidden;
-    return `<div class="bid-item" role="option" id="bid-opt-${n}" data-value="${n}" aria-selected="false" ${off ? 'aria-disabled="true"' : ''}>${n === 0 && nil ? 'Nil' : n}${off ? '<span class="sr"> (not allowed)</span>' : ''}</div>`;
-  }).join('');
-  $('#actions').innerHTML = `<form id="bid-form" class="bids">
-    <input type="hidden" id="bid" value="">
-    <div class="bid-wheel" id="bid-wheel" data-key="${key}" role="listbox" tabindex="0" aria-label="Number of tricks">
-      <div class="bid-pad" aria-hidden="true"></div>${items}<div class="bid-pad" aria-hidden="true"></div>
-    </div>
-    <button class="button primary" type="submit">Bid</button></form>`;
-  const wheel = $('#bid-wheel');
+// A scroll wheel like a phone's picker: a column of options that snaps so one sits in the middle.
+// options are { value, text, off }; an option that's off shows struck through and can't be bid.
+function wheelHTML(id, options, label) {
+  const items = options.map((o, i) => `<div class="bid-item" role="option" id="${id}-opt-${i}" data-value="${o.value}" aria-selected="false" ${o.off ? 'aria-disabled="true"' : ''}>${o.text}${o.off ? '<span class="sr"> (not allowed)</span>' : ''}</div>`).join('');
+  return `<div class="bid-wheel" id="${id}" role="listbox" tabindex="0" aria-label="${label}"><div class="bid-pad" aria-hidden="true"></div>${items}<div class="bid-pad" aria-hidden="true"></div></div>`;
+}
+// Makes a wheel scroll, snap, click and use the arrow keys. onChange(option) runs whenever the middle option changes.
+function bindWheel(wheel, start, onChange) {
   const options = [...wheel.querySelectorAll('.bid-item')];
+  const last = options.length - 1;
   const row = () => options[0].offsetHeight || 1;
+  let at = -1;
   const choose = index => {
+    if (index === at) return;
+    at = index;
     options.forEach((o, i) => o.setAttribute('aria-selected', String(i === index)));
-    const off = options[index].getAttribute('aria-disabled') === 'true';
-    $('#bid').value = off ? '' : options[index].dataset.value;
     wheel.setAttribute('aria-activedescendant', options[index].id);
-    $('#bid-form button[type=submit]').disabled = off;
+    onChange(options[index]);
   };
   const scrollTo = (index, smooth = true) => wheel.scrollTo({ top: index * row(), behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
-  const current = () => Math.max(0, Math.min(max, Math.round(wheel.scrollTop / row())));
-  let first = Math.min(max, start);
-  if (first === forbidden) first = first < max ? first + 1 : first - 1;
-  scrollTo(first, false);
-  choose(first);
+  const current = () => Math.max(0, Math.min(last, Math.round(wheel.scrollTop / row())));
+  scrollTo(start, false);
+  choose(start);
   let frame = 0;
   wheel.addEventListener('scroll', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => choose(current())); });
   wheel.addEventListener('click', event => {
@@ -1084,11 +1078,30 @@ function showBidWheel(max, { start = 0, nil = false, forbidden = null } = {}) {
   });
   wheel.addEventListener('keydown', event => {
     const step = { ArrowUp: -1, ArrowDown: 1, PageUp: -3, PageDown: 3 }[event.key];
-    const to = event.key === 'Home' ? 0 : event.key === 'End' ? max : step ? Math.max(0, Math.min(max, current() + step)) : null;
+    const to = event.key === 'Home' ? 0 : event.key === 'End' ? last : step ? Math.max(0, Math.min(last, current() + step)) : null;
     if (to === null) return;
     event.preventDefault();
     scrollTo(to);
     choose(to);
+  });
+}
+const wheelOff = option => option.getAttribute('aria-disabled') === 'true';
+
+// Spades and Oh Hell: how many tricks, 0 (or Nil) to max. Oh Hell's dealer can't make the bids add up.
+function showBidWheel(max, { start = 0, nil = false, forbidden = null } = {}) {
+  const key = `${max}:${forbidden}`;
+  if ($('#bid-wheel')?.dataset.key === key) return;
+  const options = Array.from({ length: max + 1 }, (_, n) => ({ value: n, text: n === 0 && nil ? 'Nil' : n, off: n === forbidden }));
+  $('#actions').innerHTML = `<form id="bid-form" class="bids">
+    <input type="hidden" id="bid" value="">
+    ${wheelHTML('bid-wheel', options, 'Number of tricks')}
+    <button class="button primary" type="submit">Bid</button></form>`;
+  $('#bid-wheel').dataset.key = key;
+  let first = Math.min(max, start);
+  if (first === forbidden) first = first < max ? first + 1 : first - 1;
+  bindWheel($('#bid-wheel'), first, option => {
+    $('#bid').value = wheelOff(option) ? '' : option.dataset.value;
+    $('#bid-form button[type=submit]').disabled = wheelOff(option);
   });
 }
 
@@ -2033,19 +2046,40 @@ function renderLiarsDice(v, myTurn, watching) {
   }
   $('#hand').innerHTML = v.myDice ? (v.myDice.length ? diceRow(v.myDice, (d, i) => ({ hit: v.bid && (d === v.bid.face || d === 1), thrown: i })) : '<p class="hint">You’re out of dice. Watch the rest play out.</p>') : '<p class="hint">You’re watching this game. You’ll get a seat in the next one.</p>';
   if (myTurn) {
-    const min = v.bid ? (v.bid.face < 6 ? v.bid.count : v.bid.count + 1) : 1;
-    const prevCount = Number($('#ld-count')?.value) || min;
-    const prevFace = Number($('#ld-face')?.value) || (v.bid && v.bid.face < 6 && prevCount === v.bid.count ? v.bid.face + 1 : 2);
     setPrompt(v.bid ? `Raise the bid, or call it. There are ${v.totalDice} dice on the table.` : `You open. There are ${v.totalDice} dice on the table.`);
-    $('#actions').innerHTML = `<form id="ld-form" class="bids">
-        <label class="field"><span class="sr">How many</span><select id="ld-count">${Array.from({ length: v.totalDice - min + 1 }, (_, i) => min + i).map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
-        <label class="field"><span class="sr">Face</span><select id="ld-face">${[2, 3, 4, 5, 6].map(f => `<option value="${f}">${f}s</option>`).join('')}</select></label>
-        <button class="button primary" type="submit">Bid</button>
-      </form>${v.bid ? '<button type="button" class="button bs-call" id="ld-liar">Liar!</button><button type="button" class="button ghost" id="ld-exact">Spot on</button>' : ''}`;
-    $('#ld-count').value = String(Math.max(min, Math.min(prevCount, v.totalDice)));
-    $('#ld-face').value = String(Math.min(6, prevFace));
+    showDiceWheels(v);
   } else $('#actions').innerHTML = '';
   $('#score-strip').innerHTML = `<p>Round <b>${v.round}</b> · ${v.totalDice} dice on the table · 1s are wild</p>`;
+}
+
+// Liar's Dice bids: one wheel for how many dice, one for which face. A raise needs more dice, or the
+// same number of a higher face, so faces that wouldn't beat the bid strike through as you scroll.
+function showDiceWheels(v) {
+  const key = `${room.game.gameNo}:${v.round}:${v.bids.length}:${v.totalDice}`;
+  if ($('#ld-form')?.dataset.key === key) return;
+  const min = v.bid ? (v.bid.face < 6 ? v.bid.count : v.bid.count + 1) : 1;
+  const counts = Array.from({ length: Math.max(1, v.totalDice - min + 1) }, (_, i) => ({ value: min + i, text: min + i }));
+  const faces = [2, 3, 4, 5, 6].map(f => ({ value: f, text: `${f}s` }));
+  $('#actions').innerHTML = `<form id="ld-form" class="bids ld-form" data-key="${key}">
+      <input type="hidden" id="ld-count"><input type="hidden" id="ld-face">
+      ${wheelHTML('ld-count-wheel', counts, 'How many dice')}<span class="ld-times" aria-hidden="true">×</span>${wheelHTML('ld-face-wheel', faces, 'Face')}
+      <button class="button primary" type="submit">Bid</button>
+    </form>${v.bid ? '<button type="button" class="button bs-call" id="ld-liar">Liar!</button><button type="button" class="button ghost" id="ld-exact">Spot on</button>' : ''}`;
+  const faceItems = [...$('#ld-face-wheel').querySelectorAll('.bid-item')];
+  const check = () => {
+    const count = Number($('#ld-count').value);
+    const face = Number($('#ld-face').value);
+    // Only the bid's own count limits the face: any face goes with more dice.
+    faceItems.forEach(item => {
+      const off = Boolean(v.bid) && count === v.bid.count && Number(item.dataset.value) <= v.bid.face;
+      item.setAttribute('aria-disabled', String(off));
+    });
+    // No raise is left when the bid already claims every die on the table as 6s: call it instead.
+    $('#ld-form button[type=submit]').disabled = count > v.totalDice || (Boolean(v.bid) && count === v.bid.count && face <= v.bid.face);
+  };
+  bindWheel($('#ld-count-wheel'), 0, option => { $('#ld-count').value = option.dataset.value; check(); });
+  const firstFace = v.bid && min === v.bid.count ? v.bid.face + 1 : 2;
+  bindWheel($('#ld-face-wheel'), firstFace - 2, option => { $('#ld-face').value = option.dataset.value; check(); });
 }
 
 function renderPassTheChunk(v, myTurn) {
