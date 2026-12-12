@@ -1125,25 +1125,43 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .stack .under{transform:rotate(-7deg) translate(-3px,2px);filter:brightness(.82)}
 
 /* ---------- Speed ---------- */
-.speed-table{display:flex;align-items:center;justify-content:center;gap:clamp(8px,4vw,28px)}
-.speed-side .card{--w:clamp(34px,9dvh,60px)}
-.speed-pile{padding:6px;border-radius:14px;background:#0003;box-shadow:inset 0 0 0 2px #ffffff14;transition:box-shadow .12s,background .12s}
+/* The Speed table, laid out like sitting across from someone: their stock and face-down hand on top,
+   the two center piles between the spare piles, your stock and hand at the bottom. */
+.speed-board{--cw:clamp(58px,12.5dvh,98px);display:grid;align-content:space-evenly;justify-items:center;gap:clamp(10px,3dvh,30px);width:100%;height:100%}
+.speed-opp{display:flex;flex-direction:row-reverse;align-items:center;gap:clamp(10px,4vw,22px)}
+.speed-opp .card{--w:calc(var(--cw)*.5)}
+.speed-opp-hand{display:flex}
+.speed-opp-hand .card+.card{margin-left:calc(var(--w)*-.3)}
+.speed-stack-pile{position:relative;display:grid}
+.speed-stack-pile .card.back{box-shadow:0 2px 0 #0004,2px 3px 0 -1px #fffaf0,3px 5px 0 -1px #0003,0 8px 14px #0006}
+.speed-stack-pile .card.back b{font-size:.8em}
+.speed-table{display:flex;align-items:center;justify-content:center;gap:clamp(8px,3.4vw,26px)}
+.speed-side .card{--w:calc(var(--cw)*.66)}
+.speed-pile{position:relative;border-radius:12px}
+.speed-pile .card{--w:var(--cw)}
+.speed-pile .stack .under{transform:rotate(-6deg) translate(-4px,3px);filter:brightness(.9)}
+.speed-pile .stack>.card:last-child{transform:rotate(1.5deg)}
+.speed-board .card.slot{background:#ffffff0d;border:2px dashed #ffffff2a;box-shadow:none}
 /* Where the card will land if you let go. It shows the target, not whether the card fits. */
-.speed-pile.drop-over{background:#ffffff14;box-shadow:inset 0 0 0 3px #ffffffb0}
-.speed-pile .card.slot{background:#ffffff10;border:2px dashed #ffffff30;box-shadow:none}
-.speed-stock{grid-auto-flow:column;align-items:center;gap:8px;justify-content:center}
-.speed-stock .card{--w:38px}
-.hand.speed-hand{overflow:visible;gap:8px}
-.hand.speed-hand .card{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.speed-pile.drop-over .stack>.card:last-child{transform:translateY(-4px) rotate(0);box-shadow:0 0 0 3px #fffaf0,0 12px 22px #0009}
+.speed-pile .stack>.card{transition:transform .12s,box-shadow .12s}
+/* State lines (ready, flipping, frozen) sit over the middle of the felt instead of pushing the table around. */
+.felt:has(.speed-board) .prompt{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:5;pointer-events:none;font-size:1.25rem;font-weight:900;padding:8px 18px;white-space:nowrap;box-shadow:0 10px 30px #000a}
+.hand.speed-hand{--w:clamp(48px,11dvh,84px);position:relative;overflow:visible;gap:clamp(4px,1.4vw,10px);padding:14px 6px 10px;justify-content:center}
+.hand.speed-hand .card{--w:inherit;width:var(--w);margin:0!important}
+.hand.speed-hand .speed-stock{margin-right:clamp(4px,2vw,14px)}
+.hand.speed-hand .speed-stock .card{cursor:default}
+.hand.speed-hand .speed-card{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.hand.speed-hand .speed-card:hover{transform:translateY(-6px)}
+.hand.speed-hand .speed-card .pip{visibility:visible}
+.hand.speed-hand .speed-gap{visibility:hidden}
 .hand.speed-hand .card.speed-lifted{opacity:0}
 .speed-ghost{position:fixed;z-index:60;margin:0!important;pointer-events:none;will-change:transform;cursor:grabbing;box-shadow:0 16px 28px #000a!important;transition:none!important}
 /* A miss freezes your hand for 0.75s: the cards go cold and a bar runs out under them. */
-.hand.speed-hand.frozen .card{filter:grayscale(.85) brightness(.75);cursor:not-allowed}
+.hand.speed-hand.frozen .speed-card{filter:grayscale(.85) brightness(.75);cursor:not-allowed}
 .hand.speed-hand.frozen::after{content:"";position:absolute;left:12%;right:12%;bottom:2px;height:4px;border-radius:4px;background:#9fe3ff;transform-origin:left;animation:speed-thaw .75s linear forwards}
-.hand.speed-hand{position:relative}
 @keyframes speed-thaw{from{transform:scaleX(1)}to{transform:scaleX(0)}}
-.hand.speed-hand .card:hover,.hand.speed-hand .card:focus-visible{transform:translateY(-8px)}
-@media(max-width:680px){.hand.speed-hand .card{--w:54px}.hand.speed-hand .card+.card{margin-left:0}.hand.speed-hand .card .pip{visibility:visible}}
+@media(max-width:680px){.hand.speed-hand{--w:min(50px,calc((100vw - 96px)/6))}.speed-board{--cw:clamp(56px,11dvh,76px)}}
 
 /* ---------- Tile Rummy ---------- */
 /* Cream tiles with a colored number and a shape under it, so colors read without seeing color. */
