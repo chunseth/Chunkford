@@ -829,6 +829,9 @@ const nertz = createNertz({ getRoom: () => room, call, status, cardHTML, backHTM
 // (keys to try, like the card that was in your hand) or data-fly-src (a selector, or seat:N for a player).
 const flying = new Map();
 let flyGame = null;
+// Set by your own moves on the Tile Rummy board, so only those slide tiles around it. When someone
+// else plays, tiles already on the board stay where they land and only the new ones fly in.
+let flySlideBoard = false;
 function flySnap() {
   const snap = new Map();
   if ($('#table').hidden || flyGame !== `${room?.game?.gameNo}:${room?.game?.id}`) return snap;
@@ -849,6 +852,8 @@ function flySource(el, snap) {
 }
 function flyAfter(snap) {
   flyGame = `${room.game.gameNo}:${room.game.id}`;
+  const slide = flySlideBoard;
+  flySlideBoard = false;
   if (!snap.size || reducedMotion()) return trFlyFrom.clear();
   for (const el of $('#table').querySelectorAll('[data-fly]')) {
     const key = el.dataset.fly;
@@ -858,15 +863,17 @@ function flyAfter(snap) {
     const before = snap.get(key);
     const area = el.closest('#hand,#center,#actions,#opponents')?.id;
     // Something that stayed put in its part of the table doesn't move, even if the layout shifted a little.
-    // Tiles on the board are the exception: rearranging a set slides them.
+    // Tiles are the exception after your own Tile Rummy move or a re-sort: they slide to their new spots.
     const dropped = trFlyFrom.get(key);
-    if (!dropped && before && before.area === area && !(area === 'center' && el.dataset.tile)) continue;
+    if (!dropped && before && before.area === area && !(slide && el.dataset.tile && (area === 'center' || area === 'hand'))) continue;
     const from = dropped || before?.rect || flySource(el, snap);
     if (!from) continue;
     const dx = from.left + from.width / 2 - (to.left + to.width / 2);
     const dy = from.top + from.height / 2 - (to.top + to.height / 2);
     if (Math.hypot(dx, dy) < 3) continue;
-    fly(el, key, dx, dy, from.width / to.width, to, !before && !dropped);
+    // Something arriving from a seat or a pile starts near its own size, however big the source is.
+    const scale = from.width / to.width;
+    fly(el, key, dx, dy, before || dropped ? scale : Math.min(Math.max(scale, 0.5), 1.1), to, !before && !dropped);
   }
   trFlyFrom.clear();
 }
@@ -1216,6 +1223,8 @@ function playSpeed(button) {
 // While it's your turn you move tiles on a copy of the board; Done sends the whole board to be checked.
 // The board is a grid (see tiles.js): sets stay where they're put, and only the sets that need room slide.
 let trWork = null;
+// The rack sorts by color (runs side by side) or by number (groups side by side); the choice is kept.
+let trSortBy = localStorage.getItem('chunkford.cards.trSort') === 'number' ? 'number' : 'color';
 let trDrag = null; // { id, el, ghost, x0, y0, ox, oy, started, pointer }
 let trDragEnd = 0;
 const trFlyFrom = new Map(); // tile fly key -> rect it should glide from (where you let go of it)
@@ -1262,9 +1271,9 @@ function renderTileRummy(v, myTurn, watching) {
     <div class="tr-pool" id="tr-pool" aria-label="${v.stock} tiles left in the pool"><span class="ntile back" aria-hidden="true"></span><span>${v.stock} left</span></div>
   </div>`;
   trFill();
-  $('#hand').innerHTML = sortTiles(w.rack).map(id => tileHTML(id, { button: myTurn, selected: w.sel === id, where: 'rack' })
+  $('#hand').innerHTML = sortTiles(w.rack, trSortBy).map(id => tileHTML(id, { button: myTurn, selected: w.sel === id, where: 'rack' })
     .replace('class="ntile', `class="ntile${lifted(id)}`)
-    .replace('data-fly=', 'data-fly-src="#tr-pool" data-fly=')).join('')
+    .replace('data-fly=', 'data-fly-src="#tr-pool .ntile" data-fly=')).join('')
     || '<p class="hint">Rack empty</p>';
   $('#hand').classList.toggle('my-turn', myTurn);
   const buttons = [];
@@ -1282,6 +1291,10 @@ function renderTileRummy(v, myTurn, watching) {
   } else if (v.last) {
     const l = v.last;
     setPrompt(`${seatName(l.seat)} ${l.type === 'play' ? `played ${l.tiles.length} tile${l.tiles.length === 1 ? '' : 's'}` : l.type === 'draw' ? 'drew a tile' : 'passed'}.${v.turn != null && !v.over ? ` ${seatName(v.turn) === 'You' ? 'Your' : `${seatName(v.turn)}’s`} turn.` : ''}`);
+  }
+  if (!watching && w.rack.length > 1) {
+    const next = trSortBy === 'color' ? 'number' : 'color';
+    buttons.push(`<button type="button" class="button ghost" id="tr-sort" aria-label="Sort rack by ${next}, now by ${trSortBy}">Sort by ${next}</button>`);
   }
   $('#actions').innerHTML = buttons.join('');
   $('#score-strip').innerHTML = `<p>${opened ? 'You’re out on the table' : `First play needs ${v.firstMeld}+`}</p><p>${v.stock} tiles in the pool</p>`;
@@ -1332,6 +1345,7 @@ function trMove(v, w, id, dest) {
   }
   w.sel = null;
   status('');
+  flySlideBoard = true;
   return true;
 }
 
@@ -2494,7 +2508,13 @@ $('#actions').addEventListener('click', event => {
   if (event.target.closest('#call-bs')) act({ type: 'call' });
   if (event.target.closest('#allow')) act({ type: 'allow' });
   if (event.target.closest('#tr-draw')) act({ type: room.game.view.stock ? 'draw' : 'pass' });
-  if (event.target.closest('#tr-reset')) { trWork = null; status(''); renderTable(); }
+  if (event.target.closest('#tr-reset')) { trWork = null; status(''); flySlideBoard = true; renderTable(); }
+  if (event.target.closest('#tr-sort')) {
+    trSortBy = trSortBy === 'color' ? 'number' : 'color';
+    try { localStorage.setItem('chunkford.cards.trSort', trSortBy); } catch { /* Fine for one visit. */ }
+    flySlideBoard = true;
+    renderTable();
+  }
   const done = event.target.closest('#tr-done');
   if (done && done.getAttribute('aria-disabled')) {
     const v = room.game.view;

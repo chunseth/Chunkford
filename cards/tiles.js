@@ -12,7 +12,12 @@ export const numberOf = id => (isJoker(id) ? 0 : parseInt(id.slice(1), 10));
 
 export const tileLabel = id => (isJoker(id) ? 'Joker' : `${TILE_COLORS[colorOf(id)]} ${numberOf(id)}`);
 
-export const sortTiles = tiles => [...tiles].sort((a, b) => (isJoker(a) - isJoker(b)) || ORDER.indexOf(colorOf(a)) - ORDER.indexOf(colorOf(b)) || numberOf(a) - numberOf(b) || a.localeCompare(b));
+// By color: each color in number order, so runs sit together. By number: all the 7s together, so groups do.
+export const sortTiles = (tiles, by = 'color') => [...tiles].sort((a, b) => (isJoker(a) - isJoker(b))
+  || (by === 'number'
+    ? numberOf(a) - numberOf(b) || ORDER.indexOf(colorOf(a)) - ORDER.indexOf(colorOf(b))
+    : ORDER.indexOf(colorOf(a)) - ORDER.indexOf(colorOf(b)) || numberOf(a) - numberOf(b))
+  || a.localeCompare(b));
 
 export function readSet(ids) {
   if (ids.length < 3 || ids.length > 13) return null;
