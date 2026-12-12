@@ -4,7 +4,7 @@ import { WORDS, TAGS, THEMES } from './chunknames-words.js';
 // Chunknames: two teams race to find their words on a 5×5 grid.
 // Seats alternate teams (0, 2, 4… are Orange; 1, 3, 5… are Teal). The first seat of each team gives the clues
 // and sees the key: which words are Orange, Teal, blank, and the one trap word that loses on the spot.
-// A clue is one word and a number. Teammates then guess up to that number plus one. A blank or the other
+// A clue is one word and a number. Teammates then guess up to that number. A blank or the other
 // team's word ends the turn. The first team to find all its words wins, and a team that taps the trap loses.
 const SIZE = 25;
 const NEUTRAL = 2;
@@ -148,7 +148,7 @@ export default {
       if (!state.left[owner]) return finish(state, owner, 'found');
     }
     if (owner !== t) return startTurn(state, 1 - t);
-    if (state.guessed >= state.clue.count + 1) startTurn(state, 1 - t);
+    if (state.guessed >= state.clue.count) startTurn(state, 1 - t);
   },
 
   botAction(state, seat) {
@@ -201,7 +201,7 @@ export default {
       phase: state.phase,
       clue: state.clue,
       guessed: state.guessed,
-      guessesLeft: state.clue ? state.clue.count + 1 - state.guessed : 0,
+      guessesLeft: state.clue ? state.clue.count - state.guessed : 0,
       left: state.left,
       counts: state.counts,
       log: state.log.slice(-8),

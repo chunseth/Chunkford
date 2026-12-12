@@ -1901,9 +1901,9 @@ function dutchFly(v) {
   let top = '';
   if (l?.type === 'swap') top = `data-fly="dtop-${done}" data-fly-from="dg-${l.seat}-${l.slot}"`;
   else if (l?.type === 'discard') top = `data-fly="dtop-${done}" data-fly-from="dheld-${done}"`;
-  // The discarded card turns face up as it lands, unless you'd already seen it (your own draw from the stock).
+  // A card swapped out of a grid turns face up as it lands. A drawn card thrown away was already face up for everyone.
   const flipKey = `${room.game.gameNo}:${done}`;
-  const flips = (l?.type === 'swap' || (l?.type === 'discard' && l.seat !== room.game.seat)) && flipKey !== dutchFlipShown && !reducedMotion();
+  const flips = l?.type === 'swap' && flipKey !== dutchFlipShown && !reducedMotion();
   if (flips) dutchFlipShown = flipKey;
   const held = `data-fly="dheld-${v.turns}" data-fly-src="${v.drawnFrom === 'discard' ? '#dutch-take' : '#dutch-draw'}"`;
   return { slotKey, top, held, flips };
@@ -1945,7 +1945,7 @@ function renderDutch(v, myTurn, watching) {
   const spot = slot => `${slot < 2 ? 'top' : 'bottom'} ${slot % 2 ? 'right' : 'left'}`;
   const l = v.last;
   const lastText = !l ? '' : {
-    draw: () => `${name(l.seat)} drew from the stock.`,
+    draw: () => `${name(l.seat)} drew the ${cardLabel(l.card)} from the stock.`,
     take: () => `${name(l.seat)} took the ${cardLabel(l.card)}.`,
     swap: () => `${name(l.seat)} swapped a card into the ${spot(l.slot)} and threw away the ${cardLabel(l.card)}.`,
     discard: () => `${name(l.seat)} discarded the ${cardLabel(l.card)}.`,
@@ -2202,10 +2202,11 @@ function renderChunknames(v, myTurn, watching) {
       $('#hand').innerHTML = `<form class="cn-clue-form" id="cn-clue-form" data-key="${formKey}">
           <label class="sr" for="cn-word">Clue word</label>
           <input id="cn-word" name="word" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" required placeholder="One word">
-          <label class="sr" for="cn-count">How many words</label>
-          <select id="cn-count" name="count">${Array.from({ length: 9 }, (_, i) => `<option value="${i + 1}" ${i === 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>
+          <input type="hidden" id="cn-count" name="count" value="2">
+          ${wheelHTML('cn-count-wheel', Array.from({ length: 9 }, (_, i) => ({ value: i + 1, text: i + 1 })), 'How many words')}
           <button class="button primary" type="submit">Give clue</button>
         </form>`;
+      bindWheel($('#cn-count-wheel'), 1, option => { $('#cn-count').value = option.dataset.value; });
     }
   } else {
     const clues = v.log.filter(l => l.type === 'clue').slice(-4);
@@ -2483,7 +2484,8 @@ function renderFarkle(v, myTurn) {
   const me = room.game.seat;
   $('#opponents').innerHTML = seatRing(seatOrder(), seat => playerChip(seat, `${v.scores[seat].toLocaleString('en-US')}`));
   resetDiceSel(`${room.game.gameNo}:${v.turn}:${v.roll.join()}:${v.turnPoints}`);
-  const live = myTurn && !v.paused;
+  const waiting = v.toRoll && !v.paused;
+  const live = myTurn && !v.paused && !v.toRoll;
   const sel = [...diceSel].sort((a, b) => a - b);
   const pick = farkleScore(sel.map(i => v.roll[i]));
   const l = v.last;
@@ -2492,14 +2494,18 @@ function renderFarkle(v, myTurn) {
   if (v.farkle) note = `Farkle! ${name} ${v.turn === me ? 'lose' : 'loses'} ${v.turnPoints ? v.turnPoints.toLocaleString('en-US') + ' points' : 'the turn'}.`;
   else if (v.banked && l) note = `${seatName(l.seat)} banked ${l.points.toLocaleString('en-US')}.`;
   else if (l?.type === 'hot' && l.seat === v.turn) note = 'Hot dice! All six roll again.';
+  else if (waiting && v.turn !== me) note = `Waiting for ${name} to roll.`;
   $('#center').innerHTML = `<div class="farkle">
       <p class="turn-points">${v.turn === me ? 'Your' : `${esc(name)}’s`} turn: <b>${v.turnPoints.toLocaleString('en-US')}</b></p>
       ${v.kept.length ? `<div class="kept"><span class="pile-note">Kept</span>${diceRow(v.kept, { small: true })}</div>` : ''}
-      ${live ? '' : diceRow(v.roll, (d, i) => ({ thrown: i }))}
+      ${live || waiting ? '' : diceRow(v.roll, (d, i) => ({ thrown: i }))}
       ${note ? `<p class="pile-note big">${note}</p>` : ''}
     </div>`;
   $('#hand').innerHTML = live ? `<div class="dice-row">${v.roll.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i), thrown: i })).join('')}</div>` : '';
-  if (live) {
+  if (waiting && myTurn) {
+    setPrompt('Your turn: roll all six dice.');
+    $('#actions').innerHTML = '<button type="button" class="button primary" id="roll-dice">Roll 6</button>';
+  } else if (live) {
     const left = v.roll.length - sel.length;
     const total = v.turnPoints + (pick || 0);
     const canBank = pick !== null && (v.scores[me] > 0 || total >= v.entry) && left > 0;
@@ -2537,8 +2543,12 @@ function renderYacht(v, myTurn, watching) {
       <div class="ycol">${YACHT_CATS.slice(0, 6).map(cell).join('')}<div class="ycell bonus"><span>Bonus (63+)</span><b>${upper >= 63 ? 35 : `${upper}/63`}</b></div></div>
       <div class="ycol">${YACHT_CATS.slice(6).map(cell).join('')}<div class="ycell total"><span>Total</span><b>${v.totals[shown]}</b></div></div>
     </div>
-    ${!myTurn && v.turn !== null && v.turn !== me ? `<div class="their-roll"><span class="pile-note">${esc(seatName(v.turn))}’s roll</span>${diceRow(v.dice, (d, i) => ({ small: true, thrown: v.held.includes(i) ? undefined : i }))}</div>` : ''}`;
-  if (myTurn) {
+    ${!myTurn && v.turn !== null && v.turn !== me ? `<div class="their-roll">${v.toRoll ? `<span class="pile-note">Waiting for ${esc(seatName(v.turn))} to roll.</span>` : `<span class="pile-note">${esc(seatName(v.turn))}’s roll</span>${diceRow(v.dice, (d, i) => ({ small: true, thrown: v.held.includes(i) ? undefined : i }))}`}</div>` : ''}`;
+  if (myTurn && v.toRoll) {
+    $('#hand').innerHTML = '';
+    setPrompt('Your turn: roll all five dice.');
+    $('#actions').innerHTML = '<button type="button" class="button primary" id="yacht-roll">Roll 5</button>';
+  } else if (myTurn) {
     $('#hand').innerHTML = `<div class="dice-row">${v.dice.map((d, i) => dieHTML(d, { index: i, on: diceSel.has(i), disabled: !v.rollsLeft, thrown: v.held.includes(i) ? undefined : i })).join('')}</div>`;
     setPrompt(v.rollsLeft ? `Tap dice to hold them, then roll (${v.rollsLeft} left). Or pick a box to score.` : 'Pick a box to score.');
     $('#actions').innerHTML = v.rollsLeft ? `<button type="button" class="button primary" id="yacht-roll">Roll ${5 - diceSel.size}${diceSel.size ? `, hold ${diceSel.size}` : ''}</button>` : '';

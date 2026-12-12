@@ -75,7 +75,12 @@ console.log('chunk start ok');
   if (d.view(s, 0).grids[0][2]) throw new Error('dutch bottom row should hide after memorizing');
   s.turns = 3;
   d.apply(s, 0, { type: 'dutch' });
-  d.apply(s, 1, { type: 'draw' }); d.apply(s, 1, { type: 'swap', slot: 0 });
+  d.apply(s, 1, { type: 'draw' });
+  // A card drawn from the stock is face up for the whole table, spectators too, until it's swapped in or thrown away.
+  if ([0, 2, -1].some(viewer => d.view(s, viewer).drawn !== s.drawn) || !s.drawn) throw new Error('dutch should show the drawn card to everyone');
+  const drawn = s.drawn;
+  d.apply(s, 1, { type: 'swap', slot: 0 });
+  if (s.known[0][1][0] !== drawn || s.known[2][1][0] !== drawn) throw new Error('dutch players should know the drawn card that was swapped in');
   if (s.over) throw new Error('dutch ended too early');
   d.apply(s, 2, { type: 'take' }); d.apply(s, 2, { type: 'swap', slot: 1 });
   // Then every board turns face up one at a time, caller first, before the result.
@@ -146,7 +151,7 @@ console.log('chunk start ok');
     try { c.apply(s, giver, { type: 'clue', word: bad, count: 2 }); throw new Error(`clue ${bad} allowed`); } catch (e) { if (/allowed/.test(e.message)) throw e; }
   }
   try { c.apply(s, 1 - giver, { type: 'clue', word: 'zebra', count: 1 }); throw new Error('wrong giver'); } catch (e) { if (e.message === 'wrong giver') throw e; }
-  c.apply(s, giver, { type: 'clue', word: 'zebra', count: 1 });
+  c.apply(s, giver, { type: 'clue', word: 'zebra', count: 3 });
   // Team 0 people are seats 0 and 4, team 1 people are seat 3: the guessing turn goes to a person who isn't the giver.
   if (s.turn !== (t === 0 ? 4 : 3)) throw new Error(`chunknames lead guesser should be a person, got ${s.turn}`);
   try { c.apply(s, giver, { type: 'guess', index: 0 }); throw new Error('giver guessed'); } catch (e) { if (e.message === 'giver guessed') throw e; }
@@ -155,7 +160,7 @@ console.log('chunk start ok');
   const mate = s.teams[t].find(seat => seat !== giver && seat !== s.turn);
   const own = s.key.findIndex(k => k === t);
   c.apply(s, mate, { type: 'guess', index: own });
-  if (s.left[t] !== s.counts[t] - 1 || s.phase !== 'guess') throw new Error('a right guess should keep guessing');
+  if (s.left[t] !== s.counts[t] - 1 || s.phase !== 'guess' || c.view(s, mate).guessesLeft !== 2) throw new Error('a right guess should leave two more guesses');
   const blank = s.key.findIndex(k => k === 2);
   c.apply(s, mate, { type: 'guess', index: blank });
   if (s.turnTeam !== 1 - t || s.phase !== 'clue') throw new Error('a blank should end the turn');
@@ -163,13 +168,11 @@ console.log('chunk start ok');
   c.apply(s, s.turn, { type: 'guess', index: s.key.indexOf(3) });
   if (!s.over || s.winner !== t || s.result.summary !== 'won when the other team hit the trap word') throw new Error('the trap should lose the game');
   if (s.result.winners.join() !== s.teams[t].join() || !s.result.stats.some(st => st.hitTrap)) throw new Error('chunknames result wrong');
-  // Count plus one: after the extra guess the turn passes.
+  // The turn passes as soon as the team uses all the guesses in the clue.
   const r = c.setup(4);
   c.apply(r, r.givers[r.first], { type: 'clue', word: 'zebra', count: 1 });
-  const mine = r.key.map((k, i) => (k === r.first ? i : -1)).filter(i => i >= 0);
-  c.apply(r, r.turn, { type: 'guess', index: mine[0] });
-  c.apply(r, r.turn, { type: 'guess', index: mine[1] });
-  if (r.turnTeam === r.first) throw new Error('count plus one should end the turn');
+  c.apply(r, r.turn, { type: 'guess', index: r.key.indexOf(r.first) });
+  if (r.turnTeam !== 1 - r.first || r.phase !== 'clue') throw new Error('one correct guess should use up a clue of one');
   // Bots never pick a clue that's on the board, and a bot giver steers clear of the trap.
   for (let i = 0; i < 300; i++) {
     const b = c.setup(4);

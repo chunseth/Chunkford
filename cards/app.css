@@ -995,7 +995,10 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .chug-seats .seat{flex:0 1 auto;min-width:0;max-width:150px}
 @media(prefers-reduced-motion:reduce){.chug-tile{transition:none}.chug-tile.bad{animation:none}}
 /* Chunknames: team rosters up top, a 5×5 word grid, and the clue form in the hand row. */
-.cn-team{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:20px;border:2px solid #ffffff1c;background:#0b091866}
+/* The two teams sit in rows, one above the other; a long team scrolls sideways in its own row. */
+#opponents:has(.cn-team){flex-direction:column;align-items:center;gap:5px;overflow:visible;padding-top:4px}
+.cn-team{flex:0 0 auto;display:flex;align-items:center;justify-content:safe center;gap:6px;width:min(720px,100%);padding:6px 8px;border-radius:20px;border:2px solid #ffffff1c;background:#0b091866;overflow-x:auto;scrollbar-width:thin}
+.cn-team-name{flex:0 0 76px}
 .cn-team.on{border-color:var(--cn)}
 .cn-t0{--cn:var(--orange)}.cn-t1{--cn:var(--teal)}
 .cn-team-name{margin:0;display:grid;font:600 .7rem var(--mono);text-align:center;color:var(--soft);white-space:nowrap}
@@ -1030,7 +1033,8 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .cn-log{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0;padding:0;list-style:none}
 .cn-log li{padding:4px 10px;border-radius:999px;background:#0b0918b3;border:2px solid var(--cn);font-size:.8rem;color:var(--soft)}
 .cn-log b{color:var(--text);text-transform:uppercase}
-@media(max-width:680px){.cn-team-name{display:none}.cn-tile i{font-size:.6rem}}
+.cn-clue-form .bid-wheel{width:64px}
+@media(max-width:680px){.cn-team{padding:4px 6px;gap:4px}.cn-team-name{flex-basis:58px}.cn-tile i{font-size:.6rem}}
 
 /* ---------- Nertz ---------- */
 #table.nz-on .felt{grid-template-rows:auto minmax(0,1fr) auto auto auto}

@@ -176,12 +176,15 @@ async function playOut(gameId, onStart) {
       if (gameId === 'tile-rummy') action = { type: v.stock ? 'draw' : 'pass' };
       else if (gameId === 'liars-dice') action = v.bid && v.bid.count >= 3 ? { type: 'liar' } : { type: 'bid', count: (v.bid?.count || 0) + 1, face: 6 };
       else if (gameId === 'bunco' || gameId === 'pass-the-chunk') action = { type: 'roll' };
-      else if (gameId === 'yacht') action = v.rollsLeft === 2 ? { type: 'roll', hold: [0] } : { type: 'score', cat: Object.keys(v.preview || {})[0] };
+      else if (gameId === 'yacht') action = v.toRoll ? { type: 'roll', hold: [] } : v.rollsLeft === 2 ? { type: 'roll', hold: [0] } : { type: 'score', cat: Object.keys(v.preview || {})[0] };
       else if (gameId === 'farkle') {
         if (v.paused) continue;
-        const keep = subsets(v.roll.length).filter(ix => scoreSet(ix.map(i => v.roll[i])) !== null).sort((a, b) => b.length - a.length)[0];
-        const pts = v.turnPoints + scoreSet(keep.map(i => v.roll[i]));
-        action = { type: pts >= 500 && keep.length < v.roll.length ? 'bank' : 'roll', keep };
+        if (v.toRoll) action = { type: 'roll' };
+        else {
+          const keep = subsets(v.roll.length).filter(ix => scoreSet(ix.map(i => v.roll[i])) !== null).sort((a, b) => b.length - a.length)[0];
+          const pts = v.turnPoints + scoreSet(keep.map(i => v.roll[i]));
+          action = { type: pts >= 500 && keep.length < v.roll.length ? 'bank' : 'roll', keep };
+        }
       } else if (gameId === 'president') action = v.plays.length ? { type: 'play', cards: v.plays[0] } : { type: 'pass' };
       else if (gameId === 'oh-hell' && v.phase === 'bid') action = { type: 'bid', bid: v.forbidden === 0 ? 1 : 0 };
       else if (gameId === 'spades' && v.phase === 'bid') action = { type: 'bid', bid: 3 };

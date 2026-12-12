@@ -3,7 +3,7 @@ import { makeDeck, shuffle, rank, sortHand } from '../deck.js';
 // BS: claim the next rank in order (A, 2, 3 … K) and play 1–4 cards face down.
 // Anyone can call BS while the claim is open. Whoever is wrong takes the pile.
 const ORDER = [14, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-const CALL_WINDOW = 5000;
+const CALL_WINDOW = 10000;
 
 function nextTurn(state, from) {
   state.turn = (from + 1) % state.n;

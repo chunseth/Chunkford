@@ -50,7 +50,7 @@ export const RULES = {
     steps: [
       'All cards are dealt. Turns go in order and each turn has a rank to claim, starting with Aces, then 2s, 3s and so on up to Kings, then back to Aces.',
       'On your turn, play 1 to 4 cards <b>face down</b> and say they’re that rank. You can tell the truth or lie, and you must play at least one card.',
-      'After each play, anyone has 5 seconds to call <b>BS</b>. The cards are flipped over.',
+      'After each play, anyone has 10 seconds to call <b>BS</b>. The cards are flipped over.',
       'If the player lied, they pick up the whole pile. If they told the truth, the player who called picks it up.',
       'Your last card can still be called, so a lie on your final play can cost you the win.'
     ]
@@ -116,7 +116,7 @@ export const RULES = {
     steps: [
       'Everyone gets four cards face down in a 2×2 grid. At the start you get a few seconds to look at your <b>bottom two</b>. Remember them, because they flip back over.',
       'Cards score: <b>King 0</b>, Ace 1, 2–10 face value, Jack and Queen 10.',
-      'On your turn draw from the stock or take the top discard. Swap it with any card in your grid (the old card goes on the discard), or throw a card from the stock straight onto the discard.',
+      'On your turn draw from the stock or take the top discard. Everyone sees the card you drew. Swap it with any card in your grid (the old card goes on the discard), or throw a card from the stock straight onto the discard.',
       'Cards have no powers. After the opening look, the only way to learn a card is to swap it out.',
       'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn. Then each player’s cards flip in turn and the lowest total wins.'
     ]
@@ -162,7 +162,7 @@ export const RULES = {
     steps: [
       'Players split into <b>Orange</b> and <b>Teal</b> by alternating seats. The first player on each team is the <b>clue giver</b> and sees the key: which of the 25 words are Orange, Teal, blank, and the one <b>trap word</b>.',
       'On your team’s turn, the clue giver types <b>one word and a number</b>, like “Ocean 2”, to point at that many of the team’s words. The clue can’t be a word on the board.',
-      'Teammates then tap words one at a time. They can make up to the number <b>plus one</b> guesses, and can stop after the first.',
+      'Teammates then tap words one at a time. They can make <b>as many guesses as the number</b>, and can stop after the first.',
       'Tap a blank or the other team’s word and your turn ends (and theirs gets closer). Tap the <b>trap word</b> and your team loses on the spot.',
       'The team that starts has 9 words and the other has 8. Find all of yours first to win.'
     ]

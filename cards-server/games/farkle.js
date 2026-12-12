@@ -34,11 +34,11 @@ function startTurn(state, seat) {
   state.turn = seat;
   state.kept = [];
   state.turnPoints = 0;
-  state.roll = roll(6);
-  state.rollNo = (state.rollNo || 0) + 1;
+  // The turn's first roll waits for the player to throw it.
+  state.roll = [];
+  state.toRoll = true;
   state.farkle = false;
   state.hot = false;
-  checkRoll(state);
 }
 
 // How long fresh dice sit on the table before the roller can keep any, so everyone sees them land.
@@ -98,6 +98,7 @@ export default {
 
   legalActions(state, seat) {
     if (state.over || state.pause || state.turn !== seat) return [];
+    if (state.toRoll) return [{ type: 'roll' }];
     const out = [];
     for (const keep of subsets(state.roll.length)) {
       const score = scoreSet(keep.map(i => state.roll[i]));
@@ -112,6 +113,14 @@ export default {
   apply(state, seat, action) {
     if (state.over) throw new Error('This game is over.');
     if (state.pause || state.turn !== seat) throw new Error("It isn't your turn.");
+    if (state.toRoll) {
+      if (action.type !== 'roll') throw new Error('Roll the dice to start your turn.');
+      state.toRoll = false;
+      state.roll = roll(6);
+      state.rollNo = (state.rollNo || 0) + 1;
+      checkRoll(state);
+      return;
+    }
     if (action.type !== 'roll' && action.type !== 'bank') throw new Error('Keep some dice, then roll or bank.');
     const { ix, score } = keepOf(state, action.keep);
     const kept = ix.map(i => state.roll[i]);
@@ -150,6 +159,7 @@ export default {
   },
 
   botAction(state, seat) {
+    if (state.toRoll) return { type: 'roll' };
     // Keep every scoring die from the best set, then bank once the turn is worth it.
     const options = this.legalActions(state, seat).filter(a => a.type === 'roll');
     const value = a => scoreSet(a.keep.map(i => state.roll[i]));
@@ -171,6 +181,7 @@ export default {
       // Goes up by one with every roll, so the page knows when to play the throw animation.
       rollNo: state.rollNo || 0,
       roll: state.roll,
+      toRoll: Boolean(state.toRoll),
       kept: state.kept,
       turnPoints: state.turnPoints,
       farkle: state.farkle && Boolean(state.pause),

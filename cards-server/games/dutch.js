@@ -5,6 +5,7 @@ import { makeDeck, shuffle, rank } from '../deck.js';
 // Slots 0 and 1 are the top row, 2 and 3 the bottom row. You see your bottom two once at the start.
 // On your turn draw from the stock or take the top discard, then swap it into your grid or (stock only) discard it.
 // Cards have no powers: after the opening look you only learn a card by swapping it out.
+// Whatever card is drawn, from the stock or the discard, everyone at the table sees it.
 // Call Dutch instead of drawing and everyone else gets one more turn.
 const SLOTS = 4;
 const MEMORIZE_MS = 8000;
@@ -133,7 +134,7 @@ export default {
         state.drawnFrom = 'discard';
       } else throw new Error('Draw a card, take the discard, or call Dutch.');
       state.phase = 'hold';
-      state.last = { seat, type, card: state.drawnFrom === 'discard' ? state.drawn : null };
+      state.last = { seat, type, card: state.drawn };
       return;
     }
 
@@ -142,8 +143,8 @@ export default {
         if (!slotOk(action.slot)) throw new Error('Pick one of your four cards.');
         const old = state.grids[seat][action.slot];
         state.grids[seat][action.slot] = state.drawn;
-        // Everyone saw a card taken from the discard go in; a card from the stock only you saw.
-        state.known.forEach((k, viewer) => { k[seat][action.slot] = viewer === seat || state.drawnFrom === 'discard' ? state.drawn : null; });
+        // Everyone saw the drawn card, so everyone knows what went in.
+        state.known.forEach(k => { k[seat][action.slot] = state.drawn; });
         state.discard.push(old);
         state.last = { seat, type: 'swap', slot: action.slot, card: old, from: state.drawnFrom };
         state.log.push(state.last);
@@ -207,7 +208,6 @@ export default {
       if (me && s === seat && slot >= 2 && state.phase === 'memorize') return card;
       return null;
     }));
-    const holding = state.turn === seat || state.drawnFrom === 'discard';
     return {
       grids,
       turn: state.over || state.phase === 'memorize' || state.phase === 'reveal' ? null : state.turn,
@@ -215,7 +215,7 @@ export default {
       memorizeMs: state.phase === 'memorize' ? Math.max(0, MEMORIZE_MS - (Date.now() - (state.pause?.at || Date.now()))) : 0,
       top: state.discard.at(-1) ?? null,
       stock: state.stock.length + Math.max(0, state.discard.length - 1),
-      drawn: state.drawn && holding ? state.drawn : null,
+      drawn: state.drawn,
       holding: Boolean(state.drawn),
       drawnFrom: state.drawnFrom,
       // Goes up by one every turn, so the page can tell one draw or swap from the next.

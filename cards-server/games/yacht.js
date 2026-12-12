@@ -27,9 +27,11 @@ const totalOf = card => CATS.reduce((s, cat) => s + (card[cat] ?? 0), 0) + (uppe
 
 function startTurn(state, seat) {
   state.turn = seat;
-  state.dice = roll(5);
-  state.rollNo = (state.rollNo || 0) + 1;
-  state.rollsLeft = 2;
+  // The turn's first roll waits for the player to throw it.
+  state.dice = [];
+  state.toRoll = true;
+  state.rollsLeft = 3;
+  state.held = [];
 }
 
 export default {
@@ -48,6 +50,7 @@ export default {
 
   legalActions(state, seat) {
     if (state.over || state.pause || state.turn !== seat) return [];
+    if (state.toRoll) return [{ type: 'roll', hold: [] }];
     const out = CATS.filter(cat => state.cards[seat][cat] === undefined).map(cat => ({ type: 'score', cat }));
     if (state.rollsLeft > 0) for (const hold of subsets(5)) if (hold.length < 5) out.push({ type: 'roll', hold });
     return out;
@@ -56,6 +59,15 @@ export default {
   apply(state, seat, action) {
     if (state.over) throw new Error('This game is over.');
     if (state.pause || state.turn !== seat) throw new Error("It isn't your turn.");
+    if (state.toRoll) {
+      if (action.type !== 'roll') throw new Error('Roll the dice to start your turn.');
+      state.toRoll = false;
+      state.dice = roll(5);
+      state.rollNo = (state.rollNo || 0) + 1;
+      state.rollsLeft -= 1;
+      state.held = [];
+      return;
+    }
     if (action.type === 'roll') {
       if (state.rollsLeft <= 0) throw new Error('No rolls left. Pick a box to score.');
       const hold = new Set(Array.isArray(action.hold) ? action.hold.filter(i => Number.isInteger(i) && i >= 0 && i < 5) : []);
@@ -97,6 +109,7 @@ export default {
   },
 
   botAction(state, seat) {
+    if (state.toRoll) return { type: 'roll', hold: [] };
     const card = state.cards[seat];
     const open = CATS.filter(cat => card[cat] === undefined);
     const dice = state.dice;
@@ -136,10 +149,11 @@ export default {
       dice: state.dice,
       held: state.held || [],
       rollsLeft: state.rollsLeft,
+      toRoll: Boolean(state.toRoll),
       cards: state.cards,
       totals: state.cards.map(totalOf),
       uppers: state.cards.map(upper),
-      preview: me && !state.pause && state.turn === seat ? Object.fromEntries(CATS.filter(cat => me[cat] === undefined).map(cat => [cat, scoreFor(cat, state.dice)])) : null,
+      preview: me && !state.pause && !state.toRoll && state.turn === seat ? Object.fromEntries(CATS.filter(cat => me[cat] === undefined).map(cat => [cat, scoreFor(cat, state.dice)])) : null,
       last: state.last,
       turn: state.over || state.pause ? null : state.turn,
       round: Math.min(12, Object.keys(state.cards[state.turn] || {}).length + 1),
