@@ -775,6 +775,8 @@ function cardHTML(card, { button = false, playable = true, small = false, index 
   const pick = index === null ? '' : ` data-i="${index}" aria-pressed="${isPicked}"`;
   return `<button type="button" class="${cls} ${playable ? 'can' : ''} ${isPicked ? 'picked' : ''}" ${attrs} data-card="${card}"${pick} aria-label="${cardLabel(card)}${playable ? '' : ', can’t play now'}" ${playable ? '' : 'aria-disabled="true"'}>${inner}</button>`;
 }
+// Shared piles (draw piles, spares, the BS pile) use the back you picked.
+const myBack = () => (ownedBacks().some(back => back.id === profile.back) ? profile.back : 'red');
 const backHTML = (back, count) => `<span class="card back back-${esc(back)}" aria-hidden="true">${count != null ? `<b>${count}</b>` : ''}</span>`;
 
 // The seat the table is drawn around: yours, or the player you follow as a spectator.
@@ -1034,7 +1036,7 @@ function renderChunk(v, myTurn) {
   });
   const colorName = COLOR[v.color];
   $('#center').innerHTML = `<div class="piles">
-      <button type="button" class="pile" id="draw" ${myTurn && !v.drew && !v.pending && v.stock ? '' : 'disabled'} aria-label="Draw a card. ${v.stock} left">${backHTML('blue', v.stock)}<span>Draw</span></button>
+      <button type="button" class="pile" id="draw" ${myTurn && !v.drew && !v.pending && v.stock ? '' : 'disabled'} aria-label="Draw a card. ${v.stock} left">${backHTML(myBack(), v.stock)}<span>Draw</span></button>
       <div class="pile"><span class="stack">${v.under ? chunkHTML(v.under, { attrs: 'aria-hidden="true"' }).replace('class="card', 'class="under card') : ''}${chunkHTML(v.top, { attrs: chunkTopAttrs(v) })}</span><span>Color: <b class="swatch c-${colorName}">${colorName}</b></span></div>
       <p class="dir" aria-label="Play goes ${v.dir > 0 ? 'clockwise' : 'counterclockwise'}">${v.dir > 0 ? '↻' : '↺'}</p>
     </div>`;
@@ -1172,7 +1174,7 @@ function renderSpeed(v, myTurn, watching) {
   const opp = 1 - me;
   if (speedAimFor !== String(room.game.gameNo)) { speedAim = null; speedAimFor = String(room.game.gameNo); }
   $('#opponents').innerHTML = playerChip(opp, `${v.handSizes[opp]} in hand · ${v.stocks[opp]} in stock`);
-  const side = p => `<div class="pile speed-side" id="speed-side-${p}">${backHTML('blue', v.sides[p])}<span>${v.sides[p] ? 'Spare' : 'Empty'}</span></div>`;
+  const side = p => `<div class="pile speed-side" id="speed-side-${p}">${backHTML(myBack(), v.sides[p])}<span>${v.sides[p] ? 'Spare' : 'Empty'}</span></div>`;
   const pile = p => {
     const top = v.centers[p];
     // A flipped card comes off the side pile; a played one from the player who played it.
@@ -1576,7 +1578,7 @@ function renderBS(v, myTurn, watching) {
   const claim = v.claim;
   const reveal = v.reveal;
   $('#center').innerHTML = `<div class="pile-row">
-      <div class="pile">${backHTML('blue', v.pile || (reveal ? 0 : null))}<span>${v.pile} in the pile</span></div>
+      <div class="pile">${backHTML(myBack(), v.pile || (reveal ? 0 : null))}<span>${v.pile} in the pile</span></div>
       ${reveal ? `<div class="fan">${reveal.cards.map(c => cardHTML(c)).join('')}</div>` : claim ? `<p class="claim"><b>${esc(seatName(claim.seat))}</b> ${claim.seat === room.game.seat ? 'say' : 'says'} ${claimText(claim.count, claim.rank)}</p>` : `<p class="claim">Next claim: <b>${rankWord(v.rank)}</b></p>`}
     </div>`;
   clearInterval(bsTimer);
@@ -1773,10 +1775,10 @@ function renderDutch(v, myTurn, watching) {
     return v.revealing === seat ? chip.replace('class="seat ', 'class="seat dutch-revealing ') : chip;
   });
 
-  const drawnCard = v.drawn ? cardHTML(v.drawn) : v.holding ? backHTML('blue') : '';
+  const drawnCard = v.drawn ? cardHTML(v.drawn) : v.holding ? backHTML(myBack()) : '';
   const topCard = v.top ? cardHTML(v.top, { attrs: fly.top, cls: fly.flips ? 'dutch-flip' : '' }) : '<span class="card empty-pile" aria-hidden="true"></span>';
   $('#center').innerHTML = `<div class="piles">
-      <button type="button" class="pile" id="dutch-draw" ${acting && v.phase === 'draw' && v.stock ? '' : 'disabled'} aria-label="Draw from the stock. ${v.stock} left">${backHTML('blue', v.stock)}<span>Draw</span></button>
+      <button type="button" class="pile" id="dutch-draw" ${acting && v.phase === 'draw' && v.stock ? '' : 'disabled'} aria-label="Draw from the stock. ${v.stock} left">${backHTML(myBack(), v.stock)}<span>Draw</span></button>
       <button type="button" class="pile" id="dutch-take" ${acting && v.phase === 'draw' && v.top ? '' : 'disabled'} aria-label="${v.top ? `Take the ${cardLabel(v.top)}` : 'The discard pile is empty'}">${topCard}<span>Discard${v.top ? ` · ${dutchValue(v.top)}` : ''}</span></button>
       ${v.holding ? `<div class="pile dutch-held"><span class="dutch-held-card" ${fly.held}>${drawnCard}</span><span>${room.seats[v.turn] ? (v.turn === me ? 'You drew' : `${esc(seatName(v.turn))} drew`) : ''}${v.drawn ? ` · ${dutchValue(v.drawn)}` : ''}</span></div>` : ''}
     </div>`;
