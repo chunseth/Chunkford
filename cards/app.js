@@ -1542,48 +1542,72 @@ function announceBet(settled) {
 
 // Kings 0, aces 1, 2–10 face value, jacks and queens 10.
 const dutchValue = card => { const r = rankOf(card); return r === 13 ? 0 : r === 14 ? 1 : r >= 11 ? 10 : r; };
-const DUTCH_POWER = { own: 'Look at one of your cards', other: 'Look at someone else’s card', swap: 'Swap one of your cards with someone else’s, without looking' };
-const dutchPick = { mine: null, theirs: null, key: '' };
 let dutchTimer = null;
+let dutchFlipShown = '';
 
 // One card of a grid: face up if the view shows it, otherwise the owner's card back.
-function dutchSlotHTML(seat, slot, card, { small = false, can = false, picked = false } = {}) {
+// attrs carries the animation keys (data-fly…) from dutchFly.
+function dutchSlotHTML(seat, slot, card, { small = false, can = false, attrs = '', flip = false } = {}) {
   const back = room.seats[seat]?.back || 'red';
-  const face = card ? cardHTML(card, { small }) : `<span class="card back back-${esc(back)} ${small ? 'small' : ''}" aria-hidden="true"></span>`;
+  const face = card ? cardHTML(card, { small, cls: flip ? 'dutch-flip' : '' }) : `<span class="card back back-${esc(back)} ${small ? 'small' : ''}" aria-hidden="true"></span>`;
   const where = `${seat === room.game.seat ? 'Your' : `${seatName(seat)}’s`} ${slot < 2 ? 'top' : 'bottom'} ${slot % 2 ? 'right' : 'left'} card`;
   const label = card ? `${where}: ${cardLabel(card)}` : `${where}, face down`;
-  if (!can) return `<span class="dutch-slot ${picked ? 'picked' : ''}" role="img" aria-label="${label}">${face}</span>`;
-  return `<button type="button" class="dutch-slot can ${picked ? 'picked' : ''}" data-dseat="${seat}" data-dslot="${slot}" aria-pressed="${picked}" aria-label="${label}">${face}</button>`;
+  if (!can) return `<span class="dutch-slot" ${attrs} role="img" aria-label="${label}">${face}</span>`;
+  return `<button type="button" class="dutch-slot can" ${attrs} data-dslot="${slot}" aria-label="${label}">${face}</button>`;
+}
+
+// Cards move instead of popping: a drawn card flies from the stock or the discard to the held spot,
+// a swapped-in card flies from there into the grid, and the card it replaces flies to the discard,
+// turning face up on the way. A card discarded straight from the stock flies from the held spot.
+function dutchFly(v) {
+  const l = v.last;
+  const done = v.turns - 1; // the turn the last move ended
+  const slotKey = (seat, slot) => (l?.type === 'swap' && l.seat === seat && l.slot === slot
+    ? `data-fly="dg-${seat}-${slot}-${done}" data-fly-from="dheld-${done}"` : `data-fly="dg-${seat}-${slot}"`);
+  let top = '';
+  if (l?.type === 'swap') top = `data-fly="dtop-${done}" data-fly-from="dg-${l.seat}-${l.slot}"`;
+  else if (l?.type === 'discard') top = `data-fly="dtop-${done}" data-fly-from="dheld-${done}"`;
+  // The discarded card turns face up as it lands, unless you'd already seen it (your own draw from the stock).
+  const flipKey = `${room.game.gameNo}:${done}`;
+  const flips = (l?.type === 'swap' || (l?.type === 'discard' && l.seat !== room.game.seat)) && flipKey !== dutchFlipShown && !reducedMotion();
+  if (flips) dutchFlipShown = flipKey;
+  const held = `data-fly="dheld-${v.turns}" data-fly-src="${v.drawnFrom === 'discard' ? '#dutch-take' : '#dutch-draw'}"`;
+  return { slotKey, top, held, flips };
 }
 
 function renderDutch(v, myTurn, watching) {
   const me = room.game.seat;
-  const key = `${room.game.gameNo}:${v.turn}:${v.phase}:${v.power}`;
-  if (key !== dutchPick.key) Object.assign(dutchPick, { mine: null, theirs: null, key });
   const acting = myTurn && !v.over;
-  const peekOther = acting && v.phase === 'power' && v.power === 'other';
-  const trading = acting && v.phase === 'power' && v.power === 'swap';
-  const mineClickable = acting && (v.phase === 'hold' || (v.phase === 'power' && (v.power === 'own' || v.power === 'swap')));
+  const mineClickable = acting && v.phase === 'hold';
+  const fly = dutchFly(v);
+  // At the end, the board being shown turns its cards face up once.
+  const revealKey = `${room.game.gameNo}:${v.revealing}`;
+  const flipSeat = v.revealing !== null && v.revealing !== undefined && revealKey !== dutchFlipShown && !reducedMotion() ? v.revealing : null;
+  if (flipSeat !== null) dutchFlipShown = revealKey;
 
   $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
-    const can = peekOther || (trading && seat !== v.dutch);
-    const grid = `<span class="dutch-mini">${v.grids[seat].map((card, slot) => dutchSlotHTML(seat, slot, card, { small: true, can, picked: dutchPick.theirs?.seat === seat && dutchPick.theirs.slot === slot })).join('')}</span>`;
-    const tag = v.dutch === seat ? '<b class="dutch-tag">Dutch!</b>' : v.totals ? `<b>${v.totals[seat]} pts</b>` : '';
-    return playerChip(seat, `${grid}${tag}`);
+    const grid = `<span class="dutch-mini">${v.grids[seat].map((card, slot) => dutchSlotHTML(seat, slot, card, { small: true, attrs: fly.slotKey(seat, slot), flip: flipSeat === seat })).join('')}</span>`;
+    // Every seat keeps a line for its tag, so seats stay the same size whatever is in them.
+    const tag = `<b class="dutch-tag">${v.totals?.[seat] != null ? `${v.totals[seat]} pts` : v.dutch === seat ? 'Dutch!' : ''}</b>`;
+    const chip = playerChip(seat, `${grid}${tag}`);
+    return v.revealing === seat ? chip.replace('class="seat ', 'class="seat dutch-revealing ') : chip;
   });
 
   const drawnCard = v.drawn ? cardHTML(v.drawn) : v.holding ? backHTML('blue') : '';
+  const topCard = v.top ? cardHTML(v.top, { attrs: fly.top, cls: fly.flips ? 'dutch-flip' : '' }) : '<span class="card empty-pile" aria-hidden="true"></span>';
   $('#center').innerHTML = `<div class="piles">
       <button type="button" class="pile" id="dutch-draw" ${acting && v.phase === 'draw' && v.stock ? '' : 'disabled'} aria-label="Draw from the stock. ${v.stock} left">${backHTML('blue', v.stock)}<span>Draw</span></button>
-      <button type="button" class="pile" id="dutch-take" ${acting && v.phase === 'draw' && v.top ? '' : 'disabled'} aria-label="${v.top ? `Take the ${cardLabel(v.top)}` : 'The discard pile is empty'}">${v.top ? cardHTML(v.top) : '<span class="card empty-pile" aria-hidden="true"></span>'}<span>Discard${v.top ? ` · ${dutchValue(v.top)}` : ''}</span></button>
-      ${v.holding ? `<div class="pile dutch-held">${drawnCard}<span>${room.seats[v.turn] ? (v.turn === me ? 'You drew' : `${esc(seatName(v.turn))} drew`) : ''}${v.drawn ? ` · ${dutchValue(v.drawn)}` : ''}</span></div>` : ''}
+      <button type="button" class="pile" id="dutch-take" ${acting && v.phase === 'draw' && v.top ? '' : 'disabled'} aria-label="${v.top ? `Take the ${cardLabel(v.top)}` : 'The discard pile is empty'}">${topCard}<span>Discard${v.top ? ` · ${dutchValue(v.top)}` : ''}</span></button>
+      ${v.holding ? `<div class="pile dutch-held"><span class="dutch-held-card" ${fly.held}>${drawnCard}</span><span>${room.seats[v.turn] ? (v.turn === me ? 'You drew' : `${esc(seatName(v.turn))} drew`) : ''}${v.drawn ? ` · ${dutchValue(v.drawn)}` : ''}</span></div>` : ''}
     </div>`;
 
   if (watching && !v.over) $('#hand').innerHTML = `<div class="dutch-watch"><p class="hint">You’re watching this game. You’ll get a seat in the next one.</p></div>`;
-  else $('#hand').innerHTML = `<div class="dutch-grid">${(v.grids[me] || []).map((card, slot) => dutchSlotHTML(me, slot, card, { can: mineClickable, picked: dutchPick.mine === slot })).join('')}</div>`;
+  else {
+    const mine = v.totals?.[me] != null ? `<p class="dutch-total">${v.totals[me]} pts</p>` : '';
+    $('#hand').innerHTML = `<div class="dutch-grid ${v.revealing === me ? 'dutch-revealing' : ''}">${(v.grids[me] || []).map((card, slot) => dutchSlotHTML(me, slot, card, { can: mineClickable, attrs: fly.slotKey(me, slot), flip: flipSeat === me })).join('')}</div>${mine}`;
+  }
 
   const name = seat => seatName(seat);
-  const whose = (seat, target) => (target === me ? 'your' : target === seat ? 'their own' : `${seatName(target)}’s`);
   const spot = slot => `${slot < 2 ? 'top' : 'bottom'} ${slot % 2 ? 'right' : 'left'}`;
   const l = v.last;
   const lastText = !l ? '' : {
@@ -1591,37 +1615,26 @@ function renderDutch(v, myTurn, watching) {
     take: () => `${name(l.seat)} took the ${cardLabel(l.card)}.`,
     swap: () => `${name(l.seat)} swapped a card into the ${spot(l.slot)} and threw away the ${cardLabel(l.card)}.`,
     discard: () => `${name(l.seat)} discarded the ${cardLabel(l.card)}.`,
-    peek: () => `${name(l.seat)} looked at ${whose(l.seat, l.target)} ${spot(l.slot)} card.`,
-    trade: () => `${name(l.seat)} swapped ${l.seat === me ? 'your' : 'their'} ${spot(l.slot)} card with ${whose(l.seat, l.target)} ${spot(l.theirSlot)} card.`,
-    skip: () => `${name(l.seat)} didn’t use the power.`,
     dutch: () => `${name(l.seat)} called Dutch! Everyone else gets one more turn.`
   }[l.type]?.() || '';
 
   clearInterval(dutchTimer);
   const buttons = [];
-  if (v.over) setPrompt(`Cards up! ${lastText}`.trim());
+  if (v.over) setPrompt('Cards up!');
+  else if (v.phase === 'reveal') setPrompt(v.revealing === null ? 'Cards up! Here’s everyone’s board…' : `${v.revealing === me ? 'Your' : `${esc(seatName(v.revealing))}’s`} board: <b>${v.totals[v.revealing]}</b> ${v.totals[v.revealing] === 1 ? 'point' : 'points'}.`);
   else if (v.phase === 'memorize') {
     const ends = Date.now() + v.memorizeMs;
     const tick = () => { const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000)); const el = $('#dutch-count'); if (el) el.textContent = left; };
     setPrompt(watching ? 'Everyone is memorizing their bottom two cards…' : 'Memorize your bottom two cards. They flip back over in');
     if (!watching) buttons.push('<span class="countdown" id="dutch-count"></span>');
     queueMicrotask(() => { tick(); dutchTimer = setInterval(tick, 250); });
-  } else if (v.phase === 'peek') {
-    setPrompt(v.peek.seat === me ? `That’s ${whose(me, v.peek.target)} ${spot(v.peek.slot)} card. Remember it.` : lastText);
   } else if (acting && v.phase === 'draw') {
     setPrompt(`${lastText} Your turn: draw from the stock or take the discard.${v.canDutch ? ' Or call Dutch if you think you’re lowest.' : ''}`.trim());
     if (v.canDutch) buttons.push('<button type="button" class="button primary dutch-call" id="dutch-call">Dutch!</button>');
   } else if (acting && v.phase === 'hold') {
     setPrompt(v.drawnFrom === 'discard' ? 'Tap one of your cards to swap it out.' : `Tap one of your cards to swap it out, or discard the ${cardLabel(v.drawn)}.`);
-    if (v.drawnFrom === 'stock') {
-      const power = { 7: 'own', 8: 'own', 9: 'other', 10: 'other', 11: 'swap', 12: 'swap' }[rankOf(v.drawn)];
-      buttons.push(`<button type="button" class="button ghost" id="dutch-discard">Discard${power ? ` and ${power === 'swap' ? 'swap' : 'peek'}` : ''}</button>`);
-    }
-  } else if (acting && v.phase === 'power') {
-    const steps = { own: 'Tap one of your cards to look at it.', other: 'Tap someone else’s card to look at it.', swap: dutchPick.mine === null ? 'Tap one of your cards, then someone else’s card to swap them.' : 'Now tap someone else’s card to swap with it.' };
-    setPrompt(`${DUTCH_POWER[v.power]}. ${steps[v.power]}`);
-    buttons.push('<button type="button" class="button ghost" id="dutch-skip">Skip</button>');
-  }
+    if (v.drawnFrom === 'stock') buttons.push('<button type="button" class="button ghost" id="dutch-discard">Discard</button>');
+  } else if (lastText) setPrompt(lastText);
   $('#actions').innerHTML = buttons.join('');
   $('#hand').classList.toggle('my-turn', mineClickable);
   $('#score-strip').innerHTML = `<p>Lowest wins · K 0 · A 1 · J Q 10${v.dutch != null && !v.over ? ` <b>${esc(seatName(v.dutch))} called Dutch.</b>` : ''}</p>`;
@@ -1630,21 +1643,7 @@ function renderDutch(v, myTurn, watching) {
 function dutchSlotClick(event) {
   const button = event.target.closest('[data-dslot]');
   if (!button || room?.game?.id !== 'dutch') return;
-  const v = room.game.view;
-  const seat = Number(button.dataset.dseat), slot = Number(button.dataset.dslot);
-  const mine = seat === room.game.seat;
-  if (v.phase === 'hold' && mine) return act({ type: 'swap', slot });
-  if (v.phase === 'power' && v.power !== 'swap') return act({ type: 'peek', target: seat, slot });
-  if (v.phase === 'power' && v.power === 'swap') {
-    if (mine) dutchPick.mine = dutchPick.mine === slot ? null : slot;
-    else dutchPick.theirs = dutchPick.theirs?.seat === seat && dutchPick.theirs.slot === slot ? null : { seat, slot };
-    if (dutchPick.mine !== null && dutchPick.theirs) {
-      const { mine: mySlot, theirs } = dutchPick;
-      Object.assign(dutchPick, { mine: null, theirs: null });
-      return act({ type: 'trade', slot: mySlot, target: theirs.seat, theirSlot: theirs.slot });
-    }
-    renderTable();
-  }
+  if (room.game.view.phase === 'hold') act({ type: 'swap', slot: Number(button.dataset.dslot) });
 }
 $('#hand').addEventListener('click', dutchSlotClick);
 $('#opponents').addEventListener('click', dutchSlotClick);
@@ -1655,7 +1654,6 @@ $('#center').addEventListener('click', event => {
 $('#actions').addEventListener('click', event => {
   if (event.target.closest('#dutch-call')) act({ type: 'dutch' });
   if (event.target.closest('#dutch-discard')) act({ type: 'discard' });
-  if (event.target.closest('#dutch-skip')) act({ type: 'skip' });
 });
 
 const teamName = t => `${room.seats[t].name} & ${room.seats[t + 2].name}`;

@@ -869,7 +869,26 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 .dutch-mini .card.small .corner{top:1px;left:2px;font-size:8px}
 .dutch-mini .card.small .pip{font-size:10px}
 .dutch-mini button.dutch-slot .card{box-shadow:0 0 0 2px var(--gold)}
-.dutch-tag{color:var(--gold)}
+.dutch-tag{display:block;min-height:1.2em;color:var(--gold)}
+/* Other players' seats in Dutch are all one size, whatever their names, wherever they sit around the table. */
+#table #opponents .seat:has(.dutch-mini){width:92px;min-width:0;max-width:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;justify-items:center;row-gap:2px;padding:6px 4px 4px;border-radius:16px;text-align:center}
+#table #opponents .seat:has(.dutch-mini) .avatar{grid-row:auto;width:28px;height:28px;font-size:1rem}
+#table #opponents .seat:has(.dutch-mini) .seat-name{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.74rem}
+#table #opponents .seat:has(.dutch-mini) .seat-name small{display:none}
+#table #opponents .seat:has(.dutch-mini) .seat-info{display:grid;justify-items:center;font-size:.66rem;line-height:1.2}
+#table #opponents .seat:has(.dutch-mini) .dutch-mini{margin:2px 0 0}
+@media(max-width:680px){#table #opponents .seat:has(.dutch-mini){width:72px}}
+/* The end: the board being shown glows while its cards turn over. */
+.seat.dutch-revealing,.dutch-grid.dutch-revealing{border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f55,0 0 26px #ffd23f66}
+.dutch-grid.dutch-revealing{border:2px solid var(--gold);border-radius:14px;padding:6px}
+.dutch-total{margin:4px 0 0;text-align:center;font-weight:800;color:var(--gold)}
+/* A card turning face up: it squashes to an edge showing its back, then opens showing its face.
+   scale is its own property, so it runs alongside a flight across the table. */
+.card.dutch-flip{animation:dutch-flip .5s ease-in-out both}
+.card.dutch-flip::after{content:"";position:absolute;inset:0;border-radius:inherit;background:repeating-linear-gradient(45deg,#2b4f9e 0 4px,#1d3a7a 4px 8px);border:2px solid #fff;animation:dutch-back .5s step-end both}
+@keyframes dutch-flip{0%{scale:1 1}50%{scale:0 1}100%{scale:1 1}}
+@keyframes dutch-back{0%{opacity:1}50%{opacity:0}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.card.dutch-flip,.card.dutch-flip::after{animation:none}.card.dutch-flip::after{display:none}}
 .dutch-held{opacity:.95}
 .card.empty-pile{background:#0003;border:2px dashed #ffffff40;box-shadow:none}
 .dutch-call{background:var(--gold);color:#241b00}

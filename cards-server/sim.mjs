@@ -78,6 +78,11 @@ console.log('chunk start ok');
   d.apply(s, 1, { type: 'draw' }); d.apply(s, 1, { type: 'swap', slot: 0 });
   if (s.over) throw new Error('dutch ended too early');
   d.apply(s, 2, { type: 'take' }); d.apply(s, 2, { type: 'swap', slot: 1 });
+  // Then every board turns face up one at a time, caller first, before the result.
+  if (s.over || s.phase !== 'reveal' || s.revealOrder[0] !== 0) throw new Error('dutch should reveal the boards before ending');
+  const shownAt = [];
+  while (!s.over) { d.advance(s); if (!s.over) shownAt.push(d.view(s, 1).grids.map(g => Boolean(g[0])).filter(Boolean).length + ':' + s.pause.ms); }
+  if (shownAt.join() !== '1:3000,2:3000,3:4000' || d.view(s, 1).totals.some(t => t === null)) throw new Error(`dutch reveal steps ${shownAt}`);
   if (!s.over || s.result.stats[0].calledDutch !== true) throw new Error('dutch should end after one more turn each');
   console.log('dutch rules ok');
 }

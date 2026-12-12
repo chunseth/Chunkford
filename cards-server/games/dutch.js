@@ -4,23 +4,20 @@ import { makeDeck, shuffle, rank } from '../deck.js';
 // Kings are 0, aces 1, 2–10 face value, jacks and queens 10.
 // Slots 0 and 1 are the top row, 2 and 3 the bottom row. You see your bottom two once at the start.
 // On your turn draw from the stock or take the top discard, then swap it into your grid or (stock only) discard it.
-// Discarding a card you just drew uses its power: 7–8 look at one of your cards, 9–10 look at someone else's,
-// J–Q swap one of yours with someone else's without looking. Call Dutch instead of drawing and everyone else gets one more turn.
+// Cards have no powers: after the opening look you only learn a card by swapping it out.
+// Call Dutch instead of drawing and everyone else gets one more turn.
 const SLOTS = 4;
 const MEMORIZE_MS = 8000;
-const PEEK_MS = 3000;
 const MAX_LAPS = 15;
+// At the end every board turns face up one player at a time, then the last stays up a little longer.
+const REVEAL_MS = 3000;
+const LAST_REVEAL_MS = 4000;
 const UNKNOWN = 75 / 13; // the average card value, for bots guessing at cards they haven't seen
 
 export const value = card => {
   const r = rank(card);
   return r === 13 ? 0 : r === 14 ? 1 : r >= 11 ? 10 : r;
 };
-const powerOf = card => {
-  const r = rank(card);
-  return r === 7 || r === 8 ? 'own' : r === 9 || r === 10 ? 'other' : r === 11 || r === 12 ? 'swap' : null;
-};
-
 function refill(state) {
   if (state.stock.length || state.discard.length < 2) return;
   const top = state.discard.pop();
@@ -32,15 +29,25 @@ function endTurn(state) {
   state.phase = 'draw';
   state.drawn = null;
   state.drawnFrom = null;
-  state.power = null;
-  state.peek = null;
   state.turns += 1;
   state.turn = (state.turn + 1) % state.n;
   if (state.dutch !== null && state.turn === state.dutch) return finish(state, 'dutch');
   if (state.dutch === null && state.turns >= state.n * MAX_LAPS) return finish(state, 'laps');
 }
 
+// The game is decided: show each board in turn, starting with whoever called Dutch, then score.
 function finish(state, how) {
+  const first = state.dutch ?? state.turn;
+  state.phase = 'reveal';
+  state.how = how;
+  state.turn = null;
+  state.revealOrder = Array.from({ length: state.n }, (_, i) => (first + i) % state.n);
+  state.shown = 0;
+  state.pause = { ms: 600 };
+}
+
+function score(state) {
+  const how = state.how;
   state.over = true;
   state.phase = 'over';
   state.pause = null;
@@ -65,10 +72,6 @@ function finish(state, how) {
 // Who knows which card is where. known[viewer][seat][slot] is the card, or null if that viewer hasn't seen it.
 const forget = (state, seat, slot) => state.known.forEach(k => { k[seat][slot] = null; });
 
-function opponents(state, seat) {
-  return [...Array(state.n).keys()].filter(s => s !== seat);
-}
-
 export default {
   id: 'dutch',
   name: 'Dutch',
@@ -80,7 +83,7 @@ export default {
     const grids = Array.from({ length: n }, () => stock.splice(0, SLOTS));
     const known = Array.from({ length: n }, (_, viewer) => grids.map((_, seat) => Array.from({ length: SLOTS }, (_, slot) => (seat === viewer && slot >= 2 ? grids[seat][slot] : null))));
     const discard = [stock.pop()];
-    return { n, grids, stock, discard, known, turn: 0, turns: 0, phase: 'memorize', drawn: null, drawnFrom: null, power: null, peek: null,
+    return { n, grids, stock, discard, known, turn: 0, turns: 0, phase: 'memorize', drawn: null, drawnFrom: null,
       dutch: null, over: false, pause: { ms: MEMORIZE_MS }, last: null, log: [],
       stats: Array.from({ length: n }, () => ({})) };
   },
@@ -98,17 +101,6 @@ export default {
     if (state.phase === 'hold') {
       const list = slots.map(slot => ({ type: 'swap', slot }));
       if (state.drawnFrom === 'stock') list.push({ type: 'discard' });
-      return list;
-    }
-    if (state.phase === 'power') {
-      const list = [{ type: 'skip' }];
-      if (state.power === 'own') list.push(...slots.map(slot => ({ type: 'peek', target: seat, slot })));
-      if (state.power === 'other') for (const target of opponents(state, seat)) list.push(...slots.map(slot => ({ type: 'peek', target, slot })));
-      if (state.power === 'swap') {
-        for (const target of opponents(state, seat).filter(t => t !== state.dutch)) {
-          for (const slot of slots) list.push(...slots.map(theirSlot => ({ type: 'trade', slot, target, theirSlot })));
-        }
-      }
       return list;
     }
     return [];
@@ -164,62 +156,22 @@ export default {
         state.drawn = null;
         state.last = { seat, type: 'discard', card };
         state.log.push(state.last);
-        const power = powerOf(card);
-        if (!power) return endTurn(state);
-        state.phase = 'power';
-        state.power = power;
-        return;
+        return endTurn(state);
       }
       throw new Error('Swap it into your grid or discard it.');
     }
 
-    if (state.phase === 'power') {
-      if (type === 'skip') {
-        state.last = { seat, type: 'skip', power: state.power };
-        return endTurn(state);
-      }
-      if (type === 'peek') {
-        const target = Number(action.target);
-        if (!slotOk(action.slot) || !(target >= 0 && target < state.n)) throw new Error('Pick a card to look at.');
-        if (state.power === 'own' && target !== seat) throw new Error('A 7 or 8 lets you look at one of your own cards.');
-        if (state.power === 'other' && target === seat) throw new Error('A 9 or 10 lets you look at someone else’s card.');
-        if (state.power === 'swap') throw new Error('A jack or queen swaps cards. It doesn’t peek.');
-        const card = state.grids[target][action.slot];
-        state.known[seat][target][action.slot] = card;
-        state.peek = { seat, target, slot: action.slot, card };
-        state.last = { seat, type: 'peek', target, slot: action.slot };
-        state.log.push(state.last);
-        state.phase = 'peek';
-        state.pause = { ms: PEEK_MS };
-        return;
-      }
-      if (type === 'trade') {
-        if (state.power !== 'swap') throw new Error('Only a jack or queen lets you swap.');
-        const target = Number(action.target);
-        if (!slotOk(action.slot) || !slotOk(action.theirSlot) || !(target >= 0 && target < state.n) || target === seat) throw new Error('Pick one of your cards and one of someone else’s.');
-        if (target === state.dutch) throw new Error('Cards of the player who called Dutch are locked.');
-        const mine = state.grids[seat][action.slot];
-        state.grids[seat][action.slot] = state.grids[target][action.theirSlot];
-        state.grids[target][action.theirSlot] = mine;
-        // What anyone knew about those two cards moves with them.
-        for (const k of state.known) [k[seat][action.slot], k[target][action.theirSlot]] = [k[target][action.theirSlot], k[seat][action.slot]];
-        state.last = { seat, type: 'trade', slot: action.slot, target, theirSlot: action.theirSlot };
-        state.log.push(state.last);
-        return endTurn(state);
-      }
-      throw new Error('Use the card’s power or skip it.');
-    }
     throw new Error('Unknown move.');
   },
 
-  // After the memorize time at the start, or after a peeked card has been shown.
+  // After the memorize time at the start.
   advance(state) {
     state.pause = null;
-    if (state.phase === 'memorize') {
-      state.phase = 'draw';
-      return;
-    }
-    if (state.phase === 'peek') endTurn(state);
+    if (state.phase === 'memorize') state.phase = 'draw';
+    else if (state.phase === 'reveal' && state.shown < state.n) {
+      state.shown += 1;
+      state.pause = { ms: state.shown < state.n ? REVEAL_MS : LAST_REVEAL_MS };
+    } else if (state.phase === 'reveal') score(state);
   },
 
   botAction(state, seat) {
@@ -243,52 +195,22 @@ export default {
       if (state.drawnFrom === 'discard' || v < est(worst) - 0.5) return { type: 'swap', slot: worst };
       return { type: 'discard' };
     }
-    if (state.phase === 'power') {
-      if (state.power === 'own') {
-        const slot = mine.findIndex(c => !c);
-        return slot >= 0 ? { type: 'peek', target: seat, slot } : { type: 'skip' };
-      }
-      if (state.power === 'other') {
-        const spots = opponents(state, seat).flatMap(target => [0, 1, 2, 3].filter(slot => !state.known[seat][target][slot]).map(slot => ({ target, slot })));
-        if (!spots.length) return { type: 'skip' };
-        const pick = spots[Math.floor(Math.random() * spots.length)];
-        return { type: 'peek', ...pick };
-      }
-      if (state.power === 'swap') {
-        const targets = opponents(state, seat).filter(t => t !== state.dutch);
-        const myWorst = mine[worst] ? value(mine[worst]) : null;
-        if (myWorst === null || !targets.length) return { type: 'skip' };
-        let best = null;
-        for (const target of targets) {
-          for (let theirSlot = 0; theirSlot < SLOTS; theirSlot++) {
-            const seen = state.known[seat][target][theirSlot];
-            if (seen && value(seen) <= myWorst - 3 && (!best || value(seen) < best.v)) best = { target, theirSlot, v: value(seen) };
-          }
-        }
-        if (!best && myWorst >= 9) {
-          const target = targets[Math.floor(Math.random() * targets.length)];
-          const blind = [0, 1, 2, 3].filter(s => !state.known[seat][target][s]);
-          if (blind.length) best = { target, theirSlot: blind[Math.floor(Math.random() * blind.length)] };
-        }
-        return best ? { type: 'trade', slot: worst, target: best.target, theirSlot: best.theirSlot } : { type: 'skip' };
-      }
-    }
-    return { type: 'skip' };
+    return null;
   },
 
   view(state, seat) {
     const me = seat >= 0;
-    // Face up: every card once the game is over, your bottom row while memorizing, and the card you peeked at.
+    // Face up: every card once the game is over, each revealed board at the end, and your bottom row while memorizing.
+    const revealed = state.phase === 'reveal' ? state.revealOrder.slice(0, state.shown) : [];
     const grids = state.grids.map((grid, s) => grid.map((card, slot) => {
-      if (state.over) return card;
+      if (state.over || revealed.includes(s)) return card;
       if (me && s === seat && slot >= 2 && state.phase === 'memorize') return card;
-      if (me && state.peek && state.peek.seat === seat && state.peek.target === s && state.peek.slot === slot) return card;
       return null;
     }));
     const holding = state.turn === seat || state.drawnFrom === 'discard';
     return {
       grids,
-      turn: state.over || state.phase === 'memorize' ? null : state.turn,
+      turn: state.over || state.phase === 'memorize' || state.phase === 'reveal' ? null : state.turn,
       phase: state.phase,
       memorizeMs: state.phase === 'memorize' ? Math.max(0, MEMORIZE_MS - (Date.now() - (state.pause?.at || Date.now()))) : 0,
       top: state.discard.at(-1) ?? null,
@@ -296,11 +218,13 @@ export default {
       drawn: state.drawn && holding ? state.drawn : null,
       holding: Boolean(state.drawn),
       drawnFrom: state.drawnFrom,
-      power: state.power,
-      peek: state.peek && { seat: state.peek.seat, target: state.peek.target, slot: state.peek.slot },
+      // Goes up by one every turn, so the page can tell one draw or swap from the next.
+      turns: state.turns,
       dutch: state.dutch,
       canDutch: me && state.turn === seat && state.phase === 'draw' && state.dutch === null && state.turns >= state.n && !state.pause,
-      totals: state.over ? state.totals : null,
+      // Each board's total once it's face up, and the board shown last while revealing.
+      totals: state.over ? state.totals : revealed.length ? state.grids.map((g, s) => (revealed.includes(s) ? g.reduce((t, c) => t + value(c), 0) : null)) : null,
+      revealing: revealed.length ? revealed[revealed.length - 1] : null,
       last: state.last,
       over: state.over
     };

@@ -117,8 +117,8 @@ export const RULES = {
       'Everyone gets four cards face down in a 2×2 grid. At the start you get a few seconds to look at your <b>bottom two</b>. Remember them, because they flip back over.',
       'Cards score: <b>King 0</b>, Ace 1, 2–10 face value, Jack and Queen 10.',
       'On your turn draw from the stock or take the top discard. Swap it with any card in your grid (the old card goes on the discard), or throw a card from the stock straight onto the discard.',
-      'Throw away a card you just drew to use its power: <b>7 or 8</b> look at one of your cards, <b>9 or 10</b> look at someone else’s, <b>Jack or Queen</b> swap one of yours with someone else’s without looking.',
-      'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn and the caller’s cards are locked. Then all cards flip and the lowest total wins.'
+      'Cards have no powers. After the opening look, the only way to learn a card is to swap it out.',
+      'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn. Then each player’s cards flip in turn and the lowest total wins.'
     ]
   },
   imposter: {
