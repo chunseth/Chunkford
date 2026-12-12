@@ -149,7 +149,7 @@ export const RULES = {
     name: 'Chuggle',
     goal: 'Score the most points over three rounds of word hunting.',
     steps: [
-      'Everyone gets the same 4×4 grid of letters and three minutes to find words in it.',
+      'Everyone gets the same 4×4 grid of letters and one minute to find words in it.',
       'A word is a chain of <b>touching</b> letters: side to side, up and down, or diagonal. Each letter can be used once per word. Q always comes as <b>Qu</b>, one tile.',
       '<b>Swipe</b> across the letters, or tap them one at a time and tap the last one again.',
       'Words need 3 letters and have to be in the word list. Your words stay secret until time runs out.',
