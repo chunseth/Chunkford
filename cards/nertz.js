@@ -176,6 +176,39 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, seatBac
     center.style.setProperty('--pw', `${w}px`);
     center.style.setProperty('--pg', `${gap}px`);
     center.classList.toggle('nz-tiny', w < 46);
+    spreadPiles(board, w);
+  }
+
+  // Two aces dropped at almost the same moment can land close together, and boards differ in shape
+  // from screen to screen. Keep every pile where it was put, unless it would cover an earlier pile:
+  // then slide it to the nearest open spot so no two piles overlap.
+  function spreadPiles(board, w) {
+    const W = board.clientWidth;
+    const H = board.clientHeight;
+    const h = w * 1.4;
+    const pad = 4;
+    const placed = [];
+    const hits = (x, y) => placed.some(p => Math.abs(p.x - x) < w + pad && Math.abs(p.y - y) < h + pad);
+    const fit = (x, y) => [Math.min(Math.max(x, 0), Math.max(0, W - w)), Math.min(Math.max(y, 0), Math.max(0, H - h))];
+    const piles = [...board.querySelectorAll('.nz-pile')].sort((a, b) => a.dataset.pile - b.dataset.pile);
+    for (const el of piles) {
+      const want = fit(parseFloat(el.style.getPropertyValue('--x')) * W - w / 2, parseFloat(el.style.getPropertyValue('--y')) * H - h / 2);
+      let spot = want;
+      if (hits(...want)) {
+        spot = null;
+        const step = Math.max(6, w / 3);
+        for (let r = step; r < W + H && !spot; r += step) {
+          for (let a = 0; a < 16; a++) {
+            const [x, y] = fit(want[0] + r * Math.cos(a * Math.PI / 8), want[1] + r * Math.sin(a * Math.PI / 8));
+            if (!hits(x, y)) { spot = [x, y]; break; }
+          }
+        }
+        spot ||= want;
+      }
+      placed.push({ x: spot[0], y: spot[1] });
+      el.style.left = `${spot[0]}px`;
+      el.style.top = `${spot[1]}px`;
+    }
   }
   addEventListener('resize', () => { if (room()?.game?.id === 'nertz') layout(); });
 
