@@ -888,6 +888,23 @@ function fly(el, key, dx, dy, scale, to, arriving) {
   anim.oncancel = done;
 }
 
+// A big hand (14 or more cards, or any hand too wide for the screen) splits into two overlapping rows,
+// so every card stays big enough to read and tap instead of scrolling sideways or squeezing thin.
+function splitHand() {
+  const hand = $('#hand');
+  hand.classList.remove('two-rows');
+  const cards = [...hand.children].filter(el => el.classList.contains('card'));
+  hand.style.setProperty('--n', Math.max(2, cards.length));
+  if (cards.length < 4 || (cards.length < 14 && hand.scrollWidth <= hand.clientWidth + 2)) return;
+  const top = Math.ceil(cards.length / 2);
+  const gap = document.createElement('span');
+  gap.className = 'hand-break';
+  gap.setAttribute('aria-hidden', 'true');
+  cards[top].before(gap);
+  hand.classList.add('two-rows');
+  hand.style.setProperty('--n', Math.max(2, top));
+}
+
 // Games that draw their own hand: Speed's cards and Tile Rummy's rack.
 const OWN_HAND = new Set(['speed', 'tile-rummy']);
 
@@ -962,7 +979,7 @@ function drawTable() {
     $('#hand').innerHTML = (v.hand || []).map(card => draw(card, { button: !watching, playable: myTurn && v.playable.includes(card), attrs: flyAttrs(card) })).join('');
     $('#hand').classList.toggle('my-turn', myTurn);
   }
-  $('#hand').style.setProperty('--n', Math.max(2, v.hand?.length || 0));
+  splitHand();
   const watched = watching ? room.seats[viewSeat()] : null;
   $('#hand').setAttribute('aria-label', watched ? `${watched.name}’s hand` : 'Your hand');
   $('#hand').classList.toggle('watched', watching);
