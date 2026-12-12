@@ -1230,7 +1230,7 @@ function renderSpeed(v, myTurn, watching) {
   };
   $('#center').innerHTML = `<div class="speed-board">
     <div class="speed-opp" aria-label="${esc(room.seats[opp].name)}: ${v.handSizes[opp]} in hand, ${v.stocks[opp]} in stock">
-      <div class="speed-stack-pile">${backHTML(oppBack, v.stocks[opp])}</div>
+      <div class="speed-stack-pile">${v.stocks[opp] ? backHTML(oppBack, v.stocks[opp]) : '<span class="card slot" aria-hidden="true"></span>'}</div>
       <div class="speed-opp-hand" id="speed-opp-hand">${oppHand}</div>
     </div>
     <div class="speed-table">${side(0)}${pile(0)}${pile(1)}${side(1)}</div>
