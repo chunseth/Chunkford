@@ -6,7 +6,7 @@ import { openWaiting, closeWaiting, waitingOpen } from './waiting/hub.js';
 import * as imposter from './imposter.js';
 import { renderChunkergories } from './chunkergories.js';
 import { createNertz } from './nertz.js';
-import { readSet, arrange, sortTiles, tileHTML } from './tiles.js';
+import { readSet, sortTiles, tileHTML, COLS, boardFrom, boardTable, boardLayout, boardRows, cloneBoard, dropTarget, dropTile, takeTile } from './tiles.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -840,7 +840,7 @@ function flySource(el, snap) {
 }
 function flyAfter(snap) {
   flyGame = `${room.game.gameNo}:${room.game.id}`;
-  if (!snap.size || reducedMotion()) return;
+  if (!snap.size || reducedMotion()) return trFlyFrom.clear();
   for (const el of $('#table').querySelectorAll('[data-fly]')) {
     const key = el.dataset.fly;
     if (flying.has(key)) { el.style.visibility = 'hidden'; continue; }
@@ -850,14 +850,16 @@ function flyAfter(snap) {
     const area = el.closest('#hand,#center,#actions,#opponents')?.id;
     // Something that stayed put in its part of the table doesn't move, even if the layout shifted a little.
     // Tiles on the board are the exception: rearranging a set slides them.
-    if (before && before.area === area && !(area === 'center' && el.dataset.tile)) continue;
-    const from = before?.rect || flySource(el, snap);
+    const dropped = trFlyFrom.get(key);
+    if (!dropped && before && before.area === area && !(area === 'center' && el.dataset.tile)) continue;
+    const from = dropped || before?.rect || flySource(el, snap);
     if (!from) continue;
     const dx = from.left + from.width / 2 - (to.left + to.width / 2);
     const dy = from.top + from.height / 2 - (to.top + to.height / 2);
     if (Math.hypot(dx, dy) < 3) continue;
-    fly(el, key, dx, dy, from.width / to.width, to, !before);
+    fly(el, key, dx, dy, from.width / to.width, to, !before && !dropped);
   }
+  trFlyFrom.clear();
 }
 function fly(el, key, dx, dy, scale, to, arriving) {
   const clone = el.cloneNode(true);
@@ -1200,46 +1202,58 @@ function playSpeed(button) {
 
 /* ---------- Tile Rummy ---------- */
 
-// While it's your turn you move tiles on a copy of the table; Done sends the whole table to be checked.
+// While it's your turn you move tiles on a copy of the board; Done sends the whole board to be checked.
+// The board is a grid (see tiles.js): sets stay where they're put, and only the sets that need room slide.
 let trWork = null;
-const trSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let trDrag = null; // { id, el, ghost, x0, y0, ox, oy, started, pointer }
+let trDragEnd = 0;
+const trFlyFrom = new Map(); // tile fly key -> rect it should glide from (where you let go of it)
 
 function trState(v) {
   const key = `${room.game.gameNo}:${v.moves}`;
-  if (!trWork || trWork.key !== key) trWork = { key, table: v.table.map(set => [...set]), rack: [...v.hand], sel: null };
+  if (!trWork || trWork.key !== key) trWork = { key, sets: boardFrom(v.table, v.layout), rack: [...v.hand], sel: null };
   return trWork;
 }
 
 function trSummary(v, w) {
+  const table = boardTable(w.sets);
   const before = new Set(v.table.flat());
-  const added = w.table.flat().filter(id => !before.has(id));
-  const bad = w.table.filter(set => !readSet(set)).length;
-  const fresh = w.table.filter(set => set.every(id => !before.has(id)) && readSet(set));
+  const added = table.flat().filter(id => !before.has(id));
+  const bad = table.filter(set => !readSet(set)).length;
+  const fresh = table.filter(set => set.every(id => !before.has(id)) && readSet(set));
   const value = fresh.reduce((sum, set) => sum + readSet(set).value, 0);
-  return { before, added, bad, value, changed: !trSame(w.table, v.table) };
+  return { before, added, bad, value, changed: added.length > 0 || !trSame(table.map(s => [...s].sort()).sort(), v.table.map(s => [...s].sort()).sort()) };
 }
+const trSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function renderTileRummy(v, myTurn, watching) {
   const me = viewSeat();
   const opened = v.opened[me];
   $('#opponents').innerHTML = seatOrder().map(seat => playerChip(seat, `${v.handSizes[seat]} tiles${v.opened[seat] ? '' : ' · not out yet'}`)).join('');
-  const w = myTurn ? trState(v) : { table: v.table, rack: v.hand || [], sel: null };
+  const w = myTurn ? trState(v) : { sets: boardFrom(v.table, v.layout), rack: v.hand || [], sel: null };
   const sum = trSummary(v, w);
   // Tiles new to the board fly in from the player who laid them down.
   const by = v.last?.type === 'play' ? v.last.seat : null;
   const src = by === null || by === me ? '' : `seat:${by}`;
-  const tile = (id, where) => tileHTML(id, { button: myTurn, selected: w.sel === id, where }).replace('data-fly=', `${src ? `data-fly-src="${src}" ` : ''}data-fly=`);
-  const sets = w.table.map((set, i) => {
-    const read = readSet(set);
+  const lifted = id => (trDrag?.started && trDrag.id === id ? ' tr-lifted' : '');
+  const tile = id => tileHTML(id, { button: myTurn, selected: w.sel === id, where: 'set' })
+    .replace('class="ntile', `class="ntile${lifted(id)}`)
+    .replace('data-fly=', `${src ? `data-fly-src="${src}" ` : ''}data-fly=`);
+  const sets = w.sets.map((s, i) => {
+    const read = readSet(s.tiles);
     const label = read ? `${read.kind === 'run' ? 'Run' : 'Group'} worth ${read.value}` : 'Not a valid set yet';
-    return `<div class="tr-set ${read ? '' : 'bad'}" data-set="${i}" role="group" aria-label="${label}">${(read ? read.tiles : set).map(id => tile(id, 'set')).join('')}</div>`;
+    return `<div class="tr-set ${read ? '' : 'bad'}" data-set="${i}" role="group" aria-label="${label}" style="--r:${s.row};--c:${s.col};--len:${s.tiles.length}">${s.tiles.map(tile).join('')}</div>`;
   }).join('');
-  const empty = !w.table.length && !myTurn ? '<p class="pile-note">No sets on the table yet.</p>' : '';
+  const rows = Math.max(boardRows(w.sets) + (myTurn ? 2 : 1), 4);
+  const empty = !w.sets.length && !myTurn ? '<p class="pile-note">No sets on the table yet.</p>' : '';
   $('#center').innerHTML = `<div class="tr-board">
-    <div class="tr-sets">${sets}${empty}${myTurn ? `<button type="button" class="tr-set tr-new" data-set="new">${w.sel ? 'Start a new set here' : '+ New set'}</button>` : ''}</div>
+    <div class="tr-scroll"><div class="tr-grid ${myTurn ? 'live' : ''}" id="tr-grid" style="--rows:${rows}" data-rows="${rows}">${sets}${empty}</div></div>
     <div class="tr-pool" id="tr-pool" aria-label="${v.stock} tiles left in the pool"><span class="ntile back" aria-hidden="true"></span><span>${v.stock} left</span></div>
   </div>`;
-  $('#hand').innerHTML = sortTiles(w.rack).map(id => tileHTML(id, { button: myTurn, selected: w.sel === id, where: 'rack' }).replace('data-fly=', 'data-fly-src="#tr-pool" data-fly=')).join('')
+  trFill();
+  $('#hand').innerHTML = sortTiles(w.rack).map(id => tileHTML(id, { button: myTurn, selected: w.sel === id, where: 'rack' })
+    .replace('class="ntile', `class="ntile${lifted(id)}`)
+    .replace('data-fly=', 'data-fly-src="#tr-pool" data-fly=')).join('')
     || '<p class="hint">Rack empty</p>';
   $('#hand').classList.toggle('my-turn', myTurn);
   const buttons = [];
@@ -1250,10 +1264,10 @@ function renderTileRummy(v, myTurn, watching) {
       buttons.push('<button type="button" class="button ghost" id="tr-reset">Undo all</button>');
     } else buttons.push(`<button type="button" class="button ghost" id="tr-draw">${v.stock ? 'Draw a tile' : 'Pass'}</button>`);
     const first = opened ? '' : ` First play: new sets from your rack worth ${v.firstMeld}+ (yours: ${sum.value}).`;
-    setPrompt(w.sel ? 'Tap a set to add the tile, or New set to start one.'
+    setPrompt(w.sel ? 'Tap a spot on the board to put the tile there.'
       : sum.bad ? `Sets outlined in red aren’t runs or groups yet.${first}`
       : sum.changed ? `Press Done to play ${sum.added.length} tile${sum.added.length === 1 ? '' : 's'}.${first}`
-      : `Your turn: tap a tile, then where it goes. Or ${v.stock ? 'draw' : 'pass'}.${first}`);
+      : `Your turn: drag tiles onto the board. Or ${v.stock ? 'draw' : 'pass'}.${first}`);
   } else if (v.last) {
     const l = v.last;
     setPrompt(`${seatName(l.seat)} ${l.type === 'play' ? `played ${l.tiles.length} tile${l.tiles.length === 1 ? '' : 's'}` : l.type === 'draw' ? 'drew a tile' : 'passed'}.${v.turn != null && !v.over ? ` ${seatName(v.turn) === 'You' ? 'Your' : `${seatName(v.turn)}’s`} turn.` : ''}`);
@@ -1263,52 +1277,171 @@ function renderTileRummy(v, myTurn, watching) {
   if (watching) $('#score-strip').innerHTML = `<p>${v.stock} tiles in the pool</p>`;
 }
 
-function trWhere(w, id) {
-  if (w.rack.includes(id)) return 'rack';
-  return w.table.findIndex(set => set.includes(id));
+// The grid gets at least enough rows to fill the space it has, so there's always felt to drop on.
+function trFill() {
+  const grid = $('#tr-grid');
+  const scroll = grid?.parentElement;
+  if (!grid || !scroll.clientHeight) return;
+  const rowH = grid.offsetHeight / Number(grid.dataset.rows);
+  const need = Math.floor((scroll.clientHeight - 8) / rowH);
+  if (need > Number(grid.dataset.rows)) { grid.dataset.rows = need; grid.style.setProperty('--rows', need); }
+}
+addEventListener('resize', () => { if (room?.game?.id === 'tile-rummy') trFill(); });
+
+// Where a point on screen is on the grid: the row, and the column in cells (fractional).
+function trCell(x, y) {
+  const grid = $('#tr-grid');
+  if (!grid) return null;
+  const r = grid.getBoundingClientRect();
+  const rows = Number(grid.dataset.rows);
+  const cell = r.width / COLS;
+  const rowH = r.height / rows;
+  if (x < r.left - cell * 0.5 || x > r.right + cell * 0.5 || y < r.top - rowH * 0.5 || y > r.bottom + rowH) return null;
+  return { row: Math.max(0, Math.min(rows, Math.floor((y - r.top) / rowH))), x: Math.max(0, Math.min(COLS - 0.01, (x - r.left) / cell)) };
 }
 
+// Moves a tile to the rack or a spot on the board. Returns false (and says why) if that move isn't allowed.
 function trMove(v, w, id, dest) {
   const before = new Set(v.table.flat());
   const opened = v.opened[room.game.seat];
-  const target = dest === 'rack' || dest === 'new' ? dest : w.table[Number(dest)];
-  if (dest === 'rack' && !v.hand.includes(id)) return status('Tiles from the table have to stay on the table.', 'error');
-  if (!opened && Array.isArray(target) && target.some(t => before.has(t))) return status('On your first play, build new sets from your own rack.', 'error');
-  const from = trWhere(w, id);
-  if (from === 'rack') w.rack.splice(w.rack.indexOf(id), 1);
-  else w.table[from].splice(w.table[from].indexOf(id), 1);
-  if (dest === 'rack') w.rack.push(id);
-  else if (dest === 'new') w.table.push([id]);
-  else target.splice(target.length, 0, id);
-  w.table = w.table.filter(set => set.length).map(arrange);
+  if (dest === 'rack') {
+    if (!v.hand.includes(id)) { status('Tiles from the table have to stay on the table.', 'error'); return false; }
+    if (w.rack.includes(id)) return false;
+    takeTile(w.sets, id);
+    w.rack.push(id);
+  } else {
+    if (!opened && before.has(id)) { status('On your first play, build new sets from your own rack.', 'error'); return false; }
+    const trial = cloneBoard(w.sets);
+    takeTile(trial, id);
+    const target = dropTarget(trial, dest.row, dest.x);
+    if (!opened && target?.set.tiles.some(t => before.has(t))) { status('On your first play, build new sets from your own rack.', 'error'); return false; }
+    dropTile(trial, id, dest.row, dest.x);
+    w.sets = trial;
+    if (w.rack.includes(id)) w.rack.splice(w.rack.indexOf(id), 1);
+  }
   w.sel = null;
   status('');
-  renderTable();
+  return true;
 }
 
+function trMyTurn() {
+  const v = room?.game?.view;
+  return room?.game?.id === 'tile-rummy' && v && v.turn === room.game.seat && !v.over;
+}
+
+// Taps still work: tap a tile, then a spot on the board (or the rack to take it back).
 function trTap(event) {
   if (room?.game?.id !== 'tile-rummy') return false;
+  if (performance.now() - trDragEnd < 400) return true; // the click that ends a drag
+  if (!trMyTurn()) return false;
   const v = room.game.view;
-  if (v.turn !== room.game.seat || v.over) return false;
   const tile = event.target.closest('[data-tile]');
-  const set = event.target.closest('[data-set]');
   const inRack = event.currentTarget.id === 'hand';
-  if (!tile && !set && !inRack) return false;
   const w = trState(v);
   const id = tile?.dataset.tile;
   if (w.sel && id === w.sel) { w.sel = null; renderTable(); return true; }
   if (w.sel) {
-    const from = trWhere(w, w.sel);
-    if (set && String(from) !== set.dataset.set) { trMove(v, w, w.sel, set.dataset.set); return true; }
-    if (inRack && from !== 'rack') { trMove(v, w, w.sel, 'rack'); return true; }
+    if (inRack) { if (trMove(v, w, w.sel, 'rack')) renderTable(); return true; }
+    const at = trCell(event.clientX, event.clientY);
+    if (at) { if (trMove(v, w, w.sel, at)) renderTable(); return true; }
   }
-  if (!id) return true;
+  if (!id) return Boolean(event.target.closest('#tr-grid'));
   if (!v.opened[room.game.seat] && new Set(v.table.flat()).has(id)) { status('On your first play, build new sets from your own rack.', 'error'); return true; }
   w.sel = id;
   status('');
   renderTable();
   return true;
 }
+
+/* Dragging tiles. The tile follows your finger; where you let go is where it lands. */
+function trDown(event) {
+  if (!trMyTurn() || trDrag || event.button > 0) return;
+  const el = event.target.closest('button[data-tile]');
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  trDrag = { id: el.dataset.tile, x0: event.clientX, y0: event.clientY, ox: event.clientX - r.left, oy: event.clientY - r.top, w: r.width, h: r.height, started: false, pointer: event.pointerId };
+}
+
+function trMoveEvent(event) {
+  const d = trDrag;
+  if (!d || event.pointerId !== d.pointer) return;
+  const dx = event.clientX - d.x0;
+  const dy = event.clientY - d.y0;
+  if (!d.started) {
+    if (Math.hypot(dx, dy) < 4) return;
+    const el = document.querySelector(`#table [data-tile="${CSS.escape(d.id)}"]`);
+    if (!el) { trDrag = null; return; }
+    const ghost = el.cloneNode(true);
+    ghost.classList.add('tr-ghost');
+    ghost.classList.remove('selected');
+    ghost.style.setProperty('--tw', `${d.w}px`);
+    ghost.style.left = `${d.x0 - d.ox}px`;
+    ghost.style.top = `${d.y0 - d.oy}px`;
+    document.body.append(ghost);
+    el.classList.add('tr-lifted');
+    d.ghost = ghost;
+    d.started = true;
+    trWork && (trWork.sel = null);
+    document.querySelectorAll('#table .ntile.selected').forEach(t => t.classList.remove('selected'));
+  }
+  event.preventDefault();
+  d.ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.08)`;
+  d.x = event.clientX; d.y = event.clientY;
+  if (!d.frame) d.frame = requestAnimationFrame(() => { d.frame = 0; trMark(d); });
+}
+
+// Shows where the tile will land: a highlight on the cell under it.
+function trMark(d) {
+  const grid = $('#tr-grid');
+  if (!grid || trDrag !== d) return;
+  const at = trCell(d.x - d.ox + d.w / 2, d.y - d.oy + d.h / 2);
+  let mark = grid.querySelector('.tr-mark');
+  if (!at || at.row >= Number(grid.dataset.rows)) { mark?.remove(); return; }
+  if (!mark) { mark = document.createElement('div'); mark.className = 'tr-mark'; grid.append(mark); }
+  mark.style.setProperty('--r', at.row);
+  mark.style.setProperty('--c', Math.floor(at.x));
+}
+
+function trUp(event) {
+  const d = trDrag;
+  if (!d || event.pointerId !== d.pointer) return;
+  cancelAnimationFrame(d.frame);
+  trDrag = null;
+  if (!d.started) return; // a tap: the click handler takes it
+  trDragEnd = performance.now();
+  const from = d.ghost.getBoundingClientRect();
+  d.ghost.remove();
+  const v = room.game.view;
+  const w = trState(v);
+  const cx = event.clientX - d.ox + d.w / 2;
+  const cy = event.clientY - d.oy + d.h / 2;
+  // The rack's tiles can stick up above its box, so its top is whichever is higher.
+  const rackTop = Math.min($('#hand').getBoundingClientRect().top, ...[...$('#hand').children].map(el => el.getBoundingClientRect().top));
+  const overRack = cy >= rackTop - 8;
+  const at = !overRack && trCell(cx, cy);
+  let moved = false;
+  if (overRack) moved = w.rack.includes(d.id) || trMove(v, w, d.id, 'rack');
+  else if (at) moved = trMove(v, w, d.id, at);
+  // The tile glides the last bit from where you let go into its spot (or back where it came from).
+  trFlyFrom.set(`t-${d.id}`, from);
+  renderTable();
+  if (!moved && !overRack && !at) status('');
+}
+
+function trCancel() {
+  const d = trDrag;
+  if (!d) return;
+  trDrag = null;
+  if (!d.started) return;
+  trFlyFrom.set(`t-${d.id}`, d.ghost.getBoundingClientRect());
+  d.ghost.remove();
+  renderTable();
+}
+
+for (const zone of ['#hand', '#center']) $(zone).addEventListener('pointerdown', trDown);
+addEventListener('pointermove', trMoveEvent, { passive: false });
+addEventListener('pointerup', trUp);
+addEventListener('pointercancel', trCancel);
 
 /* ---------- President, Oh Hell and BS ---------- */
 
@@ -2359,7 +2492,7 @@ $('#actions').addEventListener('click', event => {
     const v = room.game.view;
     const sum = trSummary(v, trState(v));
     status(sum.bad ? 'Every set needs 3 or more tiles in a run or a group.' : !sum.added.length ? 'Add at least one tile from your rack.' : `Your first play needs ${v.firstMeld} or more. These sets are worth ${sum.value}.`, 'error');
-  } else if (done) act({ type: 'play', table: trWork.table });
+  } else if (done) act({ type: 'play', table: boardTable(trWork.sets), layout: boardLayout(trWork.sets) });
   if (event.target.closest('#play-picked')) {
     const cards = [...picked].sort((a, b) => a - b).map(i => room.game.view.hand[i]);
     picked.clear();
