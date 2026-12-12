@@ -9,6 +9,12 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
   let seqGame = null;
   let drag = null; // { from, card, els, ghost, x0, y0, dx, dy, started, tops, state }
   let lastView = null;
+  let lastWatching = false;
+  // While a card is in your hand, updates from the table redraw only the middle and the seats, at most once a
+  // frame, and the rest catches up when you let go: rebuilding everything mid-drag made it stutter.
+  let behind = false;
+  let lightFrame = 0;
+  const dragging = () => Boolean(drag?.started && drag.state === 'drag');
   let toastTimer = null;
   let stallTimer = null;
 
@@ -68,19 +74,23 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
 
   function render(v, watching) {
     lastView = v;
+    lastWatching = watching;
+    if (dragging()) {
+      behind = true;
+      lightFrame ||= requestAnimationFrame(() => {
+        lightFrame = 0;
+        if (dragging()) renderLight(lastView, lastWatching);
+        else catchUp();
+      });
+      return;
+    }
+    behind = false;
     const r = room();
     const g = game();
     $('#table').classList.add('nz-on');
     $('#table').style.setProperty('--n', r.seats.length);
     const viewing = watching ? g.watching ?? 0 : g.seat;
-    // Everyone else in play order, starting with the seat after the one on screen.
-    const others = r.seats.map((_, i) => (viewing + 1 + i) % r.seats.length).filter(i => i !== viewing);
-    $('#opponents').innerHTML = seatRing(others, seat => {
-      const p = v.players[seat];
-      // Just their Nertz pile count and score: nobody needs to see anyone else's solitaire.
-      const stack = `<span class="nz-stack" title="Cards left in ${esc(r.seats[seat]?.name || 'their')}’s Nertz pile">${p.nertz}<span class="sr"> cards left in Nertz pile</span></span>`;
-      return playerChip(seat, `${stack}${v.scores[seat]} pts`);
-    });
+    drawSeats(v, viewing);
     const flights = incomingPiles(v, watching);
     $('#center').innerHTML = centerHTML(v);
     const h = v.hand;
@@ -99,14 +109,49 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     $('#score-strip').textContent = '';
     layout(v);
     flights.forEach(fly);
-    if (drag) relift();
+    // A card in your hand (or waiting on the server) keeps its old spot empty.
+    if (drag?.started) relift();
     showFeed(v);
   }
 
+  function drawSeats(v, viewing) {
+    const r = room();
+    // Everyone else in play order, starting with the seat after the one on screen.
+    const others = r.seats.map((_, i) => (viewing + 1 + i) % r.seats.length).filter(i => i !== viewing);
+    $('#opponents').innerHTML = seatRing(others, seat => {
+      const p = v.players[seat];
+      // Just their Nertz pile count and score: nobody needs to see anyone else's solitaire.
+      const stack = `<span class="nz-stack" title="Cards left in ${esc(r.seats[seat]?.name || 'their')}’s Nertz pile">${p.nertz}<span class="sr"> cards left in Nertz pile</span></span>`;
+      return playerChip(seat, `${stack}${v.scores[seat]} pts`);
+    });
+  }
+
+  // Mid-drag: the middle piles (so you drop onto what's really there) and the seats. Your own cards wait.
+  function renderLight(v, watching) {
+    drawSeats(v, watching ? game().watching ?? 0 : game().seat);
+    const flights = incomingPiles(v, watching);
+    $('#center').innerHTML = centerHTML(v);
+    layout(v, false);
+    flights.forEach(fly);
+    showFeed(v);
+  }
+
+  // The drag is over: draw whatever came in while it was going.
+  function catchUp() {
+    if (behind && lastView && room()?.game?.id === 'nertz') render(lastView, lastWatching);
+  }
+
+  function endDrag(d) {
+    d.ghost?.remove();
+    if (drag === d) drag = null;
+    unlift();
+    catchUp();
+  }
+
   // Middle cards shrink as the table grows so every possible pile (4 per player) fits without scrolling.
-  function layout(v = lastView) {
+  function layout(v = lastView, measureHand = true) {
     if (!v) return;
-    const hand = $('#hand .nz-me');
+    const hand = measureHand && $('#hand .nz-me');
     if (hand) {
       const width = hand.clientWidth || window.innerWidth;
       const hw = Math.max(34, Math.min(78, Math.floor((width - 6 * 8) / (innerWidth <= 680 ? 6.9 : 8.6)), Math.floor(window.innerHeight * 0.11)));
@@ -295,13 +340,13 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     const dx = event.clientX - drag.x0;
     const dy = event.clientY - drag.y0;
     if (!drag.started) {
-      if (Math.hypot(dx, dy) < 5) return;
+      if (Math.hypot(dx, dy) < 3) return;
       startGhost();
       if (!drag) return;
     }
     event.preventDefault();
     drag.dx = dx; drag.dy = dy;
-    drag.ghost.style.transform = `translate(${dx}px, ${dy}px) rotate(${Math.max(-6, Math.min(6, dx / 40))}deg)`;
+    drag.ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${Math.max(-6, Math.min(6, dx / 40))}deg)`;
     drag.x = event.clientX; drag.y = event.clientY;
   }
 
@@ -345,6 +390,7 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     const action = t.kind === 'work'
       ? { type: 'work', from: d.from, card: d.card, col: t.col }
       : { type: 'center', from: d.from, card: d.card, pile: t.pile, at: t.at, top: t.pile === 'new' ? null : d.tops[t.pile] ?? null };
+    snap(d, t);
     try {
       const res = await call('game:act', { action });
       if (res.beat) {
@@ -352,13 +398,32 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
         beatenCallout(`${who} beat you!`, event.clientX, event.clientY);
         return flyHome(d, true);
       }
-      d.ghost.remove();
-      if (drag === d) drag = null;
-      unlift();
+      endDrag(d);
     } catch (error) {
       if (error.code !== 'illegal' && error.code !== 'stale') status(error.message, 'error');
       flyHome(d, error.code === 'illegal');
     }
+  }
+
+  // Settle the card onto where it was dropped straight away, instead of leaving it hanging while the server
+  // answers. If the server says no, it flies home from there.
+  function snap(d, t) {
+    let spot = null;
+    if (t.kind === 'center' && t.pile !== 'new') spot = document.querySelector(`#center [data-pile="${t.pile}"]`)?.getBoundingClientRect();
+    if (t.kind === 'work') {
+      const col = document.querySelector(`#hand .nz-col[data-col="${t.col}"]`);
+      const cards = col ? [...col.querySelectorAll('.nz-card:not(.nz-lifted)')] : [];
+      const last = cards.at(-1)?.getBoundingClientRect();
+      const r = col?.getBoundingClientRect();
+      if (r) spot = { left: r.left, top: last ? last.top + last.height * 0.3 : r.top, width: r.width };
+    }
+    if (!spot || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ghost = d.ghost;
+    const card = ghost.firstElementChild.getBoundingClientRect();
+    const scale = t.kind === 'center' && card.width ? spot.width / card.width : 1;
+    ghost.classList.add('snap');
+    ghost.style.transformOrigin = '0 0';
+    ghost.style.transform = `translate3d(${spot.left - parseFloat(ghost.style.left)}px, ${spot.top - parseFloat(ghost.style.top)}px, 0) scale(${scale})`;
   }
 
   function flyHome(d, shake = false) {
@@ -367,14 +432,11 @@ export function createNertz({ getRoom, call, status, cardHTML, backHTML, esc, pl
     const ghost = d.ghost;
     const left = parseFloat(ghost.style.left);
     const top = parseFloat(ghost.style.top);
+    ghost.classList.remove('snap');
     ghost.classList.add('home');
     if (shake) ghost.classList.add('shake');
-    requestAnimationFrame(() => { ghost.style.transform = `translate(${home.left - left}px, ${home.top - top}px)`; });
-    setTimeout(() => {
-      ghost.remove();
-      if (drag === d) drag = null;
-      unlift();
-    }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
+    requestAnimationFrame(() => { ghost.style.transform = `translate3d(${home.left - left}px, ${home.top - top}px, 0)`; });
+    setTimeout(() => endDrag(d), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
   }
 
   function cancel() {

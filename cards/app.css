@@ -1067,7 +1067,10 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 .nz-flip:disabled{cursor:default}
 .nz-flip .card.back{--w:var(--hw,60px);font-size:.8rem}
 .nz-flip:active:not(:disabled) .card{transform:translateY(2px)}
-.nz-ghost{position:fixed;z-index:50;pointer-events:none;width:var(--hw,60px);filter:drop-shadow(0 14px 18px #000a)}
+/* The card under your finger: its own GPU layer and a plain shadow (a filter shadow was repainted on every move). */
+.nz-ghost{position:fixed;z-index:50;pointer-events:none;width:var(--hw,60px);will-change:transform;contain:layout style}
+.nz-ghost .card{box-shadow:0 14px 22px #000a;transition:none}
+.nz-ghost.snap{transition:transform .12s ease-out}
 .nz-ghost .nz-card{cursor:grabbing}
 .nz-ghost.home{transition:transform .3s cubic-bezier(.3,1.3,.5,1)}
 .nz-ghost.shake .card{animation:nz-shake .3s}
