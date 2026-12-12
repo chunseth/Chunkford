@@ -1119,7 +1119,7 @@ span.ck-vote{border-color:transparent;background:transparent;min-width:0}
 
 /* ---------- Flying cards and tiles ---------- */
 /* A copy of a card or tile glides above the table from where it was to where it lands. */
-.flyer{position:fixed;margin:0!important;z-index:60;pointer-events:none;transform-origin:50% 50%;will-change:transform;box-shadow:0 14px 26px #0008!important;visibility:visible!important}
+.flyer{position:fixed!important;margin:0!important;z-index:60;pointer-events:none;transform-origin:50% 50%;will-change:transform;box-shadow:0 14px 26px #0008!important;visibility:visible!important}
 .stack{display:grid;place-items:center}
 .stack>*{grid-area:1/1}
 .stack .under{transform:rotate(-7deg) translate(-3px,2px);filter:brightness(.82)}
