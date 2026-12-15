@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f3ee">
+  <meta name="description" content="Read the Bible one verse at a time. Explore four translations, listen, save notes, and read offline.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Bible">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Bible · Chunkford</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preload" href="./assets/spectral.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./bible.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a href="./" class="wordmark" aria-label="Bible by Chunkford">
+        <img src="./assets/icon.svg" alt="" width="39" height="39">
+        <span>Bible <small>by Chunkford</small></span>
+      </a>
+      <div class="masthead-actions">
+        <button type="button" class="button icon-button" data-action="install" id="install-button" aria-label="Add Bible to Home Screen" title="Add Bible to Home Screen" hidden><span data-icon="install"></span></button>
+        <button type="button" class="button header-search" data-dialog="find"><span data-icon="search"></span><span>Find a passage</span><kbd>/</kbd></button>
+        <button type="button" class="button icon-button" data-dialog="settings" aria-label="Reading settings" title="Reading settings"><span data-icon="settings"></span></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <nav class="app-nav" aria-label="Bible">
+        <button class="nav-link" data-view="read" aria-current="page"><span data-icon="book"></span><span>Read</span></button>
+        <button class="nav-link" data-view="discover"><span data-icon="compass"></span><span>Discover</span></button>
+        <button class="nav-link" data-view="plans"><span data-icon="calendar"></span><span>Plans</span></button>
+        <button class="nav-link" data-view="library"><span data-icon="bookmark"></span><span>Library</span></button>
+      </nav>
+
+      <section class="daily-card" aria-labelledby="daily-title">
+        <div class="daily-heading"><span class="daily-icon" data-icon="sun"></span><h2 id="daily-title">Verse of the day</h2></div>
+        <p id="daily-quote"></p>
+        <button type="button" class="daily-link" id="daily-link"><span id="daily-reference">Open verse</span><span data-icon="arrow-right"></span></button>
+      </section>
+
+      <section class="weekly" aria-labelledby="weekly-title">
+        <div class="weekly-heading"><h2 id="weekly-title">This week</h2><span class="streak"></span></div>
+        <div class="week-days"></div>
+      </section>
+
+      <a href="/" class="home-link"><span data-icon="arrow-left"></span>Chunkford home</a>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <section id="read-view" aria-labelledby="reader-title">
+        <div class="view-header">
+          <div><h1 id="reader-title" tabindex="-1">Scripture</h1><p>Read one verse at a time.</p></div>
+          <div class="view-actions">
+            <button class="button translation-button" data-dialog="settings" aria-label="Change translation"><span id="translation-short">WEB</span><span data-icon="chevron-down"></span></button>
+            <button class="button passage-button" data-dialog="browse"><span data-icon="book"></span><span id="passage-button">John 1</span><span data-icon="chevron-down"></span></button>
+          </div>
+        </div>
+
+        <section class="reader" aria-label="Verse reader">
+          <div id="verse-track" class="verse-track" tabindex="0" aria-label="Scroll verses, or use the up and down arrow keys">
+            <article class="verse-slide current">
+              <p class="verse-reference">John 1:5</p>
+              <blockquote class="verse-text">The light shines in the darkness, and the darkness hasn’t overcome it.</blockquote>
+            </article>
+          </div>
+          <div class="reader-badge"><span data-icon="book"></span><span id="reader-book">John</span></div>
+          <div class="reader-controls" role="group" aria-label="Verse actions">
+            <button class="verse-action" data-action="listen" aria-pressed="false"><span data-icon="volume"></span><span>Listen</span></button>
+            <button class="verse-action" data-action="save" aria-pressed="false"><span data-icon="bookmark"></span><span>Save</span></button>
+            <button class="verse-action" data-dialog="study"><span data-icon="study"></span><span>Study</span></button>
+            <button class="verse-action" data-action="share"><span data-icon="share"></span><span>Share</span></button>
+          </div>
+        </section>
+
+        <div class="reader-footer">
+          <div class="reader-position">
+            <div class="position-label"><span id="chapter-label">John 1</span><span id="verse-count">Verse 5 of 51</span></div>
+            <progress id="chapter-progress" value="5" max="51" aria-label="Position in chapter"></progress>
+          </div>
+          <div class="verse-steppers" aria-label="Change verse">
+            <button type="button" class="button icon-button" data-action="previous" aria-label="Previous verse" title="Previous verse"><span data-icon="arrow-up"></span></button>
+            <button type="button" class="button icon-button next-button" data-action="next" aria-label="Next verse" title="Next verse"><span data-icon="arrow-down"></span></button>
+          </div>
+        </div>
+        <p class="reader-tip"><span data-icon="scroll"></span><span class="desktop-tip">Scroll or use the arrow keys to read</span><span class="mobile-tip">Swipe up to read the next verse</span></p>
+      </section>
+
+      <section id="discover-view" hidden aria-labelledby="discover-title">
+        <div class="view-header"><div><h1 id="discover-title" tabindex="-1">Discover</h1><p>Find a verse for what’s on your mind.</p></div></div>
+        <div id="discover-daily" class="feature"></div>
+        <h2 class="section-title">Explore by topic</h2>
+        <div id="topics" class="topics" aria-label="Topics"></div>
+        <div id="topic-results" class="result-list"></div>
+        <section class="weekly mobile-weekly" aria-labelledby="mobile-weekly-title">
+          <div class="weekly-heading"><h2 id="mobile-weekly-title">This week</h2><span class="streak"></span></div>
+          <div class="week-days"></div>
+        </section>
+      </section>
+
+      <section id="plans-view" hidden aria-labelledby="plans-title">
+        <div class="view-header"><div><h1 id="plans-title" tabindex="-1">Reading plans</h1><p>Pick a plan and take it one day at a time.</p></div></div>
+        <div id="plans-content"></div>
+      </section>
+
+      <section id="library-view" hidden aria-labelledby="library-title">
+        <div class="view-header"><div><h1 id="library-title" tabindex="-1">Library</h1><p>Your saved verses and personal notes.</p></div></div>
+        <div class="library-tabs" aria-label="Library sections">
+          <button class="button" type="button" data-library="saved" aria-pressed="true">Saved verses</button>
+          <button class="button" type="button" data-library="notes" aria-pressed="false">Notes</button>
+        </div>
+        <div id="library-content" class="result-list"></div>
+      </section>
+      <p class="sr-only" id="verse-announcement" aria-live="polite"></p>
+      <noscript><p>Enable JavaScript to browse and save verses.</p></noscript>
+    </main>
+  </div>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-heading"><h2 id="dialog-title"></h2><button class="button icon-button" data-action="close" aria-label="Close"><span data-icon="close"></span></button></div>
+    <div id="dialog-content" class="dialog-content"></div>
+  </dialog>
+  <div id="notice" class="notice" role="status"></div>
+</body>
+</html>

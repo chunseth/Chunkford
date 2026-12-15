@@ -1,0 +1,16 @@
+{
+  "id": "/bible/",
+  "name": "Bible by Chunkford",
+  "short_name": "Bible",
+  "description": "Read the Bible one verse at a time, even offline.",
+  "start_url": "/bible/",
+  "scope": "/bible/",
+  "display": "standalone",
+  "background_color": "#f4f3ee",
+  "theme_color": "#f4f3ee",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
