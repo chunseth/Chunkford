@@ -10,7 +10,9 @@ export const TIP_REASONS = ['bad-beat', 'good-play'];
 // TIME_SCALE lets tests run bots and pauses faster.
 const SCALE = Number(process.env.TIME_SCALE) || 1;
 const BOT_DELAY = 750 * SCALE;
-const AWAY_GRACE = 20000 * SCALE;
+// How long someone can be gone (a refresh, the app in the background) before a bot plays their turn
+// or hosting passes on. Games can give a step longer (see awayGrace).
+export const AWAY_GRACE = 15000 * SCALE;
 const EMPTY_ROOM_TTL = 30 * 60 * 1000;
 const BOT_NAMES = ['Ace', 'Dealer Dee', 'Jack', 'Queenie', 'Lucky', 'Shuffles', 'Deuce', 'Trey', 'Kingsley', 'Joker', 'Wildcard', 'Snap', 'Riffle', 'Cutter', 'Pip', 'Stacks'];
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -123,21 +125,40 @@ export class Room {
     Object.assign(member, clean, { socketId: socket.id, connected: true, awaySince: null });
     this.members.set(id, member);
     if (!known && !this.playing && this.players.length < MAX_PLAYERS) this.players.push(id);
-    if (!this.members.get(this.hostId)?.connected) this.hostId = id;
+    // The host keeps hosting through a refresh; someone joining only takes over from a host who is gone for good.
+    if (this.hostGone()) this.hostId = id;
     socket.join(this.code);
     clearTimeout(this.expiry);
     this.broadcast();
+    // Someone back within the grace period plays their own turn: drop the bot's timer that was waiting on them.
+    if (known && this.playing) this.schedule();
     return member;
   }
 
-  disconnect(id) {
+  // A host who is missing, or away for longer than the grace period.
+  hostGone() {
+    const host = this.members.get(this.hostId);
+    return !host || (!host.connected && Date.now() - host.awaySince >= AWAY_GRACE);
+  }
+
+  // Hands hosting to the next person here once the host has been gone past the grace period.
+  passHostIfGone() {
+    if (!this.hostGone()) return;
+    const next = [...this.members.values()].find(m => !m.bot && m.connected);
+    if (next) { this.hostId = next.id; this.broadcast(); }
+  }
+
+  // socketId: the socket that went away. A player who refreshed is already back on a new socket,
+  // so the old one closing late doesn't count.
+  disconnect(id, socketId) {
     const member = this.members.get(id);
     if (!member) return;
+    if (socketId && member.socketId !== socketId) return;
     member.connected = false;
     member.awaySince = Date.now();
     if (this.hostId === id) {
-      const next = [...this.members.values()].find(m => !m.bot && m.connected);
-      if (next) this.hostId = next.id;
+      clearTimeout(this.hostTimer);
+      this.hostTimer = setTimeout(() => this.passHostIfGone(), AWAY_GRACE + 50);
     }
     if (![...this.members.values()].some(m => !m.bot && m.connected)) {
       this.expiry = setTimeout(() => this.close(), EMPTY_ROOM_TTL);
@@ -151,11 +172,17 @@ export class Room {
     // Seated players keep their seat mid-game (a bot plays it); anyone watching can go.
     if (!this.playing || !this.seats?.includes(id)) this.players = this.players.filter(p => p !== id);
     this.disconnect(id);
+    // Leaving on purpose hands hosting on right away.
+    if (this.hostId === id) {
+      const next = [...this.members.values()].find(m => !m.bot && m.connected);
+      if (next) this.hostId = next.id;
+    }
     if (!this.playing) this.members.delete(id);
     this.broadcast();
   }
 
   close() {
+    clearTimeout(this.hostTimer);
     for (const timer of this.timers.values()) clearTimeout(timer);
     clearTimeout(this.timer);
     rooms.delete(this.code);
@@ -526,6 +553,11 @@ export class Room {
     }
     // Games with no turns (Nertz, Speed) never split into tables, so they run on the room's own timer.
     if (engine.realtime) return this.scheduleRealtime();
+    // A game can hand the turn to someone who is here when the player it waits on is away (Chunknames' guessers).
+    if (engine.presence) {
+      const idle = ids.map((id, seat) => { const m = this.members.get(id); return m && !m.bot && !m.connected ? seat : -1; }).filter(seat => seat >= 0);
+      if (engine.presence(state, idle)) return this.afterMove(t);
+    }
     const member = this.members.get(ids[state.turn]);
     if (!member) return;
     let wait = null;
@@ -534,7 +566,10 @@ export class Room {
       const people = ids.map((id, seat) => (this.members.get(id)?.bot ? -1 : seat)).filter(seat => seat >= 0);
       wait = engine.botDelay ? engine.botDelay(state, people) * SCALE : BOT_DELAY;
     }
-    else if (!member.connected) wait = Math.max(300, AWAY_GRACE - (Date.now() - member.awaySince));
+    else if (!member.connected) {
+      const grace = engine.awayGrace ? engine.awayGrace(state) * SCALE : AWAY_GRACE;
+      wait = Math.max(300, grace - (Date.now() - member.awaySince));
+    }
     if (wait === null) return;
     later(() => {
       if (!current()) return;

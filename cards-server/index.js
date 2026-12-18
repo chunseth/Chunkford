@@ -15,7 +15,9 @@ const http = createServer((req, res) => {
 });
 // Vercel preview deploys of this site get their own *.vercel.app hosts.
 const preview = /^https:\/\/chunkford[a-z0-9-]*\.vercel\.app$/;
-const io = new Server(http, { cors: { origin: (origin, done) => done(null, !origin || origins.includes(origin) || preview.test(origin)) } });
+// Pings every 10s (the default is 25s plus a 20s timeout), so a phone that went to the background is noticed
+// as away within seconds, and its grace period starts right away.
+const io = new Server(http, { pingInterval: 10000, pingTimeout: 10000, cors: { origin: (origin, done) => done(null, !origin || origins.includes(origin) || preview.test(origin)) } });
 
 io.on('connection', socket => {
   const id = String(socket.handshake.auth?.id || '').slice(0, 64);
@@ -67,7 +69,9 @@ io.on('connection', socket => {
   handle('emote', inRoom(({ emoji }) => room.emote(id, emoji)));
   handle('tip', inRoom(payload => room.tip(id, payload || {})));
   handle('imposter:suggest', inRoom(({ word }) => room.suggestWord(id, word)));
-  socket.on('disconnect', () => room?.disconnect(id));
+  // Only this socket going away counts. After a refresh the new socket joins first, and the old one's
+  // late disconnect must not mark the player away (or they stop getting updates and a bot plays for them).
+  socket.on('disconnect', () => room?.disconnect(id, socket.id));
 });
 
 http.listen(port, () => console.log(`Card room server on :${port}`));
