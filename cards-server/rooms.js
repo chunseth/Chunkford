@@ -10,7 +10,8 @@ export const TIP_REASONS = ['bad-beat', 'good-play'];
 // TIME_SCALE lets tests run bots and pauses faster.
 const SCALE = Number(process.env.TIME_SCALE) || 1;
 const BOT_DELAY = 750 * SCALE;
-const AWAY_GRACE = 20000 * SCALE;
+const AWAY_GRACE = 15000 * SCALE;
+const awayRemaining = (member, now = Date.now()) => Math.max(0, AWAY_GRACE - (now - member.awaySince));
 const EMPTY_ROOM_TTL = 30 * 60 * 1000;
 const BOT_NAMES = ['Ace', 'Dealer Dee', 'Jack', 'Queenie', 'Lucky', 'Shuffles', 'Deuce', 'Trey', 'Kingsley', 'Joker', 'Wildcard', 'Snap', 'Riffle', 'Cutter', 'Pip', 'Stacks'];
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -113,44 +114,70 @@ export class Room {
 
   join(socket, id, profile) {
     const known = this.members.get(id);
-    const clean = cleanProfile(profile);
-    if (this.nameTaken(clean.name, id)) {
-      const error = new Error(`Someone at this table is already called ${clean.name}. Pick another name.`);
+    if (known?.bot) throw new Error('That seat belongs to a bot.');
+    if (profile === undefined && known?.connected && known.socketId === socket.id) {
+      this.sendRoom(known, socket, this.lobby());
+      return known;
+    }
+    const details = profile === undefined && known ? known : cleanProfile(profile);
+    if (this.nameTaken(details.name, id)) {
+      const error = new Error(`Someone at this table is already called ${details.name}. Pick another name.`);
       error.code = 'name-taken';
       throw error;
     }
+    const changedConnection = !known?.connected || known.socketId !== socket.id;
+    if (known?.connected && changedConnection) {
+      const previous = this.io.sockets.sockets.get(known.socketId);
+      previous?.leave(this.code);
+      previous?.emit('room:replaced', { code: this.code });
+    }
     const member = known || { id, bot: false };
-    Object.assign(member, clean, { socketId: socket.id, connected: true, awaySince: null });
+    Object.assign(member, details, { socketId: socket.id, connected: true, awaySince: null });
     this.members.set(id, member);
     if (!known && !this.playing && this.players.length < MAX_PLAYERS) this.players.push(id);
-    if (!this.members.get(this.hostId)?.connected) this.hostId = id;
+    this.updateHost();
     socket.join(this.code);
     clearTimeout(this.expiry);
     this.broadcast();
+    if (changedConnection) this.scheduleSeat(id);
     return member;
   }
 
-  disconnect(id) {
+  disconnect(id, socketId, leaving = false) {
     const member = this.members.get(id);
-    if (!member) return;
+    if (!member?.connected || member.socketId !== socketId) return;
     member.connected = false;
-    member.awaySince = Date.now();
-    if (this.hostId === id) {
-      const next = [...this.members.values()].find(m => !m.bot && m.connected);
-      if (next) this.hostId = next.id;
-    }
+    member.awaySince = Date.now() - (leaving ? AWAY_GRACE : 0);
+    this.updateHost();
     if (![...this.members.values()].some(m => !m.bot && m.connected)) {
+      clearTimeout(this.expiry);
       this.expiry = setTimeout(() => this.close(), EMPTY_ROOM_TTL);
     }
     this.broadcast();
-    this.schedule();
+    this.scheduleSeat(id);
   }
 
-  leave(id) {
+  updateHost() {
+    clearTimeout(this.hostTimer);
+    const host = this.members.get(this.hostId);
+    if (host?.connected) return;
+    const wait = host ? awayRemaining(host) : 0;
+    if (wait > 0) {
+      this.hostTimer = setTimeout(() => { this.updateHost(); this.broadcast(); }, wait);
+      return;
+    }
+    const next = [...this.members.values()].find(m => !m.bot && m.connected);
+    if (!next) return;
+    this.hostId = next.id;
+    this.hostRequest = null;
+  }
+
+  leave(id, socketId) {
+    if (this.members.get(id)?.socketId !== socketId) return;
     if (this.hostRequest?.id === id) this.hostRequest = null;
     // Seated players keep their seat mid-game (a bot plays it); anyone watching can go.
     if (!this.playing || !this.seats?.includes(id)) this.players = this.players.filter(p => p !== id);
-    this.disconnect(id);
+    this.disconnect(id, socketId, true);
     if (!this.playing) this.members.delete(id);
     this.broadcast();
   }
@@ -158,6 +185,8 @@ export class Room {
   close() {
     for (const timer of this.timers.values()) clearTimeout(timer);
     clearTimeout(this.timer);
+    clearTimeout(this.hostTimer);
+    clearTimeout(this.expiry);
     rooms.delete(this.code);
   }
 
@@ -218,11 +247,20 @@ export class Room {
     this.broadcast();
   }
 
-  answerHost(id, accept) {
+  answerHost(id, accept, target) {
     if (id !== this.hostId) throw new Error('Only the host can do that.');
     const request = this.hostRequest;
+    if (target && target !== request?.id) throw new Error('That request has changed. Check who is asking to host.');
     this.hostRequest = null;
-    if (accept && request && this.members.get(request.id)?.connected) this.hostId = request.id;
+    if (accept && request) {
+      const next = this.members.get(request.id);
+      if (!next || (!next.connected && !awayRemaining(next))) {
+        this.broadcast();
+        throw new Error('That player is away. They can ask again when they return.');
+      }
+      this.hostId = next.id;
+      this.updateHost();
+    }
     this.broadcast();
   }
 
@@ -478,6 +516,11 @@ export class Room {
   }
 
   // Runs bots, players who stepped away, and pauses between tricks and hands.
+  scheduleSeat(id) {
+    const place = this.placeOf(id);
+    if (place) this.scheduleTable(place.t);
+  }
+
   schedule() {
     clearTimeout(this.timer);
     for (const timer of this.timers.values()) clearTimeout(timer);
@@ -495,6 +538,7 @@ export class Room {
     if (!table || table.state.over) return;
     const { state, ids } = table;
     const engine = this.live;
+    if (engine.realtime) clearTimeout(this.timer);
     const current = () => this.playing && this.tables[t]?.state === state;
     const later = (fn, wait) => this.timers.set(t, setTimeout(fn, wait));
     if (state.pause) {
@@ -526,22 +570,33 @@ export class Room {
     }
     // Games with no turns (Nertz, Speed) never split into tables, so they run on the room's own timer.
     if (engine.realtime) return this.scheduleRealtime();
-    const member = this.members.get(ids[state.turn]);
-    if (!member) return;
-    let wait = null;
-    if (member.bot) {
-      // A game can speed up bots nobody is watching, like Bunco tables with no people at them.
-      const people = ids.map((id, seat) => (this.members.get(id)?.bot ? -1 : seat)).filter(seat => seat >= 0);
-      wait = engine.botDelay ? engine.botDelay(state, people) * SCALE : BOT_DELAY;
+    const candidates = engine.botSeats?.(state) ?? [state.turn];
+    // A game can speed up bots nobody is watching, like Bunco tables with no people at them.
+    const people = engine.botDelay ? ids.flatMap((id, seat) => this.members.get(id)?.bot ? [] : [seat]) : [];
+    let next = null;
+    const now = Date.now();
+    for (const seat of candidates) {
+      const member = this.members.get(ids[seat]);
+      if (!member || (!member.bot && member.connected)) continue;
+      const wait = member.bot ? (engine.botDelay ? engine.botDelay(state, people) * SCALE : BOT_DELAY)
+        : Math.max(Math.min(BOT_DELAY, 300), awayRemaining(member, now));
+      if (!next || wait < next.wait) next = { seat, member, wait };
     }
-    else if (!member.connected) wait = Math.max(300, AWAY_GRACE - (Date.now() - member.awaySince));
-    if (wait === null) return;
+    if (!next) return;
     later(() => {
-      if (!current()) return;
-      const seat = state.turn;
-      engine.apply(state, seat, engine.botAction(state, seat));
+      if (!current() || state.pause) return;
+      const { seat, member } = next;
+      if (!member.bot && (member.connected || awayRemaining(member))) return this.scheduleTable(t);
+      try {
+        const action = engine.botAction(state, seat);
+        if (!action) return this.scheduleTable(t);
+        engine.apply(state, seat, action);
+      } catch (error) {
+        console.error('bot move failed', error);
+        return this.scheduleTable(t);
+      }
       this.afterMove(t);
-    }, wait);
+    }, next.wait);
   }
 
   // Games with no turns (Nertz, Speed). Nertz sets each bot's pace itself; Speed bots use botDelay().
@@ -593,10 +648,10 @@ export class Room {
     this.seats.forEach((id, seat) => {
       const member = this.members.get(id);
       if (!member) return;
-      const awayFor = member.connected ? -1 : now - member.awaySince;
-      if (!member.bot && awayFor < 0) return;
-      if (!member.bot && awayFor < AWAY_GRACE) { next = Math.min(next, now + AWAY_GRACE - awayFor); return; }
       const key = `${this.gameNo}:${seat}`;
+      if (!member.bot && member.connected) { this.botClock.delete(key); return; }
+      const grace = !member.bot && awayRemaining(member, now);
+      if (grace) { next = Math.min(next, now + grace); return; }
       if (!this.botClock.has(key)) this.botClock.set(key, now + engine.botDelay() * SCALE);
       next = Math.min(next, this.botClock.get(key));
     });
@@ -610,7 +665,7 @@ export class Room {
         if (gameNo !== this.gameNo) { this.botClock.delete(key); continue; }
         const member = this.members.get(this.seats[seat]);
         // Someone who came back plays for themselves again.
-        if (member && !member.bot && member.connected) { this.botClock.delete(key); continue; }
+        if (member && !member.bot && (member.connected || awayRemaining(member, at))) { this.botClock.delete(key); continue; }
         if (when > at + 5 || moved || state.over || state.pause) continue;
         const action = engine.botAction(state, seat);
         this.botClock.set(key, at + engine.botDelay() * SCALE);
@@ -650,18 +705,29 @@ export class Room {
   }
 
   broadcast() {
+    if (this.playing && this.live.syncTurn) {
+      for (const { state, ids } of this.tables) {
+        this.live.syncTurn(state, seat => {
+          const member = this.members.get(ids[seat]);
+          return member?.connected && !member.bot;
+        });
+      }
+    }
     const lobby = this.lobby();
     for (const member of this.members.values()) {
       if (member.bot || !member.connected) continue;
       const socket = this.io.sockets.sockets.get(member.socketId);
-      if (!socket) continue;
-      const game = this.state ? this.gameFor(member) : null;
-      // With several tables, `seats` is the table this member sees, so seat numbers in the game view line up with it.
-      const seats = game?.tables ? this.tables[game.table].ids.map(id => this.publicMember(id)) : lobby.seats;
-      socket.emit('room', { ...lobby, seats, you: member.id, customWords: member.id === this.hostId ? this.options.words || [] : null, game,
-        myBet: this.playing ? this.bets.get(member.id) || null : null,
-        myBetResults: this.betLog.filter(b => b.id === member.id) });
+      if (socket) this.sendRoom(member, socket, lobby);
     }
+  }
+
+  sendRoom(member, socket, lobby) {
+    const game = this.state ? this.gameFor(member) : null;
+    // Seat numbers in the game view line up with the table this member sees.
+    const seats = game?.tables ? this.tables[game.table].ids.map(id => this.publicMember(id)) : lobby.seats;
+    socket.emit('room', { ...lobby, seats, you: member.id, customWords: member.id === this.hostId ? this.options.words || [] : null, game,
+      myBet: this.playing ? this.bets.get(member.id) || null : null,
+      myBetResults: this.betLog.filter(b => b.id === member.id) });
   }
 
   gameFor(member) {

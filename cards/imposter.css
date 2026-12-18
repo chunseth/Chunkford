@@ -41,13 +41,16 @@
 .imp-pick:disabled{cursor:default;opacity:.6}
 .seat.imp-me{border-color:#ffffff55}
 .seat.imp-picked{border-color:var(--gold)}
-.seat.imp-voting{border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f55,0 0 22px #ffd23f55;animation:imp-pop .35s ease-out}
+.seat.imp-voting{border-color:var(--gold)}
 .seat.imp-accused{border-color:var(--pink);box-shadow:0 0 0 2px #ff5c8a66}
 .seat.imp-gone{opacity:.55}.seat.imp-gone.imp-accused{opacity:1}
 .imp-tag{color:var(--pink)}
-.imp-vote-news{animation:imp-pop .35s ease-out}
-@keyframes imp-pop{from{transform:scale(.92);opacity:.4}}
-@media(prefers-reduced-motion:reduce){.seat.imp-voting,.imp-vote-news{animation:none}}
+.imp-tally{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:1px 0 3px;color:var(--gold)}
+.imp-tally b{margin-inline-end:2px;font-variant-numeric:tabular-nums}
+.imp-ballot{display:grid;place-items:center;min-width:19px;min-height:19px;border-radius:50%;background:#fff2;font-size:.82rem;line-height:1}
+.imp-ballot-new{background:#ffd23f55;animation:imp-ballot-in .28s cubic-bezier(.16,1,.3,1)}
+@keyframes imp-ballot-in{from{opacity:.25;transform:translateY(-4px) scale(.8)}}
+@media(prefers-reduced-motion:reduce){.imp-ballot-new{animation:none}}
 @media(max-width:680px){
   #table .felt:has(.imp-card) .opponents{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:4px}
   #table .felt:has(.imp-card) .opponents .seat{padding:3px 5px 3px 3px;column-gap:5px}
@@ -57,12 +60,12 @@
   #table .felt:has(.imp-card) .opponents .seat-info{font-size:.62rem}
 }
 
-.imp-suggest{display:grid;gap:6px;width:100%;margin:2px 0 4px;text-align:left}
+.imp-suggest{display:grid;gap:10px;width:100%;margin:4px 0 10px;text-align:left}
 .imp-suggest[hidden],.imp-suggest [hidden]{display:none}
-.imp-suggest .field{gap:4px;font-size:.84rem}
+.imp-suggest .field{gap:6px;font-size:.84rem}
 .imp-suggest .field input{min-height:44px}
-.imp-suggest-buttons{display:flex;gap:6px}
-.cr .imp-suggest-buttons .button{flex:1;min-height:42px;padding:5px;font-size:.86rem}
+.cr .imp-suggest>.button{justify-self:start;min-height:44px;padding:6px 14px;font-size:.86rem}
 .imp-suggest .hint{margin:0;font-size:.82rem}
 .imp-suggest .hint:empty{display:none}
 #result-dialog .imp-suggest{grid-column:1/-1}
+#result-dialog:has(.imp-suggest:not([hidden])){overflow-y:auto;overscroll-behavior:contain}

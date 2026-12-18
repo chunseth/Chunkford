@@ -116,8 +116,8 @@ export const RULES = {
     steps: [
       'Everyone gets four cards face down in a 2×2 grid. At the start you get a few seconds to look at your <b>bottom two</b>. Remember them, because they flip back over.',
       'Cards score: <b>King 0</b>, Ace 1, 2–10 face value, Jack and Queen 10.',
-      'On your turn draw from the stock or take the top discard. Everyone sees the card you drew. Swap it with any card in your grid (the old card goes on the discard), or throw a card from the stock straight onto the discard.',
-      'Cards have no powers. After the opening look, the only way to learn a card is to swap it out.',
+      'Draw from the stock or take the top discard. Everyone sees the card immediately, and it stays face up in the latest draw spot until the next draw.',
+      'Swap the drawn card with any card in your grid. The old card goes face up on the discard pile. If you drew from the stock, you can discard the drawn card instead. Cards have no powers.',
       'Think you’re lowest? Call <b>Dutch</b> instead of drawing (after the first lap). Everyone else gets one more turn. Then each player’s cards flip in turn and the lowest total wins.'
     ]
   },
@@ -127,7 +127,7 @@ export const RULES = {
     steps: [
       'Everyone sees the same secret word and its category, except the <b>imposter</b>, who only sees the category. Bigger tables have more: <b>2 imposters</b> for 7–9 players, <b>3</b> for 10–12 and <b>4</b> for 13 or more. Imposters don’t know who the others are.',
       'Take turns giving a <b>one-word clue</b> for the word. Show you know it without making it easy for the imposter to work out.',
-      'After the clues, everyone votes for who they think an imposter is. The votes are shown <b>one player at a time</b>, and the most-voted player is <b>out</b>. A <b>tie</b> puts nobody out.',
+      'After the clues, everyone votes for who they think an imposter is. Once all votes are in, you have <b>15 seconds</b> to change your pick. Then each voter’s emoji appears beside the player they picked, one vote at a time. The most-voted player is <b>out</b>. A <b>tie</b> puts nobody out.',
       'There’s one vote for each imposter, so the table has to catch them all, with no misses. After each vote the players still in give <b>one more clue</b> each, then vote again.',
       'A caught imposter gets <b>one guess</b> at the word. A right guess wins it for the imposters.',
       'With <b>decoy word</b> on, the imposter gets a different word from the same category and doesn’t know they’re the imposter. The host can also type the table’s own custom words.'
