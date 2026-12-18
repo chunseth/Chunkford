@@ -76,19 +76,32 @@ console.log('chunk start ok');
   s.turns = 3;
   d.apply(s, 0, { type: 'dutch' });
   d.apply(s, 1, { type: 'draw' });
-  // A card drawn from the stock is face up for the whole table, spectators too, until it's swapped in or thrown away.
-  if ([0, 2, -1].some(viewer => d.view(s, viewer).drawn !== s.drawn) || !s.drawn) throw new Error('dutch should show the drawn card to everyone');
   const drawn = s.drawn;
+  const viewers = [0, 1, 2, -1];
+  if (!drawn || viewers.some(viewer => {
+    const v = d.view(s, viewer);
+    return v.drawn !== drawn || !same(v.publicDraw, { seat: 1, card: drawn, from: 'stock' });
+  })) throw new Error('dutch should show a stock draw to everyone immediately');
   d.apply(s, 1, { type: 'swap', slot: 0 });
   if (s.known[0][1][0] !== drawn || s.known[2][1][0] !== drawn) throw new Error('dutch players should know the drawn card that was swapped in');
+  if (viewers.some(viewer => d.view(s, viewer).publicDraw?.card !== drawn)) throw new Error('dutch should keep the draw public after a swap');
   if (s.over) throw new Error('dutch ended too early');
-  d.apply(s, 2, { type: 'take' }); d.apply(s, 2, { type: 'swap', slot: 1 });
+  const top = d.view(s, -1).top;
+  d.apply(s, 2, { type: 'take' });
+  if (viewers.some(viewer => !same(d.view(s, viewer).publicDraw, { seat: 2, card: top, from: 'discard' }))) throw new Error('dutch should show a discard pickup in place of the previous draw');
+  d.apply(s, 2, { type: 'swap', slot: 1 });
   // Then every board turns face up one at a time, caller first, before the result.
   if (s.over || s.phase !== 'reveal' || s.revealOrder[0] !== 0) throw new Error('dutch should reveal the boards before ending');
   const shownAt = [];
   while (!s.over) { d.advance(s); if (!s.over) shownAt.push(d.view(s, 1).grids.map(g => Boolean(g[0])).filter(Boolean).length + ':' + s.pause.ms); }
   if (shownAt.join() !== '1:3000,2:3000,3:4000' || d.view(s, 1).totals.some(t => t === null)) throw new Error(`dutch reveal steps ${shownAt}`);
   if (!s.over || s.result.stats[0].calledDutch !== true) throw new Error('dutch should end after one more turn each');
+  const discard = d.setup(2);
+  d.advance(discard);
+  d.apply(discard, 0, { type: 'draw' });
+  const stockCard = discard.drawn;
+  d.apply(discard, 0, { type: 'discard' });
+  if (d.view(discard, -1).publicDraw?.card !== stockCard) throw new Error('dutch should keep a directly discarded draw public');
   console.log('dutch rules ok');
 }
 

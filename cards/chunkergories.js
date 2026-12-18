@@ -131,7 +131,7 @@ export function renderChunkergories(helpers) {
       // A new list, or the page came back: start from what the server has for you.
       sheetKey = key;
       draft = v.mine.slice();
-      $('#center').innerHTML = `<div class="ck">${head}<ol class="ck-sheet">${v.cats.map((cat, c) => `<li><label><span>${esc(cat)}</span>
+      $('#center').innerHTML = `<div class="ck">${head}<ol class="ck-sheet ck-scroll">${v.cats.map((cat, c) => `<li><label><span>${esc(cat)}</span>
         <input type="text" data-ck-answer="${c}" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="${c + 1 < v.cats.length ? 'next' : 'done'}" value="${esc(draft[c])}" placeholder="${esc(v.letter)}…"></label></li>`).join('')}</ol></div>`;
     }
     const done = v.done[me];
@@ -142,24 +142,22 @@ export function renderChunkergories(helpers) {
     setPrompt(done ? `You’re done. Waiting on ${humans.length - doneCount} more…` : `Everything starts with ${v.letter}. ${doneCount ? `${doneCount} of ${humans.length} done.` : 'Matching someone else scores nothing.'}`);
   } else if (phase === 'write') {
     sheetKey = '';
-    $('#center').innerHTML = `<div class="ck">${head}<ol class="ck-sheet watch">${v.cats.map(cat => `<li>${esc(cat)}</li>`).join('')}</ol></div>`;
+    $('#center').innerHTML = `<div class="ck">${head}<ol class="ck-sheet ck-scroll watch">${v.cats.map(cat => `<li>${esc(cat)}</li>`).join('')}</ol></div>`;
     $('#actions').innerHTML = '';
     setPrompt('Everyone is writing their lists…');
   } else {
     sheetKey = '';
     clearTimeout(sendTimer);
     sendTimer = null;
-    const scroller = $('#center .ck');
-    const top = scroller?.scrollTop || 0;
+    const top = $('#center .ck-scroll')?.scrollTop || 0;
     const focused = document.activeElement?.dataset?.ckVote;
     const canVote = phase === 'review' && !watching && !v.bots.includes(me);
     const scores = phase === 'scores' || phase === 'over'
       ? `<ol class="ck-scores">${v.totals.map((total, seat) => ({ total, seat })).sort((a, b) => b.total - a.total)
         .map(({ total, seat }) => `<li data-seat="${seat % 6}"><span>${esc(room.seats[seat]?.emoji || '')} ${esc(seat === me ? 'You' : room.seats[seat]?.name || 'Someone')}</span><b>+${v.roundPoints?.[seat] ?? 0}</b><b>${total}</b></li>`).join('')}</ol>`
       : '';
-    $('#center').innerHTML = `<div class="ck">${head}${scores}<div class="ck-review">${renderAnswers(v, me, canVote)}</div></div>`;
-    const fresh = $('#center .ck');
-    fresh.scrollTop = phase === 'review' ? top : 0;
+    $('#center').innerHTML = `<div class="ck">${head}<div class="ck-scroll">${scores}<div class="ck-review">${renderAnswers(v, me, canVote)}</div></div></div>`;
+    if (phase === 'review') $('#center .ck-scroll').scrollTop = top;
     if (focused) $(`#center [data-ck-vote="${focused}"]`)?.focus();
     const reviewed = !watching && v.reviewed[me];
     $('#actions').innerHTML = canVote ? `<button type="button" class="button ${reviewed ? 'ghost' : 'primary'}" id="ck-done" aria-pressed="${reviewed}">${reviewed ? 'Still looking' : 'Done voting'}</button>` : '';

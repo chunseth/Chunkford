@@ -30,7 +30,7 @@ export default {
     let over = false;
     const peg = c => { const col = COLORS.find(x => x[0] === c); return `<span class="cb-peg" style="--c:${col[2]}" role="img" aria-label="${col[1]}"></span>`; };
     function draw() {
-      const line = (guess, fb) => `<li class="cb-row">${Array.from({ length: SLOTS }, (_, i) => (guess[i] ? peg(guess[i]) : '<span class="cb-peg empty"></span>')).join('')}
+      const line = (guess, fb) => `<li class="cb-row${fb ? '' : ' current'}">${Array.from({ length: SLOTS }, (_, i) => (guess[i] ? peg(guess[i]) : '<span class="cb-peg cb-slot" aria-hidden="true"></span>')).join('')}
         <span class="cb-fb" aria-label="${fb ? `${fb.exact} right spot, ${fb.near} wrong spot` : ''}">${fb ? '●'.repeat(fb.exact) + '○'.repeat(fb.near) : ''}</span></li>`;
       root.innerHTML = `<ol class="cb-board">${rows.map(r => line(r.guess, r.fb)).join('')}${!over ? line(current, null) : ''}</ol>
         ${over ? `<p class="cb-secret">Code: ${secret.map(peg).join('')}</p>` : `<div class="cb-pick">${COLORS.map(([c, name, hex]) => `<button type="button" class="cb-color" data-color="${c}" style="--c:${hex}" aria-label="${name}"></button>`).join('')}</div>

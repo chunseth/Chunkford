@@ -250,7 +250,7 @@
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <div class="dialog-inner">
       <h2 id="rules-title">How to play</h2>
-      <div id="rules-body" class="rules-body"></div>
+      <div id="rules-body" class="rules-body" tabindex="0"></div>
       <form method="dialog"><button class="button ghost" type="submit">Done</button></form>
     </div>
   </dialog>
@@ -304,7 +304,7 @@
 
   <dialog id="result-dialog" aria-labelledby="result-title">
     <div class="dialog-inner">
-      <h2 id="result-title"></h2>
+      <h2 id="result-title" tabindex="-1" autofocus></h2>
       <p id="result-summary"></p>
       <div id="result-xp" class="result-xp"></div>
       <div class="result-awards"><div class="result-badges" id="result-badges"></div></div>

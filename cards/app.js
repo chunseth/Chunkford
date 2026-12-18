@@ -48,13 +48,45 @@ function chunkHTML(card, { button = false, playable = true, attrs = '' } = {}) {
 // Which server to talk to: ?server= for testing, localhost when developing, otherwise the live one.
 const params = new URLSearchParams(location.search);
 const SERVER = params.get('server') || (['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:3002' : document.querySelector('meta[name="cards-server"]').content);
+const invite = location.pathname.match(/^\/cards\/r\/([A-Za-z]{4})\/?$/)?.[1] || params.get('r');
+const linked = /^[A-Za-z]{4}$/.test(invite || '') ? invite.toUpperCase() : '';
+const ROOM_KEY = 'chunkford.cards.room';
+const DEVICE_ROOM_KEY = `${ROOM_KEY}:${SERVER}`;
+const cardPath = code => `/cards/${code ? `r/${code}` : ''}${params.has('server') ? `?server=${encodeURIComponent(SERVER)}` : ''}`;
+
+function savedTable() {
+  try {
+    const code = sessionStorage.getItem(ROOM_KEY);
+    if (code && (!linked || linked === code)) return code;
+  } catch { /* The browser may block session storage. */ }
+  try { if (linked && localStorage.getItem(DEVICE_ROOM_KEY) === linked) return linked; }
+  catch { /* The browser may block local storage. */ }
+  return '';
+}
+
+function playerId() {
+  const key = 'chunkford.cards.id';
+  let id;
+  try { id = localStorage.getItem(key); } catch { /* Try this tab's storage instead. */ }
+  try { id ||= sessionStorage.getItem(key); } catch { /* Storage may be blocked. */ }
+  id ||= crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem(key, id); }
+  catch { try { sessionStorage.setItem(key, id); } catch { /* Identity lasts for this visit. */ } }
+  return id;
+}
 
 const profile = load();
-const myId = localStorage.getItem('chunkford.cards.id') || crypto.randomUUID();
-try { localStorage.setItem('chunkford.cards.id', myId); } catch { /* Fine for one visit. */ }
+const myId = playerId();
 
 let socket = null;
 let room = null;
+let savedRoom = savedTable();
+let roomSocketId = null;
+let joining = false;
+let resumeTask = null;
+let resumeTimer;
+let loadingSocket = null;
+let connectionNotice = '';
 let seenResult = 0;
 let pendingWild = null;
 let profileUpdatePending = false;
@@ -62,6 +94,14 @@ const results = new Map();
 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const status = (text, kind = '') => { const el = $('#status'); el.textContent = text; el.dataset.kind = kind; };
+const connectionError = () => new Error('Can’t reach the card server. It may be waking up.');
+
+function rememberTable(code) {
+  savedRoom = code;
+  try { sessionStorage.setItem(ROOM_KEY, code); } catch { /* The room is still available this visit. */ }
+  try { localStorage.setItem(DEVICE_ROOM_KEY, code); } catch { /* The room is still available in this tab. */ }
+  history.replaceState(null, '', cardPath(code));
+}
 
 /* ---------- Connection ---------- */
 
@@ -70,20 +110,22 @@ function loadClient() {
     if (window.io) return resolve();
     const script = document.createElement('script');
     script.src = `${SERVER}/socket.io/socket.io.min.js`;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('Can’t reach the card server. It may be waking up, so try again in a minute.'));
+    const fail = () => { clearTimeout(timer); script.remove(); reject(connectionError()); };
+    const timer = setTimeout(fail, 12000);
+    script.onload = () => { clearTimeout(timer); if (window.io) resolve(); else fail(); };
+    script.onerror = fail;
     document.head.append(script);
   });
 }
 
 let joinedAt = 0; // When you came into the current room, for spectator XP.
-async function connect() {
-  if (socket) return socket;
-  await loadClient();
-  socket = window.io(SERVER, { auth: { id: myId }, transports: ['websocket', 'polling'] });
+function openSocket() {
+  socket = window.io(SERVER, { auth: { id: myId }, autoConnect: false, transports: ['websocket', 'polling'], tryAllTransports: true });
   socket.on('room', next => {
+    roomSocketId = socket.id;
     if (profile.pendingBet && profile.pendingBet.code !== next.code) forfeitBet(profile);
     if (room?.code !== next.code) {
+      rememberTable(next.code);
       joinedAt = Date.now();
       seenResult = 0;
       results.clear();
@@ -110,37 +152,105 @@ async function connect() {
     const who = memberName(target)?.name || 'someone';
     floatEmote(from, '🪙', `${from === room?.you ? 'You' : memberName(from)?.name || 'Someone'} bet ${stake} on ${who}`);
   });
-  socket.on('disconnect', () => { if (room) status('Connection lost. Reconnecting…', 'warn'); });
-  socket.on('connect', () => {
-    const code = sessionStorage.getItem('chunkford.cards.room');
-    if (room && code) call('room:join', { code, profile: publicProfile() }).then(() => status('')).catch(goHome);
+  socket.on('room:replaced', ({ code }) => {
+    if (savedRoom === code) goHome(new Error('This table is open in another tab.'), { replaced: true });
   });
+  socket.on('disconnect', () => {
+    roomSocketId = null;
+    if (savedRoom) resumeRoom();
+  });
+  socket.on('connect', resumeRoom);
+}
+
+async function connect() {
+  if (!socket) {
+    loadingSocket ||= loadClient().then(openSocket).finally(() => { loadingSocket = null; });
+    await loadingSocket;
+  }
+  if (socket.connected) return;
   await new Promise((resolve, reject) => {
-    if (socket.connected) return resolve();
-    socket.once('connect', resolve);
-    socket.once('connect_error', () => reject(new Error('Can’t reach the card server. It may be waking up, so try again in a minute.')));
+    const ready = () => { cleanup(); resolve(); };
+    const failed = () => { cleanup(); reject(connectionError()); };
+    const timer = setTimeout(failed, 12000);
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.off('connect', ready);
+      socket.off('connect_error', failed);
+    };
+    socket.once('connect', ready);
+    socket.once('connect_error', failed);
+    if (!socket.active) socket.connect();
   });
-  return socket;
+}
+
+async function connectForEntry() {
+  const retryUntil = Date.now() + 45000;
+  while (true) {
+    try { return await connect(); }
+    catch (error) {
+      if (Date.now() >= retryUntil) throw error;
+      status('Waiting for the card server…', 'warn');
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+  }
 }
 
 function call(event, payload = {}) {
+  const entering = event === 'room:create' || event === 'room:join' || event === 'room:resume';
+  if (!socket?.connected || (!entering && roomSocketId !== socket.id)) return Promise.reject(new Error('Reconnecting to the table. Try again in a moment.'));
   return new Promise((resolve, reject) => {
     socket.timeout(8000).emit(event, payload, (timeout, res) => {
-      if (timeout) return reject(new Error('The server didn’t answer. Try again.'));
+      if (timeout || !res) {
+        const error = Object.assign(new Error(entering ? 'The card server didn’t answer. Try again in a moment.' : 'The server didn’t answer. Checking the table…'), { code: 'ack-timeout' });
+        if (!entering) { connectionNotice = error.message; resumeRoom(); }
+        return reject(error);
+      }
       if (!res.ok) return reject(Object.assign(new Error(res.error), { code: res.code }));
       resolve(res);
     });
   });
 }
 
+function rejoining(code) {
+  connectionNotice = `Reconnecting to table ${code}…`;
+  status(connectionNotice, 'warn');
+}
+
+function resumeRoom() {
+  if (!savedRoom || joining || resumeTask) return resumeTask;
+  clearTimeout(resumeTimer);
+  const code = savedRoom;
+  if (!room || !socket?.connected || roomSocketId !== socket.id) rejoining(code);
+  resumeTask = connect().then(async () => {
+    if (savedRoom !== code) return;
+    await call('room:resume', { code });
+    if ($('#status').textContent === connectionNotice) status('');
+    connectionNotice = '';
+  }).catch(error => {
+    if (savedRoom !== code) return;
+    if (error.code === 'room-gone' || error.code === 'session-gone') { goHome(error); return; }
+    rejoining(code);
+    resumeTimer = setTimeout(resumeRoom, 2000);
+    if (error.code === 'ack-timeout' && socket?.connected) socket.disconnect().connect();
+  }).finally(() => { resumeTask = null; });
+  return resumeTask;
+}
+
 const act = action => call('game:act', { action }).catch(error => status(error.message, 'error'));
 const publicProfile = () => ({ name: profile.name, emoji: profile.emoji, back: profile.back });
 
-function goHome(error) {
+function goHome(error, { replaced = false } = {}) {
+  clearTimeout(resumeTimer);
   room = null;
-  forfeitBet(profile);
-  sessionStorage.removeItem('chunkford.cards.room');
-  history.replaceState(null, '', '/cards/');
+  roomSocketId = null;
+  if (!replaced) {
+    forfeitBet(profile);
+    try { if (localStorage.getItem(DEVICE_ROOM_KEY) === savedRoom) localStorage.removeItem(DEVICE_ROOM_KEY); } catch { /* Storage may be blocked. */ }
+  }
+  savedRoom = '';
+  connectionNotice = '';
+  try { sessionStorage.removeItem(ROOM_KEY); } catch { /* Storage may be blocked. */ }
+  history.replaceState(null, '', cardPath(''));
   selectTab('play');
   render();
   status(error?.message || '', error ? 'error' : '');
@@ -503,15 +613,20 @@ bindPlayerDialog('name', async () => {
 // Pick up progress made on other devices when the page opens or comes back into view,
 // and send unsaved progress before the page goes away.
 async function pullAccount() {
-  if (room || !profile.name) return;
+  if (savedRoom || room || !profile.name) return;
   try { if (await refresh(profile) && !room) renderProfile(); }
   catch { /* Offline: keep playing on this browser's copy and save when back online. */ }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') pullAccount();
+  if (document.visibilityState === 'visible') {
+    if (savedRoom) resumeRoom();
+    else pullAccount();
+  }
   else sync(profile, { keepalive: true });
 });
 window.addEventListener('pagehide', () => sync(profile, { keepalive: true }));
+window.addEventListener('pageshow', event => { if (event.persisted) resumeRoom(); });
+window.addEventListener('online', resumeRoom);
 
 $('#edit-avatar').addEventListener('click', () => {
   const avatars = ownedAvatars(profile);
@@ -581,21 +696,24 @@ $('#room-form').addEventListener('submit', async event => {
   if (intent === 'join' && code.length !== 4) { status('Enter the 4-letter table code.', 'error'); return $('#code').focus(); }
   const form = event.currentTarget;
   form.setAttribute('aria-busy', 'true');
+  joining = true;
+  clearTimeout(resumeTimer);
   $('#host').disabled = $('#join').disabled = true;
   status(intent === 'join' ? 'Joining…' : 'Setting up your table…');
   try {
-    await connect();
-    const res = await call(intent === 'join' ? 'room:join' : 'room:create', { code, profile: publicProfile() });
-    sessionStorage.setItem('chunkford.cards.room', res.code);
-    history.replaceState(null, '', `/cards/r/${res.code}`);
+    await resumeTask;
+    await connectForEntry();
+    await call(intent === 'join' ? 'room:join' : 'room:create', { code, profile: publicProfile() });
     status('');
     if (!$('#play-page').hidden) $('#play-page').focus();
   } catch (error) {
     if (error.code === 'name-taken') { status(''); openNameDialog(error.message); }
     else status(error.message, 'error');
   } finally {
+    joining = false;
     form.removeAttribute('aria-busy');
     $('#host').disabled = $('#join').disabled = false;
+    if (savedRoom && (!socket?.connected || roomSocketId !== socket.id)) resumeRoom();
   }
 });
 
@@ -756,7 +874,7 @@ $('#copy-link').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(link); status('Invite link copied.'); }
   catch { status(`Share this link: ${link}`); }
 });
-const leave = () => call('room:leave').finally(() => goHome());
+const leave = () => call('room:leave').catch(() => {}).then(() => goHome());
 $('#leave-lobby').addEventListener('click', leave);
 $('#leave-table').addEventListener('click', () => {
   // A bot takes over your seat, so leaving mid-game needs no confirmation.
@@ -1378,7 +1496,8 @@ function playSpeed(button, event) {
 // The board is a grid (see tiles.js): sets stay where they're put, and only the sets that need room slide.
 let trWork = null;
 // The rack sorts by color (runs side by side) or by number (groups side by side); the choice is kept.
-let trSortBy = localStorage.getItem('chunkford.cards.trSort') === 'number' ? 'number' : 'color';
+let trSortBy = 'color';
+try { if (localStorage.getItem('chunkford.cards.trSort') === 'number') trSortBy = 'number'; } catch { /* Use the default sort. */ }
 let trDrag = null; // { id, el, ghost, x0, y0, ox, oy, started, pointer }
 let trDragEnd = 0;
 const trFlyFrom = new Map(); // tile fly key -> rect it should glide from (where you let go of it)
@@ -1874,7 +1993,6 @@ function announceBet(settled) {
 
 /* ---------- Dutch ---------- */
 
-// Kings 0, aces 1, 2–10 face value, jacks and queens 10.
 const dutchValue = card => { const r = rankOf(card); return r === 13 ? 0 : r === 14 ? 1 : r >= 11 ? 10 : r; };
 let dutchTimer = null;
 let dutchFlipShown = '';
@@ -1890,14 +2008,12 @@ function dutchSlotHTML(seat, slot, card, { small = false, can = false, attrs = '
   return `<button type="button" class="dutch-slot can" ${attrs} data-dslot="${slot}" aria-label="${label}">${face}</button>`;
 }
 
-// Cards move instead of popping: a drawn card flies from the stock or the discard to the held spot,
-// a swapped-in card flies from there into the grid, and the card it replaces flies to the discard,
-// turning face up on the way. A card discarded straight from the stock flies from the held spot.
+// Keep the last draw in view while the card it replaced flies to the discard. A direct discard
+// flies from the draw spot with its face already showing.
 function dutchFly(v) {
   const l = v.last;
   const done = v.turns - 1; // the turn the last move ended
-  const slotKey = (seat, slot) => (l?.type === 'swap' && l.seat === seat && l.slot === slot
-    ? `data-fly="dg-${seat}-${slot}-${done}" data-fly-from="dheld-${done}"` : `data-fly="dg-${seat}-${slot}"`);
+  const slotKey = (seat, slot) => `data-fly="dg-${seat}-${slot}"`;
   let top = '';
   if (l?.type === 'swap') top = `data-fly="dtop-${done}" data-fly-from="dg-${l.seat}-${l.slot}"`;
   else if (l?.type === 'discard') top = `data-fly="dtop-${done}" data-fly-from="dheld-${done}"`;
@@ -1905,7 +2021,7 @@ function dutchFly(v) {
   const flipKey = `${room.game.gameNo}:${done}`;
   const flips = l?.type === 'swap' && flipKey !== dutchFlipShown && !reducedMotion();
   if (flips) dutchFlipShown = flipKey;
-  const held = `data-fly="dheld-${v.turns}" data-fly-src="${v.drawnFrom === 'discard' ? '#dutch-take' : '#dutch-draw'}"`;
+  const held = v.holding ? `data-fly="dheld-${v.turns}"` : '';
   return { slotKey, top, held, flips };
 }
 
@@ -1919,20 +2035,24 @@ function renderDutch(v, myTurn, watching) {
   const flipSeat = v.revealing !== null && v.revealing !== undefined && revealKey !== dutchFlipShown && !reducedMotion() ? v.revealing : null;
   if (flipSeat !== null) dutchFlipShown = revealKey;
 
-  $('#opponents').innerHTML = seatRing(seatOrder(), seat => {
+  $('#opponents').innerHTML = seatOrder().map(seat => {
     const grid = `<span class="dutch-mini">${v.grids[seat].map((card, slot) => dutchSlotHTML(seat, slot, card, { small: true, attrs: fly.slotKey(seat, slot), flip: flipSeat === seat })).join('')}</span>`;
     // Every seat keeps a line for its tag, so seats stay the same size whatever is in them.
     const tag = `<b class="dutch-tag">${v.totals?.[seat] != null ? `${v.totals[seat]} pts` : v.dutch === seat ? 'Dutch!' : ''}</b>`;
     const chip = playerChip(seat, `${grid}${tag}`);
     return v.revealing === seat ? chip.replace('class="seat ', 'class="seat dutch-revealing ') : chip;
-  });
+  }).join('');
 
-  const drawnCard = v.drawn ? cardHTML(v.drawn) : v.holding ? backHTML(myBack()) : '';
-  const topCard = v.top ? cardHTML(v.top, { attrs: fly.top, cls: fly.flips ? 'dutch-flip' : '' }) : '<span class="card empty-pile" aria-hidden="true"></span>';
-  $('#center').innerHTML = `<div class="piles">
+  const emptyPile = '<span class="card empty-pile" aria-hidden="true"></span>';
+  const shown = v.publicDraw ?? (v.drawn ? { seat: v.turn, card: v.drawn, from: v.drawnFrom } : null);
+  const drawer = shown ? esc(seatName(shown.seat)) : '';
+  const drawCaption = shown ? `<span class="dutch-drawer" title="${drawer}">${drawer}</span> ${shown.from === 'discard' ? 'took' : 'drew'}` : 'Latest draw';
+  const drawnCard = shown ? cardHTML(shown.card) : emptyPile;
+  const topCard = v.top ? cardHTML(v.top, { attrs: fly.top, cls: fly.flips ? 'dutch-flip' : '' }) : emptyPile;
+  $('#center').innerHTML = `<div class="piles dutch-piles">
       <button type="button" class="pile" id="dutch-draw" ${acting && v.phase === 'draw' && v.stock ? '' : 'disabled'} aria-label="Draw from the stock. ${v.stock} left">${backHTML(myBack(), v.stock)}<span>Draw</span></button>
-      <button type="button" class="pile" id="dutch-take" ${acting && v.phase === 'draw' && v.top ? '' : 'disabled'} aria-label="${v.top ? `Take the ${cardLabel(v.top)}` : 'The discard pile is empty'}">${topCard}<span>Discard${v.top ? ` · ${dutchValue(v.top)}` : ''}</span></button>
-      ${v.holding ? `<div class="pile dutch-held"><span class="dutch-held-card" ${fly.held}>${drawnCard}</span><span>${room.seats[v.turn] ? (v.turn === me ? 'You drew' : `${esc(seatName(v.turn))} drew`) : ''}${v.drawn ? ` · ${dutchValue(v.drawn)}` : ''}</span></div>` : ''}
+      <button type="button" class="pile" id="dutch-take" ${acting && v.phase === 'draw' && v.top ? '' : 'disabled'} aria-label="${v.top ? `Take the ${cardLabel(v.top)}` : 'The discard pile is empty'}">${topCard}<span>Discard${v.top ? ` <span class="dutch-points">· ${dutchValue(v.top)}</span>` : ''}</span></button>
+      <div class="pile dutch-held"><span class="dutch-held-card" ${fly.held}>${drawnCard}</span><span class="dutch-draw-caption">${drawCaption}</span></div>
     </div>`;
 
   if (watching && !v.over) $('#hand').innerHTML = `<div class="dutch-watch"><p class="hint">You’re watching this game. You’ll get a seat in the next one.</p></div>`;
@@ -1945,7 +2065,7 @@ function renderDutch(v, myTurn, watching) {
   const spot = slot => `${slot < 2 ? 'top' : 'bottom'} ${slot % 2 ? 'right' : 'left'}`;
   const l = v.last;
   const lastText = !l ? '' : {
-    draw: () => `${name(l.seat)} drew the ${cardLabel(l.card)} from the stock.`,
+    draw: () => `${name(l.seat)} drew ${l.card ? `the ${cardLabel(l.card)} ` : ''}from the stock.`,
     take: () => `${name(l.seat)} took the ${cardLabel(l.card)}.`,
     swap: () => `${name(l.seat)} swapped a card into the ${spot(l.slot)} and threw away the ${cardLabel(l.card)}.`,
     discard: () => `${name(l.seat)} discarded the ${cardLabel(l.card)}.`,
@@ -1955,13 +2075,24 @@ function renderDutch(v, myTurn, watching) {
   clearInterval(dutchTimer);
   const buttons = [];
   if (v.over) setPrompt('Cards up!');
-  else if (v.phase === 'reveal') setPrompt(v.revealing === null ? 'Cards up! Here’s everyone’s board…' : `${v.revealing === me ? 'Your' : `${esc(seatName(v.revealing))}’s`} board: <b>${v.totals[v.revealing]}</b> ${v.totals[v.revealing] === 1 ? 'point' : 'points'}.`);
+  else if (v.phase === 'reveal') setPrompt(v.revealing === null ? 'Cards up! Here’s everyone’s board…' : `${v.revealing === me ? 'Your' : `${seatName(v.revealing)}’s`} board: ${v.totals[v.revealing]} ${v.totals[v.revealing] === 1 ? 'point' : 'points'}.`);
   else if (v.phase === 'memorize') {
-    const ends = Date.now() + v.memorizeMs;
-    const tick = () => { const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000)); const el = $('#dutch-count'); if (el) el.textContent = left; };
-    setPrompt(watching ? 'Everyone is memorizing their bottom two cards…' : 'Memorize your bottom two cards. They flip back over in');
-    if (!watching) buttons.push('<span class="countdown" id="dutch-count"></span>');
-    queueMicrotask(() => { tick(); dutchTimer = setInterval(tick, 250); });
+    if (watching) setPrompt('Everyone is memorizing their bottom two cards…');
+    else {
+      setPrompt('Memorize your bottom two cards. They flip back over in ');
+      const count = document.createElement('b');
+      count.id = 'dutch-count';
+      count.setAttribute('role', 'timer');
+      $('#prompt').append(count, ' seconds.');
+      const ends = Date.now() + v.memorizeMs;
+      const tick = () => {
+        if (!count.isConnected) { clearInterval(dutchTimer); return; }
+        const left = String(Math.max(0, Math.ceil((ends - Date.now()) / 1000)));
+        if (count.textContent !== left) count.textContent = left;
+      };
+      tick();
+      dutchTimer = setInterval(tick, 250);
+    }
   } else if (acting && v.phase === 'draw') {
     setPrompt(`${lastText} Your turn: draw from the stock or take the discard.${v.canDutch ? ' Or call Dutch if you think you’re lowest.' : ''}`.trim());
     if (v.canDutch) buttons.push('<button type="button" class="button primary dutch-call" id="dutch-call">Dutch!</button>');
@@ -2703,6 +2834,7 @@ function showRules(id) {
   $('#rules-title').textContent = `How to play ${RULES[id]?.name || ''}`.trim();
   $('#rules-body').innerHTML = rulesHTML(id);
   $('#rules-dialog').showModal();
+  $('#rules-body').scrollTop = 0;
 }
 $('#table-help').addEventListener('click', () => showRules(room.game.id));
 $('#lobby-rules').addEventListener('click', () => showRules(room.gameId));
@@ -3200,7 +3332,8 @@ const waitingOptions = {
   owned: () => profile.owned.waiting || [],
   chips: () => profile.chips,
   price: id => priceOf('waiting', id),
-  buy: id => { buy(profile, 'waiting', id); renderProfile(); }
+  playerName: () => profile.name,
+  buy: async id => { await buy(profile, 'waiting', id); renderProfile(); }
 };
 $('#lobby-waiting').addEventListener('click', () => openWaiting(waitingOptions));
 $('#table-waiting').addEventListener('click', () => openWaiting(waitingOptions));
@@ -3233,8 +3366,9 @@ for (const id of ['#sit-out', '#table-sit-out']) {
   $(id).addEventListener('click', () => call('room:sit-out', { on: !sittingOut() }).catch(error => status(error.message, 'error')));
 }
 $('#ask-host').addEventListener('click', () => call('host:request').then(() => status('Asked the host to hand over hosting.')).catch(error => status(error.message, 'error')));
-$('#host-yes').addEventListener('click', () => call('host:answer', { accept: true }).catch(error => status(error.message, 'error')));
-$('#host-no').addEventListener('click', () => call('host:answer', { accept: false }).catch(error => status(error.message, 'error')));
+for (const [selector, accept] of [['#host-yes', true], ['#host-no', false]]) {
+  $(selector).addEventListener('click', () => call('host:answer', { accept, target: room?.hostRequest?.id }).catch(error => status(error.message, 'error')));
+}
 
 function render() {
   closeWaitingForGame();
@@ -3258,17 +3392,16 @@ function render() {
   else if (room) renderLobby();
 }
 
-const invite = location.pathname.match(/^\/cards\/r\/([A-Za-z]{4})\/?$/)?.[1] || params.get('r');
-const linked = /^[A-Za-z]{4}$/.test(invite || '') ? invite.toUpperCase() : '';
 if (linked) {
   $('#code').value = linked;
-  status(`Invitation to table ${linked}`);
+  if (!savedRoom) status(`Invitation to table ${linked}`);
 }
 renderProfile();
 $('.player-header').hidden = false;
 render();
 pullAccount();
-if (!profile.name) {
+if (savedRoom) resumeRoom();
+else if (!profile.name) {
   if (linked) $('#name-dialog').addEventListener('close', () => $('#join').focus(), { once: true });
   openNameDialog();
 } else if (linked) $('#join').focus();

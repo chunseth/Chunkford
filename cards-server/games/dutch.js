@@ -84,7 +84,7 @@ export default {
     const grids = Array.from({ length: n }, () => stock.splice(0, SLOTS));
     const known = Array.from({ length: n }, (_, viewer) => grids.map((_, seat) => Array.from({ length: SLOTS }, (_, slot) => (seat === viewer && slot >= 2 ? grids[seat][slot] : null))));
     const discard = [stock.pop()];
-    return { n, grids, stock, discard, known, turn: 0, turns: 0, phase: 'memorize', drawn: null, drawnFrom: null,
+    return { n, grids, stock, discard, known, turn: 0, turns: 0, phase: 'memorize', drawn: null, drawnFrom: null, publicDraw: null,
       dutch: null, over: false, pause: { ms: MEMORIZE_MS }, last: null, log: [],
       stats: Array.from({ length: n }, () => ({})) };
   },
@@ -134,6 +134,8 @@ export default {
         state.drawnFrom = 'discard';
       } else throw new Error('Draw a card, take the discard, or call Dutch.');
       state.phase = 'hold';
+      // Keep the public card visible after a quick swap or discard, until the next draw.
+      state.publicDraw = { seat, card: state.drawn, from: state.drawnFrom };
       state.last = { seat, type, card: state.drawn };
       return;
     }
@@ -216,6 +218,7 @@ export default {
       top: state.discard.at(-1) ?? null,
       stock: state.stock.length + Math.max(0, state.discard.length - 1),
       drawn: state.drawn,
+      publicDraw: state.publicDraw,
       holding: Boolean(state.drawn),
       drawnFrom: state.drawnFrom,
       // Goes up by one every turn, so the page can tell one draw or swap from the next.

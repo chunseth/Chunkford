@@ -49,7 +49,7 @@ export function makePuzzle() {
 export default {
   id: 'nonogram',
   name: 'Picture Puzzles',
-  icon: '🧩',
+  icon: '<svg class="wg-picture-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" fill="#342855" stroke="#bdabff" stroke-width="1.5"/><path fill="#ffd23f" d="M5 5h4v4H5z"/><path fill="#a78bfa" d="M15 10h4v4h-4zM10 15h4v4h-4zM15 15h4v4h-4zM5 15h4v4H5z"/></svg>',
   blurb: '5×5 picture grids',
   better: 'low',
   format: clock,
