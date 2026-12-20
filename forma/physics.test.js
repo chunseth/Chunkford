@@ -92,3 +92,44 @@ test("relative stream motion is fastest at the center and bounded at the wall", 
   assert.equal(streamSpeed(-1), 1);
   assert.ok(streamSpeed(0.8) < streamSpeed(0.6));
 });
+
+import { ventilation, atoms, network } from "./physics.js";
+test("total air in L/min includes conducting airways", () => {
+  assert.equal(ventilation(10, 600), 6);
+  assert.equal(ventilation(20, 300), 6);
+  assert.equal(ventilation(0, 500), 0);
+  assert.equal(ventilation(32, 900), 28.8);
+});
+test("two glucose molecules with limited oxygen leave unused reactants", () => {
+  const result = reaction(2, 7);
+  assert.deepEqual(result, {
+    glucose: 1,
+    oxygen: 1,
+    water: 6,
+    carbon: 6,
+    batches: 1,
+  });
+  assert.deepEqual(atoms(result), [12, 24, 26]);
+  for (const glucose of [1, 2])
+    for (let oxygen = 0; oxygen <= 12; oxygen++)
+      assert.deepEqual(
+        atoms({ glucose, oxygen }),
+        atoms(reaction(glucose, oxygen)),
+      );
+});
+test("ideal series and parallel currents (A) and total power (W)", () => {
+  const s = { volts: 6, ohms: 12, second: 12, closed: true, layout: "series" };
+  assert.deepEqual(network(s), { a: 0.25, b: 0.25, current: 0.25, power: 1.5 });
+  assert.equal(network({ ...s, closed: false }).current, 0);
+  s.layout = "parallel";
+  assert.deepEqual(network(s), { a: 0.5, b: 0.5, current: 1, power: 6 });
+  s.second = 24;
+  assert.deepEqual(network(s), { a: 0.5, b: 0.25, current: 0.75, power: 4.5 });
+  assert.deepEqual(network({ ...s, closed: false }), {
+    a: 0,
+    b: 0.25,
+    current: 0.25,
+    power: 1.5,
+  });
+  assert.equal(network({ ...s, volts: 0 }).power, 0);
+});
