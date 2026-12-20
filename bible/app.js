@@ -240,7 +240,7 @@ function navigate(id) {
   if (dialog.open) dialog.close();
   setView('read', false);
   activateVerse(verse);
-  track.focus({ preventScroll: true });
+  $('#reader-title').focus({ preventScroll: true });
   if (matchMedia('(max-width: 730px)').matches) $('.reader').scrollIntoView({ block: 'nearest' });
 }
 
