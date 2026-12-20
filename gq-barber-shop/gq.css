@@ -20,7 +20,7 @@ nav a:hover{color:var(--red)}
 .masthead{grid-area:mast}
 h1{margin:0;line-height:.8}
 .gq{display:block;font:800 clamp(10rem,30vw,22rem)/.78 var(--display);color:var(--brass);letter-spacing:-.04em;animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
-.full{display:block;font:500 italic clamp(1.6rem,3.4vw,2.6rem) var(--display);margin-top:10px}
+.full{display:block;position:relative;font:500 italic clamp(1.6rem,3.4vw,2.6rem) var(--display);margin-top:22px}
 @keyframes rise{from{opacity:0;transform:translateY(24px)}}
 @media (prefers-reduced-motion:reduce){.gq{animation:none}}
 .issue{margin:14px 0 0;font-weight:600;border-top:1px solid rgba(255,255,255,.35);padding-top:12px;max-width:34ch}
