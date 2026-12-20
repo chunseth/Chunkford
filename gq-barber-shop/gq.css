@@ -1,0 +1,70 @@
+:root{--emerald:#0e5a47;--brass:#c9a646;--ice:#eef3f1;--ink:#1c2422;--red:#b3262e;--rule:#c7d4cf;--display:"Bodoni Moda",Didot,Georgia,serif;--body:"Manrope",system-ui,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ice);color:var(--ink);font:1rem/1.6 var(--body)}
+a{color:inherit}
+a:focus-visible{outline:3px solid var(--brass);outline-offset:3px}
+.wrap{width:min(1120px,90%);margin-inline:auto}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:#fff;padding:8px 12px;z-index:9}
+.concept{margin:0;padding:8px 5%;background:var(--ink);color:#fff;font-size:.85rem;text-align:center}
+.concept a{color:var(--brass)}
+.mast{background:var(--ice);border-bottom:1px solid var(--rule)}
+.bar{display:flex;align-items:center;gap:28px;min-height:64px}
+.brand{font:800 1.35rem var(--display);text-decoration:none;color:var(--emerald)}
+nav{display:flex;gap:24px;margin-left:auto}
+nav a{text-decoration:none;font-weight:600}
+nav a:hover{color:var(--red)}
+.call{background:var(--emerald);color:#fff;font-weight:700;text-decoration:none;padding:8px 14px}
+.cover{background:var(--emerald);color:#fff;padding:36px 0 56px;overflow:hidden}
+.cover-grid{display:grid;grid-template-columns:1.3fr 1fr;grid-template-areas:"mast lines" "mast cta";gap:24px 48px;align-items:end}
+.masthead{grid-area:mast}
+h1{margin:0;line-height:.8}
+.gq{display:block;font:800 clamp(10rem,30vw,22rem)/.78 var(--display);color:var(--brass);letter-spacing:-.04em;animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
+.full{display:block;font:500 italic clamp(1.6rem,3.4vw,2.6rem) var(--display);margin-top:10px}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+@media (prefers-reduced-motion:reduce){.gq{animation:none}}
+.issue{margin:14px 0 0;font-weight:600;border-top:1px solid rgba(255,255,255,.35);padding-top:12px;max-width:34ch}
+.coverlines{grid-area:lines;list-style:none;margin:0;padding:0}
+.coverlines li{padding:14px 0;border-bottom:1px solid rgba(255,255,255,.25);font-size:1.05rem}
+.coverlines b{display:block;font:800 1.7rem/1.1 var(--display);color:var(--brass)}
+.cover-cta{grid-area:cta;display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;background:var(--brass);color:var(--ink);font-weight:700;text-decoration:none;padding:12px 22px;border:2px solid var(--brass)}
+.btn:hover{background:#fff;border-color:#fff}
+.btn.line{background:transparent;color:#fff;border-color:#fff}
+.btn.line:hover{background:#fff;color:var(--ink)}
+.btn.dark{background:var(--emerald);border-color:var(--emerald);color:#fff}
+.btn.dark:hover{background:var(--ink);border-color:var(--ink)}
+h2{font:800 clamp(2rem,4.4vw,3rem)/1.05 var(--display);color:var(--emerald);margin:0 0 20px}
+h3{margin:0 0 4px;font:800 1.35rem var(--display)}
+.cuts{padding:80px 0}
+.cut-list{display:grid;grid-template-columns:repeat(5,1fr);border-top:3px solid var(--ink)}
+.cut-list article{padding:20px 18px 20px 0;border-right:1px solid var(--rule)}
+.cut-list article+article{padding-left:18px}
+.cut-list article:last-child{border-right:0}
+.cut-list p{margin:0;color:#3c4744}
+.note{margin:22px 0 0;font-weight:600}
+.owner{background:#fff;padding:72px 0;border-block:1px solid var(--rule)}
+.owner-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:48px;align-items:start}
+.owner p{margin:0;font:500 1.35rem/1.5 var(--display);max-width:44ch}
+.hours{padding:80px 0}
+.hours-grid{display:grid;grid-template-columns:1fr 1fr;gap:56px}
+dl{margin:0}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--rule);font-size:1.05rem}
+dt{font-weight:700}dd{margin:0}
+.early{color:var(--red)}
+.early dd{font-weight:700}
+address{font-style:normal;font-size:1.25rem;margin:0 0 18px}
+.phone-line{margin:18px 0 0}
+.phone-line a{font-weight:700;color:var(--red)}
+footer{background:var(--ink);color:#fff;padding:20px 0;font-size:.9rem}
+.foot{display:flex;justify-content:space-between;gap:16px}
+@media (max-width:900px){
+  .cut-list{grid-template-columns:1fr 1fr}
+  .cut-list article{border-right:0;padding-left:0!important;border-bottom:1px solid var(--rule)}
+}
+@media (max-width:760px){
+  nav{display:none}.call{margin-left:auto}
+  .cover-grid{grid-template-columns:1fr;grid-template-areas:"mast" "lines" "cta"}
+  .owner-grid,.hours-grid{grid-template-columns:1fr}
+  .cut-list{grid-template-columns:1fr}
+}
