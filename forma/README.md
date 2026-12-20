@@ -1,17 +1,20 @@
 # Forma • interactive science lab
 
-Open Forma.html in a WebGL 2 browser. The file includes Three.js, Manrope, all models, lesson text and the calculation code. It works offline. External reading links need internet. On a phone, use a website serving the file if the file viewer blocks scripts.
+Open Forma.html directly in a WebGL 2 browser for a self-contained offline lab. Three.js, Manrope, the meshes, the lessons and the calculations are embedded. External reading links need internet.
 
-## Exploring the body
+## Exploring
 
-Select an organ from its label or the menu. Choose Isolate to examine it from any angle. With Heart or Lungs selected, choose Bloodstream to look inside a small vessel. Drag or use the arrow keys to look around, and pause or zoom for a closer look. Trace blood flow follows the oxygen exchange lesson. You can switch between the route and the vessel during the lesson.
+- Pick a system from the left or use the system menu above the model on a phone. Select a label, mesh, or the part name in the lesson. Use Isolate for a closer look. Drag to turn, pinch or scroll to zoom, or focus the canvas and use the arrow keys, +, − and Space.
+- Tap or swipe the handle above the lesson to change its height. Switch between Basics and In depth. Try Find it in 3D to identify the current view’s parts. Challenge offers a question per system and lab at each level. Completed challenges and reading level use local storage when available.
+- Select Heart or Lungs to visit the bloodstream or trace a cell. Try changing the heart rate or comparing two breathing patterns. Chemistry counts atoms and unused molecules. Circuits compares a single resistor with series and parallel arrangements.
 
-The anatomical surfaces are adapted from BodyParts3D. The blood flow, lighting, tissue colors and deformation are educational illustrations. See HANDOFF.md and NOTICES.txt for sources and limitations.
+These are selected teaching models. See HANDOFF.md and NOTICES.txt for sources and limits.
 
 ## Development
 
-Use Node 22.12+ or Node 24. Run npm ci, npm test, npm run build, then npm run smoke. The smoke script uses a bundled Linux Chromium. On macOS set CHROME to the executable path of an installed Chrome, for example
+Use Node 22.12+ or Node 24. Run npm ci, npm test and npm run build. Run the browser suite with npm run smoke. The default browser is Linux Chromium. On macOS set CHROME to an installed executable, for example
 
-    CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm run smoke
+    export CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    npm run smoke
 
-For a local HTTP preview run python3 -m http.server 8000 and open http://localhost:8000/Forma.html. The template is template.html. The index.html symlink points to the same offline build. The included atlas.gz is a build input and requires no additional downloads. Open Forma.html directly for offline use. Tests write temporary images under /tmp. Rebuild after every source change.
+For a local preview run python3 -m http.server 8000 and open http://localhost:8000/. The build reads template.html, atlas.gz and systems.gz. No atlas downloads are needed. Screenshots go to /tmp. Test a real iPhone and low-end Android device before classroom rollout.

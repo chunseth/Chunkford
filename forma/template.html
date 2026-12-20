@@ -1,31 +1,249 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forma • Interactive science lab</title><style>/*styles*/</style>
-<header><strong><svg width="34" height="34" viewBox="-20 -20 40 40" fill="none" stroke="currentColor" stroke-width="2"><ellipse rx="9" ry="18" transform="rotate(45)"/><ellipse rx="9" ry="18" transform="rotate(-45)"/><circle r="3" fill="currentColor"/></svg>Forma</strong><nav><button>Human body</button><button>Chemistry</button><button>Circuits</button></nav><button id="help">ⓘ　Lab guide</button></header>
-<main><section><div id="viewport"></div><svg id="lines"></svg><div id="tags"></div>
-<div id="top"><button id="exit-trace" hidden>Exit trace</button><span id="cell-key" hidden>Blood cell</span><button id="labels">Labels on</button><button id="solo">Isolate</button></div>
-<button id="inside" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z"/><path d="M8.5 14a3.5 3.5 0 0 0 3.5 3.5"/></svg><span>Bloodstream</span></button>
-<div id="zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="home" aria-label="Reset view">⟲</button></div>
-<footer><button id="play">Ⅱ　Pause</button><small>Drag to rotate</small><button id="speed">1×</button></footer></section>
-<aside><div id="info"></div></aside>
-<template id="flow-panel">
-  <div id="stage">
-    <div class="row"><b>Simplified route</b><span id="stage-count"></span></div>
-    <div id="stage-steps" aria-hidden="true"></div>
-    <div aria-live="polite" aria-atomic="true">
-      <h1 id="stage-name"></h1>
-      <div id="blood-oxygen"></div>
-      <p id="feedback" hidden></p>
-      <p id="explanation"></p>
-    </div>
-    <div id="prediction" hidden>
-      <h3 id="question">Does blood returning from the lungs carry more or less oxygen?</h3>
-      <div id="answers" role="group" aria-labelledby="question">
-        <button id="more">More oxygen</button><button id="less">Less oxygen</button>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0c151f" />
+    <title>Forma • Interactive science lab</title>
+    <style>
+      /*styles*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong
+        ><svg
+          width="36"
+          height="36"
+          viewBox="-20 -20 40 40"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.3"
+          aria-hidden="true"
+        >
+          <ellipse rx="9" ry="18" transform="rotate(45)" />
+          <ellipse rx="9" ry="18" transform="rotate(-45)" />
+          <circle r="3" fill="currentColor" /></svg
+        >Forma</strong
+      >
+      <nav aria-label="Labs">
+        <button data-icon="Overview">Human body</button
+        ><button data-icon="Chemistry">Chemistry</button
+        ><button data-icon="Circuits">Circuits</button>
+      </nav>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Lesson detail">
+          <button id="basic">Basics</button><button id="deep">In depth</button>
+        </div>
+        <button id="help" data-icon="guide" aria-label="Lab guide">
+          <span>Lab guide</span>
+        </button>
       </div>
-    </div>
-    <div id="flow-buttons"><button id="previous">Previous</button><button id="next">Next</button></div>
-    <hr>
-    <p id="route-note">The gold ring follows a red blood cell through one lung and back to the body. <span>Blue means less oxygen.</span> <span>Red means more.</span> Blood is always red. Each step takes two seconds at 1× so you can follow the route. Changing heart rate won’t change the pace of the lesson.</p>
-  </div>
-</template></main>
-<dialog><button id="close">Close</button><h2>Lab guide</h2><p>Drag the scene to turn it. Use + and − or scroll to zoom. Tap an organ or its label, then isolate it for a closer look. The arrow keys rotate the focused canvas.</p><p>Choose Bloodstream to look inside a vessel. Drag to look around. Choose Heart or Lungs and select Trace blood flow to follow the full route. At the lung capillaries, make a prediction. Choose Play to continue or Next to advance one step.</p><p>Try doubling the heart rate at fixed stroke volume. Then open Chemistry to see why cells need the oxygen carried by blood. In Circuits, investigate how resistance changes current.</p><p>Anatomy uses adapted BodyParts3D atlas meshes. Vessel paths in the lesson, tissue movement, cell spacing and lighting are illustrative. The pulse trace illustrates timing only. The controls are independent experiments, unsuitable for medical decisions. Circuit dots show conventional current direction.</p><a href="https://www.nhlbi.nih.gov/health/heart/blood-flow" target="_blank">Blood flow ↗</a> · <a href="https://www.nhlbi.nih.gov/health/heart/heart-beats" target="_blank">Heart signals ↗</a> · <a href="https://www.nhlbi.nih.gov/health/lungs/respiratory-system" target="_blank">Respiration ↗</a> · <a href="https://www.hematology.org/education/patients/blood-basics" target="_blank">Blood cells ↗</a><p>BodyParts3D, © The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC Attribution 4.0 International</a>. <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank">Atlas license</a>. Adapted lung, liver, stomach and small intestine surfaces from <a href="https://github.com/Kevin-Mattheus-Moerman/BodyParts3D" target="_blank">Kevin Mattheus Moerman’s STL collection</a> are also available under <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en" target="_blank">CC BY-SA 2.1 Japan</a>. Surfaces were simplified, smoothed, shaded and animated.</p></dialog>
-<script>/*app*/</script></html>
+    </header>
+    <main>
+      <div id="rail" aria-label="Body systems" role="region"></div>
+      <section aria-label="3D explorer">
+        <div id="viewport"><div id="loading">Loading the lab…</div></div>
+        <svg id="lines" aria-hidden="true"></svg>
+        <div id="tags"></div>
+        <div id="top">
+          <button id="systems" aria-haspopup="dialog"></button>
+          <button id="exit-trace" data-icon="prev" hidden>Exit trace</button
+          ><span id="cell-key" hidden>Blood cell</span>
+          <button id="labels"></button><button id="solo"></button>
+        </div>
+        <div id="legend" hidden></div>
+        <button id="inside" hidden>
+          <svg
+            viewBox="0 0 24 24"
+            width="19"
+            height="19"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path d="M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z" />
+            <path d="M8.5 14a3.5 3.5 0 0 0 3.5 3.5" /></svg
+          ><span>Bloodstream</span>
+        </button>
+        <div id="zoom">
+          <button id="plus" data-icon="plus" aria-label="Zoom in"></button
+          ><button id="minus" data-icon="minus" aria-label="Zoom out"></button
+          ><button id="home" data-icon="home" aria-label="Reset view"></button>
+        </div>
+        <div id="live" hidden></div>
+        <footer>
+          <div id="playback">
+            <button id="play"></button
+            ><button id="speed" title="Playback speed">1×</button>
+          </div>
+          <small data-icon="rotate">Drag to rotate</small>
+        </footer>
+      </section>
+      <aside aria-label="Lesson">
+        <button
+          id="grip"
+          aria-label="Expand lesson"
+          aria-expanded="false"
+        ></button>
+        <div id="info"></div>
+      </aside>
+      <template id="flow-panel">
+        <div id="stage">
+          <div class="row">
+            <b>Simplified route</b><span id="stage-count"></span>
+          </div>
+          <div id="stage-steps" aria-hidden="true"></div>
+          <div aria-live="polite" aria-atomic="true">
+            <h1 id="stage-name"></h1>
+            <div id="blood-oxygen"></div>
+            <p id="feedback" hidden></p>
+            <p id="explanation"></p>
+          </div>
+          <div id="prediction" hidden>
+            <h3 id="question">
+              Does blood returning from the lungs carry more or less oxygen?
+            </h3>
+            <div id="answers" role="group" aria-labelledby="question">
+              <button id="more">More oxygen</button
+              ><button id="less">Less oxygen</button>
+            </div>
+          </div>
+          <div id="flow-buttons">
+            <button id="previous">Previous</button
+            ><button id="next">Next</button>
+          </div>
+          <hr />
+          <p id="route-note">
+            The gold ring follows a red blood cell through one lung and back to
+            the body. <span>Blue means less oxygen.</span>
+            <span>Red means more.</span> Blood is always red. Each step takes
+            two seconds at 1× so you can follow the route. Changing heart rate
+            won’t change the pace of the lesson.
+          </p>
+        </div>
+      </template>
+    </main>
+    <dialog id="drawer">
+      <div class="row">
+        <h2>Body systems</h2>
+        <button
+          id="dismiss"
+          aria-label="Close systems"
+          data-icon="close"
+        ></button>
+      </div>
+      <div id="choices"></div>
+    </dialog>
+    <dialog id="helpDialog">
+      <button id="close">Close</button>
+      <h2>Lab guide</h2>
+      <p>
+        Use Basics for a short explanation or In depth for more detail. Each
+        level has 13 challenges. Completed challenges are remembered on this
+        device when storage is available.
+      </p>
+      <p>
+        Choose a body system to see its parts. On a phone, use the system menu
+        above the model. Tap or drag the handle above the lesson to change its
+        size. Choose Find it in 3D to identify parts by tapping numbered
+        markers.
+      </p>
+      <p>
+        Drag the scene to turn it. Use + and − or pinch to zoom. Tap an organ or
+        its label, then isolate it for a closer look. The arrow keys rotate the
+        focused canvas.
+      </p>
+      <p>
+        Choose Bloodstream to look inside a vessel. Drag to look around. Choose
+        Heart or Lungs and select Trace blood flow to follow the full route. At
+        the lung capillaries, make a prediction. Choose Play to continue or Next
+        to advance one step.
+      </p>
+      <p>
+        Try doubling the heart rate at fixed stroke volume. Then open Chemistry
+        to see why cells need the oxygen carried by blood. In Circuits,
+        investigate how resistance changes current.
+      </p>
+      <p>
+        The skin section and female reproductive structures are enlarged
+        teaching diagrams. Other anatomy uses adapted BodyParts3D atlas meshes.
+        Vessel paths in the lesson, tissue movement, cell spacing and lighting
+        are illustrative. The pulse trace illustrates timing only. The controls
+        are independent experiments, unsuitable for medical decisions. Circuit
+        dots show conventional current direction.
+      </p>
+      <a
+        href="https://www.nhlbi.nih.gov/health/heart/blood-flow"
+        target="_blank"
+        >Blood flow ↗</a
+      >
+      ·
+      <a
+        href="https://www.nhlbi.nih.gov/health/heart/heart-beats"
+        target="_blank"
+        >Heart signals ↗</a
+      >
+      ·
+      <a
+        href="https://www.nhlbi.nih.gov/health/lungs/respiratory-system"
+        target="_blank"
+        >Respiration ↗</a
+      >
+      ·
+      <a
+        href="https://www.hematology.org/education/patients/blood-basics"
+        target="_blank"
+        >Blood cells ↗</a
+      >
+      <p>
+        <a
+          href="https://openstax.org/books/anatomy-and-physiology/pages/1-2-structural-organization-of-the-human-body"
+          target="_blank"
+          >Body systems ↗</a
+        >
+        ·
+        <a
+          href="https://openstax.org/books/microbiology/pages/8-3-cellular-respiration"
+          target="_blank"
+          >Cellular respiration ↗</a
+        >
+        ·
+        <a
+          href="https://openstax.org/books/university-physics-volume-2/pages/10-2-resistors-in-series-and-parallel"
+          target="_blank"
+          >Resistors ↗</a
+        >
+      </p>
+      <p>
+        BodyParts3D, © The Database Center for Life Science licensed under
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank"
+          >CC Attribution 4.0 International</a
+        >.
+        <a
+          href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"
+          target="_blank"
+          >Atlas license</a
+        >. Adapted lung, liver, stomach and small intestine surfaces from
+        <a
+          href="https://github.com/Kevin-Mattheus-Moerman/BodyParts3D"
+          target="_blank"
+          >Kevin Mattheus Moerman’s STL collection</a
+        >
+        are also available under
+        <a
+          href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en"
+          target="_blank"
+          >CC BY-SA 2.1 Japan</a
+        >. Surfaces were simplified, smoothed, shaded and animated.
+      </p>
+    </dialog>
+    <script>
+      /*app*/
+    </script>
+  </body>
+</html>

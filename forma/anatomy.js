@@ -1,5 +1,7 @@
 import * as T from "three";
 import archive from "./atlas.gz";
+import extra from "./systems.gz";
+import { diagrams } from "./diagrams.js";
 import { gunzipSync } from "three/addons/libs/fflate.module.js";
 
 // Atlas millimetres -> scene units. Origin at the chest, anterior toward +Z.
@@ -14,6 +16,12 @@ const origins = {
   Intestines: [0, -3.06, 0.04],
 };
 const tissues = {
+  osseous: 0xeddbbb,
+  skeletal: 0xb4493d,
+  neural: 0xffd88c,
+  gland: 0xe2a567,
+  lymph: 0x993555,
+  duct: 0xe7b99c,
   muscle: 0x983529,
   atria: 0x82303a,
   aorta: 0xc85543,
@@ -125,7 +133,8 @@ void main(){
   color+=vec3(1.,.87,.73)*glint*(.85+tissue)+vec3(.105,.13,.17)*soft;
   color+=vec3(.17,.26,.34)*pow(max(dot(back,n),0.),2.)*(.19+edge);
   color+=tint*vec3(.7,.23,.14)*edge;
-  color*=ao*lightLevel*mix(1.,1.14,focused);
+  color*=ao*lightLevel*(1.+.31*focused);
+  if(focused>0.) color+=vec3(.09,.42,.32)*edge*focused;
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>
 }`;
@@ -163,77 +172,114 @@ export function anatomy(root) {
   const grain = { value: noiseVolume() },
     motion = { value: new T.Vector3() },
     lightLevel = { value: 1 };
-  const raw = gunzipSync(archive);
-  const len = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true);
-  const meta = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + len)));
-  let offset = 4 + len;
-  function channel(count) {
-    const data = new Uint16Array(raw.buffer, raw.byteOffset + offset, count);
-    offset += 2 * count;
-    return data;
-  }
-  for (const [organ, kind, n, count] of meta) {
-    const origin = origins[organ];
-    const hasMask = kind === "muscle" || kind === "atria";
-    const proximity = hasMask
-      ? raw.slice(offset, offset + n)
-      : new Uint8Array(n);
-    if (hasMask) offset += n + (n % 2);
-    const xyz = new Float32Array(n * 3);
-    for (const [dest, sign, shift] of [
-      [0, 1, 0],
-      [2, -1, 0],
-      [1, 1, -4.2],
-    ]) {
-      const delta = channel(n);
-      let sum = 0;
-      for (let i = 0; i < n; i++) {
-        sum = ((sum + delta[i]) << 16) >> 16;
-        xyz[3 * i + dest] = shift + (sign * sum) / 3200 - origin[dest];
-      }
+  function decode(data) {
+    const raw = gunzipSync(data);
+    const len = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true);
+    const meta = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + len)));
+    let offset = 4 + len;
+    function channel(count) {
+      const data = new Uint16Array(raw.buffer, raw.byteOffset + offset, count);
+      offset += 2 * count;
+      return data;
     }
-    const indices = channel(count);
-    for (let i = 1; i < count; i++) indices[i] += indices[i - 1];
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
-    geo.setIndex(new T.BufferAttribute(indices, 1));
-    geo.setAttribute("perivascular", new T.BufferAttribute(proximity, 1, true));
-    geo.setAttribute(
-      "exposure",
-      new T.BufferAttribute(raw.slice(offset, offset + n), 1, true),
-    );
-    offset += n + (n % 2);
-    geo.computeVertexNormals();
-    const transparent = kind === "skin" || kind === "bone";
-    const part =
-      organ === "Heart"
-        ? kind === "atria"
-          ? 2
-          : 1
-        : kind === "lung"
-          ? 3
-          : kind === "skin"
-            ? 4
-            : 0;
-    const material = new T.ShaderMaterial({
-      uniforms: {
-        part: { value: part },
-        grain,
-        motion,
-        lightLevel,
-        focused: { value: 0 },
-        albedo: { value: new T.Color(tissues[kind] ?? 0xffffff) },
-      },
-      vertexShader,
-      fragmentShader: transparent ? contextFragment : tissueFragment,
-      transparent,
-      depthWrite: !transparent,
-    });
-    const mesh = new T.Mesh(geo, material);
-    mesh.name = kind;
-    mesh.renderOrder = kind === "skin" ? 2 : kind === "bone" ? 1 : 0;
-    const isVessel = organ === "Shell" && ["artery", "vein"].includes(kind);
-    (isVessel ? vessels : nodes[organ]).add(mesh);
+    for (const [organ, kind, n, count] of meta) {
+      if (!nodes[organ]) {
+        const node = new T.Group();
+        node.name = organ;
+        nodes[organ] = node;
+        root.add(node);
+      }
+      const origin = origins[organ] || [0, 0, 0];
+      const hasMask = kind === "muscle" || kind === "atria";
+      const proximity = hasMask
+        ? raw.slice(offset, offset + n)
+        : new Uint8Array(n);
+      if (hasMask) offset += n + (n % 2);
+      const xyz = new Float32Array(n * 3);
+      for (const [dest, sign, shift] of [
+        [0, 1, 0],
+        [2, -1, 0],
+        [1, 1, -4.2],
+      ]) {
+        const delta = channel(n);
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+          sum = ((sum + delta[i]) << 16) >> 16;
+          xyz[3 * i + dest] = shift + (sign * sum) / 3200 - origin[dest];
+        }
+      }
+      const indices = channel(count);
+      for (let i = 1; i < count; i++) indices[i] += indices[i - 1];
+      const geo = new T.BufferGeometry();
+      geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
+      geo.setIndex(new T.BufferAttribute(indices, 1));
+      geo.setAttribute(
+        "perivascular",
+        new T.BufferAttribute(proximity, 1, true),
+      );
+      geo.setAttribute(
+        "exposure",
+        new T.BufferAttribute(raw.slice(offset, offset + n), 1, true),
+      );
+      offset += n + (n % 2);
+      geo.computeVertexNormals();
+      const transparent = kind === "skin" || kind === "bone";
+      const part =
+        organ === "Heart"
+          ? kind === "atria"
+            ? 2
+            : 1
+          : kind === "lung"
+            ? 3
+            : kind === "skin"
+              ? 4
+              : 0;
+      const material = new T.ShaderMaterial({
+        uniforms: {
+          part: { value: part },
+          grain,
+          motion,
+          lightLevel,
+          focused: { value: 0 },
+          albedo: { value: new T.Color(tissues[kind] ?? 0xffffff) },
+        },
+        vertexShader,
+        fragmentShader: transparent ? contextFragment : tissueFragment,
+        transparent,
+        depthWrite: !transparent,
+      });
+      const mesh = new T.Mesh(geo, material);
+      mesh.name = kind;
+      mesh.renderOrder = kind === "skin" ? 2 : kind === "bone" ? 1 : 0;
+      const isVessel = organ === "Shell" && ["artery", "vein"].includes(kind);
+      (isVessel ? vessels : nodes[organ]).add(mesh);
+    }
+  }
+  decode(archive);
+  let loaded = false;
+  function loadSystems() {
+    if (loaded) return;
+    loaded = true;
+    decode(extra);
+    Object.assign(nodes, diagrams(root));
+    for (const [label, kind] of [
+      ["Arteries", "artery"],
+      ["Veins", "vein"],
+    ]) {
+      const node = new T.Group();
+      node.name = label;
+      root.add(node);
+      nodes[label] = node;
+      vessels.children
+        .filter((o) => o.name === kind || (!o.name && kind === "artery"))
+        .forEach((o) => {
+          const copy = o.clone();
+          copy.material = o.material.clone();
+          copy.material.uniforms.grain = grain;
+          copy.material.uniforms.lightLevel = lightLevel;
+          node.add(copy);
+        });
+    }
   }
   // The atlas stops at two different planes in the neck. Interpolate
   // between its measured endpoints to keep the context vessels continuous.
@@ -260,11 +306,23 @@ export function anatomy(root) {
   }
   return {
     vessels,
-    focus(name, tracing) {
+    nodes,
+    loadSystems,
+    focus(name, tracing, filtered) {
       lightLevel.value = tracing ? 0.48 : 1;
       for (const [key, node] of Object.entries(nodes))
         node.traverse((o) => {
-          if (o.isMesh) o.material.uniforms.focused.value = +(key === name);
+          if (!o.isMesh) return;
+          const focus = key === name;
+          if (o.material.uniforms)
+            o.material.uniforms.focused.value = focus
+              ? filtered
+                ? 2
+                : 1
+              : filtered && key !== "Shell"
+                ? -1
+                : 0;
+          else o.material.emissive.setHex(focus ? 0x4c2115 : 0);
         });
     },
     animate(beat, breath, depth) {

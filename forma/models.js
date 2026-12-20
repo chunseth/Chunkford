@@ -76,96 +76,155 @@ export function molecules(root) {
   return (counts) => {
     root.traverse((o) => o.material?.dispose());
     root.clear();
-    for (let i = 0; i < counts.glucose; i++)
-      molecule("glucose", (i - (counts.glucose - 1) / 2) * 3, 2.05, 1);
-    for (let k of ["oxygen", "water", "carbon"])
-      for (let i = 0; i < counts[k]; i++) {
-        const n = k === "oxygen" ? 4 : 3;
-        molecule(
-          k,
-          ((i % n) - (n - 1) / 2) * (n === 4 ? 1.65 : 2.26),
-          (k === "oxygen"
-            ? counts.carbon
-              ? -2.9
-              : 0.02
-            : k === "water"
-              ? -1.55
-              : 3.1) -
-            Math.floor(i / n) * 1.06,
-          n === 4 ? 0.96 : 0.86,
-        );
+    const products = !!counts.carbon;
+    // Products occupy separate rows. Unused reactants stay below both rows.
+    const leftover = products && !!(counts.glucose || counts.oxygen);
+    const units = (kind, columns, gap, y, dy, size) => {
+      for (let i = 0; i < counts[kind]; i++) {
+        const row = Math.floor(i / columns);
+        const n = Math.min(columns, counts[kind] - row * columns);
+        molecule(kind, ((i % columns) - (n - 1) / 2) * gap, y - row * dy, size);
       }
+    };
+    if (!products) {
+      units("glucose", 2, 3.2, 1.72, 0, 1.02);
+      units("oxygen", 4, 1.62, -0.68, 1.03, 0.99);
+    } else {
+      const double = counts.carbon > 6;
+      units(
+        "carbon",
+        double ? 4 : 3,
+        double ? 1.77 : 2.22,
+        leftover ? 2.84 : 2.56,
+        0.96,
+        double ? 0.82 : 0.98,
+      );
+      units("water", double ? 4 : 3, 1.72, leftover ? 0.51 : -0.63, 0.96, 0.91);
+      if (counts.glucose)
+        molecule("glucose", counts.oxygen ? -2.38 : 0, -2.45, 0.64);
+      for (let i = 0; i < counts.oxygen; i++)
+        molecule(
+          "oxygen",
+          (counts.glucose ? 1 : 0) +
+            ((i % 3) - (Math.min(3, counts.oxygen) - 1) / 2) * 1.42,
+          -2.08 - Math.floor(i / 3) * 0.88,
+          0.88,
+        );
+    }
   };
 }
+
 export function electronics(root) {
-  const brass = 0xfcc56a;
-  const path = [
-    [-2.8, 0.87, 0],
-    [-2.8, 2, 0],
-    [-1.6, 2, 0],
-    [-0.32, 2, 0],
-    [2.8, 2, 0],
-    [2.8, -2, 0],
-    [-2.8, -2, 0],
-    [-2.8, -0.87, 0],
-  ];
-  for (let i of [0, 1, 3, 4, 5, 6])
-    tube(root, 0x5797af, 0.084, path.slice(i, i + 2));
-  for (let p of path.slice(2, 4)) oval(root, brass, p, [0.17, 0.17, 0.17]);
-  const lever = group(root, "lever", ...path[2]);
-  tube(lever, brass, 0.09, [
-    [0, 0, 0],
-    [1.28, 0, 0],
-  ]);
-  function cylinder(c, r, h, y) {
-    mesh(root, new T.CylinderGeometry(r, r, h, 36), c, [-2.8, y, 0]);
-  }
-  cylinder(0x244363, 0.45, 1.6, -0.14);
-  cylinder(brass, 0.452, 0.47, 0.45);
-  cylinder(0xdde6ec, 0.2, 0.2, 0.78);
-  tube(root, 0xffffff, 0.034, [
-    [-3, 0.45, 0.46],
-    [-2.6, 0.45, 0.46],
-  ]);
-  tube(root, 0xffffff, 0.034, [
-    [-2.8, 0.25, 0.46],
-    [-2.8, 0.65, 0.46],
-  ]);
-  tube(root, 0xffffff, 0.034, [
-    [-3, -0.61, 0.46],
-    [-2.6, -0.61, 0.46],
-  ]);
-  const resistor = mesh(
-    root,
-    new T.CylinderGeometry(0.42, 0.42, 1.85, 32),
-    0xe1b68a,
-    [2.8, 0, 0],
-  );
-  for (let y of [-0.8, 0.8])
-    mesh(root, new T.CylinderGeometry(0.43, 0.43, 0.12, 32), 0x73788a, [
-      2.8,
-      y,
-      0,
-    ]);
-  const loop = new T.CurvePath();
-  path.forEach((p, i) =>
-    loop.add(new T.LineCurve3(v(p), v(path[(i + 1) % path.length]))),
-  );
-  const dots = Array.from({ length: 28 }, () =>
-    oval(
-      root,
-      new T.MeshBasicMaterial({ color: 0x70ffe6 }),
+  const brass = 0xf4b853;
+  function circuitModel(mode) {
+    const parallel = mode === "parallel",
+      series = mode === "series";
+    const board = group(root, mode);
+    const wire = (a, b) => tube(board, 0x5797af, 0.084, [a, b]);
+    const paths = [];
+    function track(points, key) {
+      const path = new T.CurvePath();
+      points
+        .slice(1)
+        .forEach((p, i) => path.add(new T.LineCurve3(v(points[i]), v(p))));
+      const count = Math.ceil(path.getLength() * 1.65);
+      const material = new T.MeshBasicMaterial({ color: 0x70ffe6 });
+      const dots = Array.from({ length: count }, () =>
+        oval(board, material, [0, 0, 0], [0.116, 0.116, 0.116]),
+      );
+      paths.push({ dots, path, key, distance: 0, length: path.getLength() });
+    }
+    const left = -2.65,
+      right = 2.65,
+      top = 2.17,
+      low = -top,
+      split = -1.43;
+    const hi = (x) => [x, top, 0],
+      lo = (x) => [x, low, 0];
+    const batteryTop = [left, 0.86, 0],
+      batteryBottom = [left, -0.86, 0];
+    const start = parallel ? 0.46 : -1.15,
+      end = start + 1.37;
+    wire(batteryTop, hi(left));
+    wire(hi(left), hi(start));
+    wire(hi(end), hi(right));
+    wire(hi(right), lo(right));
+    wire(lo(right), lo(left));
+    wire(lo(left), batteryBottom);
+    if (parallel) {
+      wire(hi(split), lo(split));
+      for (const p of [hi(split), lo(split)])
+        oval(board, brass, p, [0.146, 0.146, 0.146]);
+      track([lo(split), lo(left), hi(left), hi(split)], "current");
+      track([hi(split), lo(split)], "b");
+      track([hi(split), hi(right), lo(right), lo(split)], "a");
+    } else track([hi(left), hi(right), lo(right), lo(left), hi(left)], "a");
+    for (const x of [start, end])
+      oval(board, brass, hi(x), [0.176, 0.176, 0.176]);
+    const lever = group(board, "lever", ...hi(start));
+    tube(lever, brass, 0.096, [
       [0, 0, 0],
-      [0.119, 0.119, 0.119],
-    ),
-  );
-  return (phase, current, closed) => {
-    lever.rotation.z = closed ? 0 : 0.66;
-    resistor.material.emissive.setRGB(current * 0.21, current * 0.04, 0);
-    dots.forEach((m, i) => {
-      m.visible = current > 0;
-      m.position.copy(loop.getPoint((phase + i / dots.length) % 1));
-    });
+      [end - start, 0, 0],
+    ]);
+    function cylinder(owner, c, r, h, y) {
+      return mesh(owner, new T.CylinderGeometry(r, r, h, 36), c, [0, y, 0]);
+    }
+    const battery = group(board, "Battery", left);
+    cylinder(battery, 0x244363, 0.46, 1.6, -0.14);
+    cylinder(battery, brass, 0.464, 0.47, 0.45);
+    cylinder(battery, 0xdde6ec, 0.2, 0.2, 0.78);
+    for (const y of [0.45, -0.61])
+      tube(battery, 0xffffff, 0.034, [
+        [-0.2, y, 0.46],
+        [0.2, y, 0.46],
+      ]);
+    tube(battery, 0xffffff, 0.034, [
+      [0, 0.25, 0.46],
+      [0, 0.65, 0.46],
+    ]);
+    function resistor(key, x, y, turn) {
+      const node = group(board, key, x, y);
+      node.rotation.z = turn;
+      const core = cylinder(node, 0xe3ba87, 0.4, 1.8, 0);
+      for (const pos of [-0.82, 0.82])
+        cylinder(node, 0x868a9a, 0.414, 0.13, pos);
+      for (const pos of [-0.45, -0.22, 0.36])
+        cylinder(node, key === "A" ? 0x814130 : 0x3e5490, 0.405, 0.088, pos);
+      return core;
+    }
+    const a = resistor("A", right, 0, 0);
+    const b = parallel
+      ? resistor("B", split, 0, 0)
+      : series
+        ? resistor("B", 0, low, Math.PI / 2)
+        : null;
+    return {
+      board,
+      draw(dt, closed, values) {
+        lever.rotation.z = closed ? 0 : 0.64;
+        a.material.emissive.setRGB(values.a * 0.22, values.a * 0.045, 0);
+        if (b) b.material.emissive.setRGB(values.b * 0.22, values.b * 0.045, 0);
+        for (const segment of paths) {
+          const { dots, path, key, length } = segment,
+            current = values[key];
+          segment.distance = (segment.distance + dt * current * 3.6) % length;
+          dots.forEach((dot, i) => {
+            dot.visible = current > 0;
+            if (dot.visible)
+              path.getPoint(
+                (segment.distance / length + i / dots.length) % 1,
+                dot.position,
+              );
+          });
+        }
+      },
+    };
+  }
+  const modes = {};
+  return (dt, state, values) => {
+    const active = (modes[state.layout] ??= circuitModel(state.layout));
+    for (const m of Object.values(modes)) m.board.visible = m === active;
+    active.draw(dt, state.closed, values);
   };
 }
 
