@@ -1,8 +1,12 @@
+// Enable after the licensed text source and access-code flow are ready in production.
+const nltAvailable = false;
+
 export const translations = {
   web: 'World English Bible',
   bsb: 'Berean Standard Bible',
   kjv: 'King James Version',
   asv: 'American Standard Version',
+  ...(nltAvailable ? { nlt: 'New Living Translation' } : {}),
 };
 
 export const books = [
@@ -83,6 +87,7 @@ export function planChapters(plan, chapters, day) {
 
 const translationLoads = new Map();
 export function loadTranslation(code) {
+  if (code === 'nlt') return readData(code).then(indexScripture);
   if (!translationLoads.has(code)) {
     const load = readData(code).then(data => indexScripture(data)).catch(error => {
       translationLoads.delete(code);
@@ -94,8 +99,10 @@ export function loadTranslation(code) {
 }
 
 export async function readData(name) {
-  const response = await fetch(new URL(`./data/${name}.json`, import.meta.url));
-  if (!response.ok) throw new Error(`Unable to load ${name} (${response.status})`);
+  const response = name === 'nlt'
+    ? await fetch('/api/bible-nlt', { cache: 'no-store' })
+    : await fetch(new URL(`./data/${name}.json`, import.meta.url));
+  if (!response.ok) throw Object.assign(new Error(`Unable to load ${name} (${response.status})`), { status: response.status });
   return response.json();
 }
 

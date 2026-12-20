@@ -172,13 +172,14 @@ progress::-moz-progress-bar { background: var(--accent); }
 .plan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
 .plan-chapters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .muted { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.edition-notice { margin-top: 14px; font-size: 12px; }
 
 dialog { color: var(--ink); background: var(--paper); width: min(590px, calc(100% - 24px)); max-height: min(740px, calc(100dvh - 36px)); border: 1px solid var(--line); border-radius: 15px; padding: 0; box-shadow: 0 16px 60px #101d1a38; }
 dialog::backdrop { background: #12211dd0; }
 body:has(dialog[open]) { overflow: hidden; }
 .dialog-heading { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 17px; border-bottom: 1px solid var(--line); background: var(--paper); }
 .dialog-heading h2 { font: 400 26px/1.07 var(--serif); }
-.dialog-content { display: grid; gap: 14px; padding: 17px; }
+.dialog-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 17px; }
 .dialog-content h3 { font-size: 15px; }
 .dialog-content a:not(.button) { text-underline-offset: 3px; }
 .search-form { display: flex; gap: 7px; }
@@ -188,9 +189,9 @@ textarea { width: 100%; resize: vertical; }
 textarea::placeholder, input::placeholder { color: var(--muted); }
 .field { display: grid; align-items: start; gap: 5px; font-size: 14px; font-weight: 620; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: 14px; font-weight: 640; }
-.setting select { max-width: 65%; }
+.setting select { min-width: 0; max-width: 65%; }
 .setting input { accent-color: var(--accent); width: 19px; height: 19px; }
-.settings-section, .study-section { display: grid; gap: 11px; }
+.settings-section, .study-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; }
 .settings-section + .settings-section, .study-section + .study-section { border-top: 1px solid var(--line); padding-top: 14px; }
 .reference-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .reference-grid .button { min-width: 0; padding-inline: 3px; }
