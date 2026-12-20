@@ -29,9 +29,9 @@ h1{font:clamp(3.6rem,9vw,7.2rem)/.95 var(--display);margin:0 0 20px;color:var(--
 .s1{top:0;left:6%;background:var(--pink);font:2rem/1 var(--display);transform:rotate(-8deg);border-radius:50%;width:170px;height:170px;display:grid;place-items:center;text-align:center;max-width:none}
 .s2{top:20px;right:0;background:var(--gold);color:var(--ink);transform:rotate(5deg)}
 .s3{top:190px;left:0;background:#fff;color:var(--ink);transform:rotate(3deg);font-style:italic}
-.s4{top:170px;right:6%;background:var(--sky);color:var(--ink);transform:rotate(-6deg);border-radius:14px}
-.s5{bottom:10px;left:24%;background:var(--ink);color:var(--gold);transform:rotate(-3deg);border:3px dashed var(--gold)}
-.s6{bottom:96px;right:0;background:#fff;color:var(--teal);transform:rotate(7deg);font-size:.9rem;max-width:180px}
+.s4{top:150px;right:8%;background:var(--sky);color:var(--ink);transform:rotate(-6deg);border-radius:14px}
+.s5{bottom:0;left:10%;background:var(--ink);color:var(--gold);transform:rotate(-3deg);border:3px dashed var(--gold)}
+.s6{bottom:40px;right:0;background:#fff;color:var(--teal);transform:rotate(7deg);font-size:.9rem;max-width:180px}
 .wall li:nth-child(2){animation-delay:.08s}.wall li:nth-child(3){animation-delay:.16s}.wall li:nth-child(4){animation-delay:.24s}.wall li:nth-child(5){animation-delay:.32s}.wall li:nth-child(6){animation-delay:.4s}
 @keyframes stick{from{opacity:0;scale:1.25}}
 @media (prefers-reduced-motion:reduce){.wall li{animation:none}}

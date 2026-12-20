@@ -29,7 +29,7 @@ h1{font:800 clamp(3rem,7vw,5.4rem)/.92 var(--display);margin:0 0 20px;text-trans
 .btn.dark:hover{background:var(--carbon);border-color:var(--carbon)}
 .proof{list-style:none;padding:0;margin:40px 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;border-top:1px solid rgba(255,255,255,.3);padding-top:18px;font-size:.9rem}
 .proof b{display:block;font:800 1.7rem/1.1 var(--display);color:var(--signal)}
-.ticket{background:#fff;color:var(--carbon);padding:26px 28px 22px;border-radius:2px;box-shadow:10px 10px 0 var(--carbon);transform:rotate(1.2deg);background-image:repeating-linear-gradient(#fff 0 35px,#e6edf3 35px 36px);position:relative}
+.ticket{background:#fff;color:var(--carbon);padding:26px 28px 22px 56px;border-radius:2px;box-shadow:10px 10px 0 var(--carbon);transform:rotate(.6deg);background-image:repeating-linear-gradient(#fff 0 35px,#e6edf3 35px 36px);position:relative}
 .ticket::before{content:"";position:absolute;inset:0 auto 0 34px;border-left:2px solid #f0b9b0}
 .ticket-head{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid var(--carbon);padding-bottom:6px;margin-bottom:6px}
 .ticket h2{font:800 2rem var(--display);margin:0}
