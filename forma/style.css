@@ -76,7 +76,8 @@ footer,
 .picker,
 .signal,
 #legend,
-footer small {
+footer small,
+#install h3 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -505,7 +506,8 @@ aside {
   color: #c5d4e1;
   margin: 16px 0 21px;
 }
-article {
+article,
+#install {
   background: #172936;
   border: 1px solid #2b4553;
   padding: 17px 18px;
@@ -753,6 +755,12 @@ dialog::backdrop {
 }
 #helpDialog h2 {
   margin-bottom: 23px;
+}
+#install p {
+  margin-bottom: 7px;
+}
+#offline {
+  color: var(--mint);
 }
 #choices {
   display: grid;

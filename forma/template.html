@@ -7,7 +7,28 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c151f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="Forma" />
     <title>Forma • Interactive science lab</title>
+    <script>
+      if (location.protocol !== "file:") {
+        for (const [rel, href] of [
+          ["manifest", "manifest.webmanifest"],
+          ["apple-touch-icon", "apple-touch-icon.png"],
+          ["icon", "icon-192.png"],
+        ]) {
+          const link = document.createElement("link");
+          link.rel = rel;
+          link.href = href;
+          document.head.append(link);
+        }
+      }
+    </script>
     <style>
       /*styles*/
     </style>
@@ -142,6 +163,15 @@
     <dialog id="helpDialog">
       <button id="close">Close</button>
       <h2>Lab guide</h2>
+      <div id="install">
+        <h3 data-icon="share">Add to Home Screen</h3>
+        <p>
+          On iPhone, open Forma in Safari. Tap Share, then Add to Home Screen.
+          Turn on Open as Web App if shown, then tap Add. Open Forma once while
+          online to save it for offline use.
+        </p>
+        <small id="offline" role="status"></small>
+      </div>
       <p>
         Use Basics for a short explanation or In depth for more detail. Each
         level has 13 challenges. Completed challenges are remembered on this

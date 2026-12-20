@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test physics.test.js",
     "build": "node build.js",
-    "smoke": "node smoke.cjs"
+    "smoke": "node smoke.cjs",
+    "smoke:pwa": "node pwa-smoke.cjs"
   },
   "keywords": [],
   "author": "",

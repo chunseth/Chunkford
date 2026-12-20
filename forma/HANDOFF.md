@@ -1,6 +1,6 @@
 # Next session
 
-**The 11-system atlas, two lesson levels and expanded experiments are implemented.** Keep the current dark interface, mint controls and translucent body. Models and lesson text are preauthored. All interactions use local calculations.
+**The 11-system atlas, two lesson levels, expanded experiments and offline web app are implemented.** Keep the current dark interface, mint controls and translucent body. Models and lesson text are preauthored. All interactions use local calculations.
 
 ## Current scope
 
@@ -9,7 +9,7 @@
 - anatomy.js decodes the main atlas and lazily builds the supplemental structures on first selection. diagrams.js supplies separate skin and female reproductive teaching models. Label targets snap to the nearest surface vertex at rest. Leaders can cross after large rotations.
 - physics.js calculates cardiac output and total minute ventilation in L/min, whole reaction batches, atomic counts, and ideal DC currents and power. No medical predictions are made. The rhythm trace is illustrative. Changing rate redraws the whole trace.
 - models.js draws reactants, products, remaining molecules and three circuit layouts. A parallel switch affects only branch A. The dots indicate conventional current direction. Speed, band colors and glow are illustrative. The switch and wires have ideal behavior.
-- build.js writes the single-file app.
+- build.js writes the single-file app and hashes it with the manifest, icons and worker source to generate sw.js. The install test in pwa-smoke.cjs covers the scoped worker, local progress, responsive views and offline navigation with the server stopped. Chrome emulation does not verify physical iOS installation or low-end Android performance.
 
 ## Anatomy and vessel views
 

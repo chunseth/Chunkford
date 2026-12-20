@@ -42,6 +42,7 @@ const paths = {
   trace:
     "M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9M2 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m14 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
   expand: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+  share: "M8 9H4v12h16V9h-4M12 15V2m-4 4 4-4 4 4",
 };
 export function icon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === "pause" ? 3 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;

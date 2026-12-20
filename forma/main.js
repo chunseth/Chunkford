@@ -1,3 +1,4 @@
+import "./install.js";
 import * as T from "three";
 import { molecules, electronics, circulationOverlay } from "./models.js";
 import { bloodstream } from "./bloodstream.js";
