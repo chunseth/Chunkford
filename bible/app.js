@@ -217,6 +217,9 @@ function renderReader() {
   $('#chapter-progress').max = chapter.verses.length;
   $('#chapter-progress').value = verse.offset + 1;
   $('#translation-short').textContent = translation.toUpperCase();
+  $('#edition-notice').hidden = translation !== 'nlt';
+  const tlbLink = $('#tlb-link');
+  if (tlbLink) tlbLink.href = tlbPassageUrl(verse.id);
   $('[data-action="previous"]').disabled = !before;
   $('[data-action="next"]').disabled = !after;
   updateSavedButton();
@@ -240,7 +243,7 @@ function navigate(id) {
   if (dialog.open) dialog.close();
   setView('read', false);
   activateVerse(verse);
-  track.focus({ preventScroll: true });
+  $('#reader-title').focus({ preventScroll: true });
   if (matchMedia('(max-width: 730px)').matches) $('.reader').scrollIntoView({ block: 'nearest' });
 }
 
@@ -468,6 +471,20 @@ function editNote(id) {
     </form>`, 'note');
 }
 
+function showNltAccess(id) {
+  displayDialog('Unlock New Living Translation', `
+    <form class="study-section" id="nlt-access-form" method="post" data-verse-id="${escapeHtml(id)}">
+      <label class="field">Four-digit access code<input type="password" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" data-dialog-focus required></label>
+      <p class="muted">NLT is available online with an access code.</p>
+      <button class="button primary">Unlock NLT</button>
+    </form>`, 'nlt-access');
+}
+
+function tlbPassageUrl(id) {
+  const params = new URLSearchParams({ search: referenceLabel(id), version: 'TLB' });
+  return `https://www.biblegateway.com/passage/?${params}`;
+}
+
 function showSettings(focus = true) {
   const options = (items, selected) => Object.entries(items).map(([value, label]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${label}</option>`).join('');
   const selectSetting = (id, label, items, selection, key = '') => `<div class="setting"><label for="${id}">${label}</label><select id="${id}"${key ? ` data-setting="${key}"` : ''}>${options(items, selection)}</select></div>`;
@@ -480,7 +497,8 @@ function showSettings(focus = true) {
         : '<p class="muted">Use your browser’s Install or Add to Home Screen option.</p>';
   displayDialog('Reading settings', `
     <section class="settings-section">
-      ${selectSetting('translation', 'Translation', Object.fromEntries(Object.entries(translations).map(([code, name]) => [code, `${code.toUpperCase()} · ${name}`])), translation ?? state.translation)}
+      ${selectSetting('translation', 'Translation', Object.fromEntries(Object.entries(translations).map(([code, name]) => [code, `${code.toUpperCase()} · ${name}${code === 'nlt' ? ' (access code)' : ''}`])), translation ?? state.translation)}
+      <a id="tlb-link" class="muted" href="${escapeHtml(tlbPassageUrl(currentVerse?.id ?? defaultVerse))}" target="_blank" rel="noopener noreferrer">Read this verse in The Living Bible on Bible Gateway</a>
       ${selectSetting('appearance', 'Appearance', { system: 'Follow device', light: 'Light', dark: 'Dark' }, state.theme, 'theme')}
       ${selectSetting('backdrop', 'Verse backdrop', { photo: 'Mountain photograph', plain: 'Plain' }, state.backdrop, 'backdrop')}
       ${selectSetting('text-size', 'Verse text size', { '.87': 'Small', '1': 'Standard', '1.18': 'Large' }, state.textScale, 'textScale')}
@@ -493,7 +511,7 @@ function showSettings(focus = true) {
     </section>
     <section class="settings-section">
       <h3>Use offline</h3>
-      <p id="offline-state" class="muted">${offlineReady ? 'All four translations and study references are ready for offline reading.' : 'Open Bible while online once to download the files for offline reading.'}</p>
+      <p id="offline-state" class="muted">${offlineReady ? 'The four offline translations and study references are ready.' : 'Open Bible while online once to download the files for offline reading.'}</p>
       ${install}
     </section>
     <section class="settings-section">
@@ -509,10 +527,10 @@ async function switchTranslation(code, id, initializing = false) {
   const select = $('#translation');
   if (select) select.disabled = true;
   if (!initializing && dialog.open) announce(`Loading ${translations[code]}…`);
+  const previousVerse = id ?? currentVerse?.id ?? state.last;
   try {
     const edition = await loadTranslation(code);
     if (request !== pendingTranslation) return;
-    const previousVerse = id ?? currentVerse?.id ?? state.last;
     const verse = edition.byId.get(previousVerse)
       ?? edition.byChapter.get(previousVerse?.split('.').slice(0, 2).join('.'))?.verses.find(item => item.number >= Number(previousVerse.split('.').at(-1)))
       ?? edition.byId.get(defaultVerse)
@@ -527,18 +545,61 @@ async function switchTranslation(code, id, initializing = false) {
     setView(view, false);
     if (missingVerse && !initializing) announce(`This translation has no ${referenceLabel(previousVerse)}. Opened ${referenceLabel(verse.id)}.`);
     else if (!initializing) announce(`${translations[code]} is ready.`);
-  } catch {
+    return true;
+  } catch (error) {
     if (request !== pendingTranslation) return;
+    if (select && translation) select.value = translation;
     if (initializing && code !== 'web') {
-      await switchTranslation('web', id, true);
+      await switchTranslation('web', previousVerse, true);
+    }
+    if (code === 'nlt') {
+      if (error.status === 401) {
+        if (dialog.open && dialog.dataset.screen === 'nlt-access') announce('The NLT session couldn’t open. Try unlocking again.');
+        else if (initializing || (dialog.open && dialog.dataset.screen === 'settings')) showNltAccess(previousVerse);
+      } else {
+        announce('NLT is unavailable. Check your connection and try again.');
+      }
     } else if (initializing) {
-      announce('The Bible text couldn’t load. Reconnect and reload this page to try again.');
+      if (code === 'web') announce('The Bible text couldn’t load. Reconnect and reload this page to try again.');
     } else {
-      if (select) select.value = translation;
       announce('This translation couldn’t load. Check your connection and try again.');
     }
   } finally {
     if (select && request === pendingTranslation) select.disabled = false;
+  }
+}
+
+async function unlockNlt(form) {
+  const input = form.elements.code;
+  const button = $('button', form);
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/bible-nlt', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: input.value }),
+      cache: 'no-store',
+    });
+    if (!form.isConnected || !dialog.open) return;
+    if (response.ok) {
+      const changed = await switchTranslation('nlt', form.dataset.verseId);
+      if (changed && form.isConnected && dialog.open) {
+        dialog.close();
+        $(`#${view}-view h1`).focus({ preventScroll: true });
+      }
+    } else if (response.status === 403) {
+      announce('That access code is incorrect.');
+    } else if (response.status === 429) {
+      announce('Too many attempts. Try again in a few minutes.');
+    } else {
+      announce('NLT access is unavailable. Try again later.');
+    }
+  } catch {
+    if (form.isConnected && dialog.open) announce('Connect to the internet to unlock NLT.');
+  } finally {
+    button.disabled = false;
+    input.value = '';
+    if (form.isConnected && dialog.open) input.focus();
   }
 }
 
@@ -599,14 +660,14 @@ function showShare() {
     <div class="dialog-actions">
       ${typeof navigator.share === 'function' ? '<button class="button primary" data-action="native-share">Share link</button>' : ''}
       <button class="button" data-action="copy-link">Copy link</button>
-      <button class="button" data-action="verse-card">Download verse card</button>
+      ${translation === 'nlt' ? '' : '<button class="button" data-action="verse-card">Download verse card</button>'}
     </div>`, 'share');
 }
 
 async function shareLink() {
   const { url, label, text } = shareInfo();
   try {
-    await navigator.share({ title: label, text, url });
+    await navigator.share(translation === 'nlt' ? { title: label, url } : { title: label, text, url });
   } catch (error) {
     if (error.name !== 'AbortError') announce('Sharing is unavailable. Use Copy link instead.');
   }
@@ -642,6 +703,7 @@ function wrapText(context, text, width) {
 }
 
 async function downloadCard() {
+  if (translation === 'nlt') return;
   const data = shareInfo();
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -703,7 +765,7 @@ async function registerOffline() {
     await navigator.serviceWorker.ready;
     offlineReady = true;
     const label = $('#offline-state');
-    if (label) label.textContent = 'All four translations and study references are ready for offline reading.';
+    if (label) label.textContent = 'The four offline translations and study references are ready.';
   } catch {
     const label = $('#offline-state');
     if (label) label.textContent = 'Offline reading couldn’t be set up. Reload over HTTPS while online to try again.';
@@ -857,6 +919,10 @@ document.addEventListener('change', event => {
 
 document.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'nlt-access-form') {
+    event.preventDefault();
+    unlockNlt(form);
+  }
   if (form.id === 'search-form') {
     event.preventDefault();
     const query = form.elements.query.value.trim();

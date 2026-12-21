@@ -1,5 +1,5 @@
 // Increment when the app shell or bundled data changes.
-const CACHE = 'chunkford-bible-v2';
+const CACHE = 'chunkford-bible-v4';
 const ROOT = new URL('./', self.location);
 const assets = [
   './', './index.html', './bible.css', './app.js', './scripture.mjs', './manifest.webmanifest',
