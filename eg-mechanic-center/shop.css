@@ -62,9 +62,9 @@ h2{font-size:clamp(2.35rem,3.5vw,3.7rem);letter-spacing:-.019em}
 .service p,.advice p,.intro,.detail-body p{color:var(--muted);margin-top:8px;font-weight:400}
 .service p{font-size:.92rem;line-height:1.4}.part{width:100%;height:auto;stroke-width:2.8}
 .card-link{gap:4px;font-size:.95rem;margin-top:14px}.card-link .arrow{width:16px;transition:transform .18s ease-out}.service:hover .arrow{transform:translateX(3px)}
-.approach,.review-band,.visit,footer{border-top:1px solid var(--line)}.approach,.review-band{background:var(--panel)}
+.approach,.student + .section,.visit,footer{border-top:1px solid var(--line)}.approach{background:var(--panel)}
 .advice{gap:16px}.advice>div+div{border-top:1px solid var(--line);padding-top:15px}.advice p{margin-top:5px}
-.student p+p{margin:12px 0 16px}.review-band{padding-block:30px;border-bottom:1px solid var(--line)}.review-band h2{font-size:2rem}.review-band p{margin-bottom:8px}.student a,.review-band a,.detail .back,.questions summary::marker{color:#ff6771}
+.student p+p{margin:12px 0 16px}.student a,.detail .back,.questions summary::marker{color:#ff6771}
 .intro{max-width:32ch;margin-top:18px}
 fieldset{border:0;padding:0;margin:0 0 22px;min-width:0}legend{padding:0;margin-bottom:16px}
 .three{grid-template-columns:.7fr 1fr 1fr}.two,.detail-body{grid-template-columns:repeat(2,minmax(0,1fr))}.three,.two{gap:12px}
