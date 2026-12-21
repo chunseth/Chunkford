@@ -25,3 +25,21 @@ fs.writeFileSync(
     .replace("/*styles*/", () => read("style.css").replace("FONT", font))
     .replace("/*app*/", () => js.replaceAll("</script", "<\\/script")),
 );
+
+// A new single-file build must also invalidate the installed application.
+const { createHash } = await import("node:crypto");
+const assets = [
+  "Forma.html",
+  "manifest.webmanifest",
+  "apple-touch-icon.png",
+  "icon-192.png",
+  "icon-512.png",
+];
+const hash = createHash("sha256").update(read("worker.js"));
+for (const asset of assets) hash.update(fs.readFileSync(asset));
+fs.writeFileSync(
+  "sw.js",
+  read("worker.js")
+    .replace("BUILD_DIGEST", hash.digest("hex").slice(0, 16))
+    .replace("INSTALL_ASSETS", JSON.stringify(assets)),
+);
