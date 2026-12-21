@@ -1,0 +1,135 @@
+@font-face{font-family:Barlow;src:url(fonts/barlow-condensed-800-normal.woff2);font-weight:800;font-display:swap}
+@font-face{font-family:Barlow;src:url(fonts/barlow-condensed-900-italic.woff2);font-style:italic;font-weight:900;font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/ibm-plex-sans-400-normal.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Plex;src:url(fonts/ibm-plex-sans-600-normal.woff2);font-weight:600;font-display:swap}
+
+:root {
+  --blue:#112f50;
+  --deep:#0a203a;
+  --yellow:#ffcb38;
+  --line:#b7c4d0;
+  --display:Barlow,"Arial Narrow",sans-serif;
+  scrollbar-color:var(--blue) #e5ebf0;
+}
+* { box-sizing:border-box }
+body { margin:0; font:1.0625rem/1.55 Plex,sans-serif; color:var(--deep) }
+a { color:inherit; font-weight:600; text-underline-offset:4px }
+a:hover { text-decoration-thickness:2px }
+:focus-visible { outline:3px solid currentColor; outline-offset:5px }
+::selection { color:var(--deep); background:var(--yellow) }
+.skip,caption { position:absolute; left:-9999px }
+.skip:focus { z-index:3; left:12px; top:12px; padding:8px; background:white }
+.wrap { width:min(89%,1260px); margin:auto }
+.concept { font-size:.77rem; text-align:center; padding:6px; background:var(--deep); color:white; margin:0 }
+header, nav, .brand, .phone, .button, .actions, .strip .wrap, .strip span, .strip a, footer .wrap { display:flex; align-items:center }
+header, footer .wrap { justify-content:space-between; gap:24px }
+header { min-height:94px }
+header a,.button,.phone { text-decoration:none }
+.brand { font:italic 900 2.35rem/.85 var(--display); text-transform:uppercase; gap:10px; color:var(--blue) }
+.brand small { display:block; font-size:1.13rem; letter-spacing:.062em; margin-top:4px }
+nav { gap:clamp(20px,3.3vw,56px); font-size:1rem }
+nav a:hover, .phone:hover { text-decoration:underline }
+.phone { gap:10px; font:800 1.55rem/1 var(--display); color:var(--blue) }
+svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; flex-shrink:0 }
+.hero { background:var(--blue); color:white; position:relative; isolation:isolate; overflow:hidden }
+.hero .wrap { padding-block:clamp(64px,6.8vw,118px) }
+h1,h2,h3 { margin:0; font:800 clamp(2.5rem,4.3vw,4.4rem)/1 var(--display); text-transform:uppercase; letter-spacing:-.015em }
+h1 { font-size:min(7.3vw,6.6rem); line-height:.94 }
+h1 em { font-style:normal; color:var(--yellow) }
+.hero p { max-width:min(42vw,43ch); font-size:clamp(1.05rem,1.35vw,1.25rem); margin:26px 0 32px }
+.actions { gap:18px 30px; flex-wrap:wrap; font-size:1rem }
+.button { width:fit-content; background:var(--yellow); color:var(--deep); gap:24px; padding:15px 23px; font:800 1.23rem/1.15 var(--display); text-transform:uppercase; letter-spacing:.025em }
+.button:hover { background:#ffdb74 }
+.bay { position:absolute; z-index:-1; inset:0 0 0 max(52%,calc(50% + 45px)); background:var(--yellow); transform:skewX(-10deg); transform-origin:bottom; overflow:hidden; box-shadow:-6px 0 var(--blue),-11px 0 var(--yellow) }
+.bay img { display:block; height:100%; width:100%; object-fit:cover; object-position:48% 62%; transform:skewX(10deg); transform-origin:bottom; margin-left:0 }
+.strip { background:var(--yellow); font-size:1.03rem; font-weight:600 }
+.strip .wrap { justify-content:center; padding-block:20px }
+.strip span,.strip a { gap:12px }
+.strip a { margin-left:4vw; padding-left:4vw; border-left:1px solid #816415 }
+.prices,.story .wrap,.visit { padding-block:clamp(60px,7vw,115px); display:grid; gap:8%; grid-template-columns: .85fr 1.25fr; align-items:start }
+h2 { color:var(--blue); text-wrap:balance }
+h3 { font-size:1.65rem }
+.guide p { margin:18px 0 30px; max-width:42ch }
+.guide h3+p { margin-top:10px }
+details { border-block:1px solid var(--line) }
+summary { cursor:pointer; font-weight:600; padding:14px 0 }
+summary:hover { text-decoration:underline }
+table { border-collapse:collapse; width:100%; text-align:left }
+thead { background:var(--blue); color:white; font-size:.89rem; letter-spacing:.06em; text-transform:uppercase }
+th, td { padding:14px 20px; font-weight:600; border-bottom:1px solid var(--line) }
+td, thead th:last-child { text-align:right; white-space:nowrap }
+td { font:800 1.65rem var(--display); color:var(--blue); font-variant-numeric:tabular-nums }
+tbody tr:nth-child(even) { background:#f1f5f8 }
+th small { display:block; color:#455565; font-size:.88rem; font-weight:400 }
+.story { background:#e7eef3 }
+.story .wrap { align-items:center }
+figure { margin:0 }
+figure img { display:block; width:100%; height:auto }
+figcaption,cite { font:400 .875rem/1.4 Plex,sans-serif; margin-top:10px; display:block }
+blockquote { margin:24px 0 0; border-top:1px solid #aabac8; padding-top:20px; font-size:1.2rem; font-weight:600 }
+.visit { grid-template-columns:1fr 1fr 1fr; gap:6% }
+.visit h2 { font-size:2.6rem }
+address { margin:18px 0 24px; font-style:normal }
+dl div { display:flex; justify-content:space-between; gap:8px; padding:10px 0; border-bottom:1px solid var(--line) }
+dd { margin:0; font-weight:600 }
+.visit .phone { font-size:2rem }
+footer { background:var(--deep); border-top:6px solid var(--yellow); color:white; padding:24px 0; font-size:.9rem }
+@media(max-width:1000px){
+  header { gap:10px; min-height:84px }
+  .brand { font-size:2rem }
+  .brand small { font-size:.95rem }
+  .brand img { width:38px; height:38px }
+  .phone { font-size:1.35rem }
+  nav { gap:18px; font-size:.94rem }
+  .hero p { max-width:43vw }
+  .actions { gap:18px; font-size:.93rem }
+  .button { padding:14px 16px; gap:12px }
+  .prices,.story .wrap { gap:5% }
+  .visit { grid-template-columns:1fr 1fr; gap:36px }
+  .visit>div:first-child { grid-row:span 2 }
+  th,td { padding:12px }
+}
+@media(max-width:800px){
+  header { flex-wrap:wrap; padding-top:15px }
+  nav { order:3; width:100%; padding:0; justify-content:space-between; border-top:1px solid var(--line) }
+  nav a { padding:12px 0 }
+  .actions { flex-direction:column; align-items:start }
+  .strip { font-size:.92rem }
+  .strip a { margin-left:3vw; padding-left:3vw }
+  .prices,.story .wrap { grid-template-columns:1fr; gap:32px }
+  .guide p { max-width:65ch }
+  .story .wrap { align-items:start }
+  .prices { display:flex; flex-direction:column }
+  .story figure { width:min(100%,500px) }
+}
+@media(max-width:660px){
+  .hero .wrap { padding:40px 0 32px }
+  h1 { font-size:13.35vw }
+  .hero p { max-width:40ch; margin:19px 0 24px }
+  .actions { flex-direction:row; align-items:center }
+  .bay { position:static; transform:none; height:min(62vw,355px); border-top:5px solid var(--yellow); box-shadow:none }
+  .bay img { transform:none; margin:0; object-position:center 61% }
+  .strip .wrap { display:grid; gap:12px; justify-content:start; padding-block:17px }
+  .strip a { margin:0; border:0; padding:0 }
+  .visit { grid-template-columns:1fr }
+  footer .wrap { flex-wrap:wrap; gap:10px; font-size:.8rem }
+  .guide h3, .guide h3+p, .guide details { order:1 }
+  .prices,.guide { display:flex; flex-direction:column; gap:0; align-items:stretch }
+  .guide { display:contents }
+  .guide h3 { margin-top:32px }
+  .prices,.story .wrap,.visit { padding-block:48px }
+}
+@media(max-width:390px){
+  nav { font-size:.84rem; gap:6px }
+  .concept { font-size:.7rem }
+  .phone { font-size:1.18rem; gap:4px }
+  header .phone svg { display:none }
+  .brand { gap:6px }
+  .brand img { width:32px; height:32px }
+  .button { font-size:1rem; padding:13px 12px }
+  .actions { font-size:.85rem; gap:14px }
+  th,td { padding:11px 8px }
+  thead { font-size:.74rem }
+  td { font-size:1.45rem }
+}
+@media(prefers-reduced-motion:no-preference){ html { scroll-behavior:smooth } }
