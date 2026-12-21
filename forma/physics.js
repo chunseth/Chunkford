@@ -49,3 +49,28 @@ export function streamSpeed(radius) {
   const r = Math.min(1, Math.max(0, radius));
   return 1 - r ** 3;
 }
+
+// Breaths/min × mL/breath, converted to L/min of total air moved.
+export function ventilation(rate, depth) {
+  return (rate * depth) / 1000;
+}
+
+export function atoms({ glucose = 0, oxygen = 0, carbon = 0, water = 0 }) {
+  return [
+    6 * glucose + carbon,
+    12 * glucose + 2 * water,
+    6 * glucose + 2 * oxygen + 2 * carbon + water,
+  ];
+}
+
+// Positive resistances in ohms. In parallel, the switch interrupts A only.
+export function network({ volts, ohms, second, closed, layout }) {
+  if (layout === "parallel") {
+    const a = circuit(volts, ohms, closed).current;
+    const b = circuit(volts, second, true).current;
+    return { a, b, current: a + b, power: volts * (a + b) };
+  }
+  const series = layout === "series";
+  const result = circuit(volts, ohms + (series ? second : 0), closed);
+  return { ...result, a: result.current, b: series ? result.current : 0 };
+}

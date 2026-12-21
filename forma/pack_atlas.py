@@ -159,37 +159,73 @@ def pack(organ, material, keys, budget, subdiv=0, smooth=2):
                    np.diff(idx,prepend=0).astype('<u2').tobytes(),ao[order].tobytes(),bytes(n%2)])
     meta.append([organ,material,n,len(idx)])
 
-coronaries = fj(*range(2631,2738)) & {f.stem for f in folder.glob("*.obj")}
-pack('Heart','muscle',fj(2428),38000,0,4)
-pack('Heart','atria',fj(2438,2439),19000,0,4)
-pack('Heart','aorta',fj(3411,3413,3417,3479,3483,1931),6800,1)
-pack('Heart','pulmonary',fj(2924,2966,3019,3645),6600,1)
-pack('Heart','return',fj(2925,2933,2944,2950,2955,3020,3040),3600,1)
-veins = {k for k in coronaries if re.search(rb'English name : .*?(vein|sinus)', (folder/(k+'.obj')).read_bytes()[:500],re.I)}
-pack('Heart','coronary',coronaries-veins,20000)
-pack('Heart','cardiacVein',veins,13000)
-pack('Lungs','lung',{'FMA7333','FMA7337','FMA7370','FMA7371','FMA7383'},83000,0,5)
-pack('Lungs','airway',fj(2541,2450,2539,2440),7800,1)
-pack('Brain','cortex',ids('brain')|fj(1793,1794,1837,1838,1839,1840),104000,0,3)
-pack('Kidneys','renal',ids('kidney'),6800,1)
-pack('Kidneys','artery',fj(2038,2046,*range(3458,3464),*range(3473,3477),*range(3558,3564),*range(3573,3577)),10000)
-pack('Kidneys','vein',fj(3477,3478,3577,3578),3600)
-pack('Liver','hepatic',{'FMA7197'},21000,1,4)
-pack('Stomach','gastric',{'FMA7148'},10000,1)
-pack('Intestines','bowel',{'FMA7207','FMA7208'}|fj(2573,2599),67000,0,4)
-pack('Intestines','colon',(ids('large intestine')|fj(2565))-fj(2599),26000,1,3)
-pack('Shell','skin',fj(2810),68000,0,4)
-pack('Shell','bone',ids('bone organ','rib cage','vertebra','skull'),102000,0,1)
-pack('Shell','esophagus',fj(2563,2808),4200)
-major = re.compile(r'English name : (?:Left |Right )?(?:.*carotid|.*jugular|.*iliac|.*femoral|.*tibial|.*brachial|.*axillary|.*subclavian|.*brachiocephalic|.*radial|.*ulnar|.*popliteal|.*saphenous|.*cephalic|.*basilic|.*vertebral|.*fibular|.*temporal|.*facial) (artery|vein)$',re.I|re.M)
-trees = defaultdict(set)
-for f in folder.glob("*.obj"):
-    with f.open("rb") as src:
-        match = major.search(src.read(500).decode())
-    if match:
-        trees[match[1].lower()].add(f.stem)
-pack('Shell','artery',(trees['artery']|fj(1931,1932,3479,3483,3564,3579))-fj(3417),52000,0,1)
-pack('Shell','vein',trees['vein']|fj(3441,3659,3482,3583),40000,0,1)
+# Supplemental structures use the same coordinate frame and codec as atlas.gz.
+systems = "--systems" in sys.argv
+if systems:
+    skull = ids('skull')
+    ribs = ids('rib cage') - skull
+    spine = ids('vertebra') - ribs - skull
+    femurs = ids('femur')
+    other = ids('bone organ') - skull - ribs - spine - femurs
+    for label, keys, budget in [
+        ('Skull',skull,32000),('Rib cage',ribs,23000),('Spine',spine,25000),
+        ('Femurs',femurs,8500),('Other bones',other,49000)]:
+        pack(label,'osseous',keys,budget,0,1)
+    chest = ids('left pectoralis major','right pectoralis major')
+    arms = ids('long head of biceps brachii','short head of biceps brachii')
+    legs = ids('zone of quadriceps femoris')
+    remaining = ids('muscle organ') - chest - arms - legs
+    pack('Biceps','skeletal',arms,8000)
+    pack('Pectorals','skeletal',chest,9000)
+    pack('Quadriceps','skeletal',legs,14000)
+    pack('Other muscles','skeletal',remaining,105000,0,1)
+    for label, material, keys, budget in [
+        ('Optic nerves','neural',fj(1772,1819),3600),
+        ('Diaphragm','skeletal',fj(3131),8500),
+        ('Esophagus','esophagus',fj(2563,2808),5800),
+        ('Pancreas','gland',fj(1895),9500),
+        ('Adrenal glands','gland',ids('adrenal gland'),6500),
+        ('Pituitary','gland',ids('pituitary gland'),3200),
+        ('Spleen','lymph',ids('spleen'),8500),
+        ('Thymus','gland',ids('thymus'),5200),
+        ('Ureters','duct',ids('ureter'),5800),
+        ('Bladder','gastric',ids('urinary bladder'),5600),
+        ('Testes','gland',ids('testis'),5700),
+        ('Sperm ducts','duct',ids('deferent duct','epididymis'),9000),
+        ('Prostate','gastric',ids('prostate'),4800)]:
+        pack(label,material,keys,budget)
+else:
+    coronaries = fj(*range(2631,2738)) & {f.stem for f in folder.glob("*.obj")}
+    pack('Heart','muscle',fj(2428),38000,0,4)
+    pack('Heart','atria',fj(2438,2439),19000,0,4)
+    pack('Heart','aorta',fj(3411,3413,3417,3479,3483,1931),6800,1)
+    pack('Heart','pulmonary',fj(2924,2966,3019,3645),6600,1)
+    pack('Heart','return',fj(2925,2933,2944,2950,2955,3020,3040),3600,1)
+    veins = {k for k in coronaries if re.search(rb'English name : .*?(vein|sinus)', (folder/(k+'.obj')).read_bytes()[:500],re.I)}
+    pack('Heart','coronary',coronaries-veins,20000)
+    pack('Heart','cardiacVein',veins,13000)
+    pack('Lungs','lung',{'FMA7333','FMA7337','FMA7370','FMA7371','FMA7383'},83000,0,5)
+    pack('Lungs','airway',fj(2541,2450,2539,2440),7800,1)
+    pack('Brain','cortex',ids('brain')|fj(1793,1794,1837,1838,1839,1840),104000,0,3)
+    pack('Kidneys','renal',ids('kidney'),6800,1)
+    pack('Kidneys','artery',fj(2038,2046,*range(3458,3464),*range(3473,3477),*range(3558,3564),*range(3573,3577)),10000)
+    pack('Kidneys','vein',fj(3477,3478,3577,3578),3600)
+    pack('Liver','hepatic',{'FMA7197'},21000,1,4)
+    pack('Stomach','gastric',{'FMA7148'},10000,1)
+    pack('Intestines','bowel',{'FMA7207','FMA7208'}|fj(2573,2599),67000,0,4)
+    pack('Intestines','colon',(ids('large intestine')|fj(2565))-fj(2599),26000,1,3)
+    pack('Shell','skin',fj(2810),68000,0,4)
+    pack('Shell','bone',ids('bone organ','rib cage','vertebra','skull'),102000,0,1)
+    pack('Shell','esophagus',fj(2563,2808),4200)
+    major = re.compile(r'English name : (?:Left |Right )?(?:.*carotid|.*jugular|.*iliac|.*femoral|.*tibial|.*brachial|.*axillary|.*subclavian|.*brachiocephalic|.*radial|.*ulnar|.*popliteal|.*saphenous|.*cephalic|.*basilic|.*vertebral|.*fibular|.*temporal|.*facial) (artery|vein)$',re.I|re.M)
+    trees = defaultdict(set)
+    for f in folder.glob("*.obj"):
+        with f.open("rb") as src:
+            match = major.search(src.read(500).decode())
+        if match:
+            trees[match[1].lower()].add(f.stem)
+    pack('Shell','artery',(trees['artery']|fj(1931,1932,3479,3483,3564,3579))-fj(3417),52000,0,1)
+    pack('Shell','vein',trees['vein']|fj(3441,3659,3482,3583),40000,0,1)
 header = json.dumps(meta).encode()
 header += b' '*(len(header)%2)
-Path('atlas.gz').write_bytes(gzip.compress(struct.pack('<I',len(header))+header+b''.join(chunks),mtime=0))
+Path('systems.gz' if systems else 'atlas.gz').write_bytes(gzip.compress(struct.pack('<I',len(header))+header+b''.join(chunks),mtime=0))

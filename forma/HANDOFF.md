@@ -1,15 +1,15 @@
 # Next session
 
-**Milestone 1 and the atlas upgrade are implemented.** Keep the current dark interface, mint controls and translucent body. Models and lesson text are preauthored. All interactions use local calculations.
+**The 11-system atlas, two lesson levels and expanded experiments are implemented.** Keep the current dark interface, mint controls and translucent body. Models and lesson text are preauthored. All interactions use local calculations.
 
 ## Current scope
 
-- main.js owns the renderer, pivot, three scene roots, UI state, selection, frame loop, sliders and projected labels. Frame time is in seconds. Camera looks along −Z. Anatomy is front-facing, so negative X is the person's right. The opening view frames the torso. Zoom out to see the legs.
-- anatomy.js decodes atlas.gz and builds the anatomy groups. models.js builds the circulation overlay, molecules and circuit. Organ group names must match content.js exactly. Shell holds context geometry that disappears during isolation. The heart and lungs animate independently. Other organs have guided inspection only. Labels anchor to static local positions and can cross after large rotations.
-- physics.js defines cardiac output in L/min, a net reaction with integer molecule counts, and ideal DC current and power. Minute ventilation is currently computed inline in main.js. The cardiac trace is illustrative. Changing rate redraws the whole trace. There is no pressure, blood oxygen prediction or ECG solver.
-- Chemistry uses one glucose plus 1–6 oxygen molecules. The button changes reactants to products in a discrete step. Ball clusters illustrate counts only. There are no molecular dynamics, enzyme kinetics or chemical bonds.
-- Circuits has one ideal battery, switch and resistor. The dots show conventional current. Speed and resistor glow are illustrative.
-- smoke.cjs exercises a local build in Chromium. Inspect /tmp/desk.png, /tmp/mob.png, /tmp/chem.png and /tmp/circ.png. Physical iOS and Android devices remain untested.
+- main.js owns rendering, anatomy selection, the study panel, touch, trace and activity state. Frame time is in seconds. The camera looks along −Z. Negative X is the person's right. The opening view frames the torso. Zoom out to see the legs.
+- content.js lists selectable structures and system groupings. Numeric labels in Find it in 3D follow the same ordered groups. challenges.js has two levels for each of the 11 systems and two other labs. Progress and lesson depth stay on the device. The challenge scores are practice feedback.
+- anatomy.js decodes the main atlas and lazily builds the supplemental structures on first selection. diagrams.js supplies separate skin and female reproductive teaching models. Label targets snap to the nearest surface vertex at rest. Leaders can cross after large rotations.
+- physics.js calculates cardiac output and total minute ventilation in L/min, whole reaction batches, atomic counts, and ideal DC currents and power. No medical predictions are made. The rhythm trace is illustrative. Changing rate redraws the whole trace.
+- models.js draws reactants, products, remaining molecules and three circuit layouts. A parallel switch affects only branch A. The dots indicate conventional current direction. Speed, band colors and glow are illustrative. The switch and wires have ideal behavior.
+- build.js writes the single-file app.
 
 ## Anatomy and vessel views
 
@@ -19,7 +19,7 @@ Atlas coordinates are in millimetres. The scene maps them to (x, z − 1220, −
 
 ### Optional mesh preparation
 
-Run `python3 pack_atlas.py /path/to/inputs` in forma only when changing the meshes. The prepared file is included. The tested environment used Python 3.9, numpy 2.0.2, scipy 1.13.1, trimesh 4.12.2 and fast-simplification 0.1.12. Inputs belong outside the project.
+Run `python3 pack_atlas.py /path/to/inputs` in forma only when changing the meshes. For the supplemental archive, run the same command with --systems after the input path. It uses only the DBCLS OBJ files and concept tables. Both prepared files are included. The tested environment used Python 3.9, numpy 2.0.2, scipy 1.13.1, trimesh 4.12.2 and fast-simplification 0.1.12. Inputs belong outside the project.
 
 - Get isa_element_parts.txt, partof_element_parts.txt and the extracted isa_BP3D_4.0_obj_99 directory from [BodyParts3D 4.0](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/).
 - Put FMA7333.stl, FMA7337.stl, FMA7370.stl, FMA7371.stl, FMA7383.stl, FMA7197.stl, FMA7148.stl, FMA7207.stl and FMA7208.stl beside the text files from [Kevin Mattheus Moerman’s STL conversion](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D/tree/2c83c698788cff57f6317bddcf712e7acfbea7d8/assets/BodyParts3D_data/stl).
@@ -46,15 +46,14 @@ Acceptance checks
 - Browser test starts the trace, advances to lungs, answers, exits, isolates the heart and switches tabs. No duplicate overlays or errors after three repetitions.
 - A learner can see the marker and read the current stage on a 390 px wide screen. No horizontal scrolling. Existing checks still pass.
 
-## Later milestones
+## Expanded lessons and limits
 
-2. Add a side-by-side prediction and result for minute ventilation. Move the formula into physics.js. Test that 10 × 600 mL and 20 × 300 mL each give 6 L/min. Explain dead space without equating minute ventilation with gas exchange.
-
-3. Support two glucose molecules and up to twelve oxygen molecules. Lay out leftovers and products separately. Show C, H and O counts before and after. Test 2 glucose + 7 oxygen gives 1 glucose, 1 oxygen, 6 carbon dioxide and 6 water remaining.
-
-4. Add a second resistor with series and parallel modes. At 6 V and two 12 Ω resistors, expect 0.25 A in series and 1 A total in parallel. Derive branch currents separately. Show a break in the correct branch when a switch opens.
-
-5. Seek educator and anatomy review of the selected meshes, tissue motion and teaching route. Check a real iPhone and low-end Android device for readability and frame rate before classroom release.
+- The [OpenStax 11-system overview](https://openstax.org/books/anatomy-and-physiology/pages/1-2-structural-organization-of-the-human-body) guides grouping. Only representative structures are selectable. BodyParts3D does not supply every pathway. Bones and muscles outside the highlighted groups provide context. See [skeletal protection](https://training.seer.cancer.gov/anatomy/skeletal/), [upper limbs](https://openstax.org/books/anatomy-and-physiology/pages/11-5-muscles-of-the-pectoral-girdle-and-upper-limbs), [knee extension](https://openstax.org/books/anatomy-and-physiology/pages/9-6-anatomy-of-selected-synovial-joints) and [optic pathways](https://openstax.org/books/anatomy-and-physiology-2e/pages/14-key-terms). The model does not solve joint motion or neural signals.
+- See NCI SEER on the [pituitary](https://training.seer.cancer.gov/anatomy/endocrine/glands/pituitary.html), [pancreas](https://training.seer.cancer.gov/anatomy/endocrine/glands/pancreas.html), [lymphatic organs](https://training.seer.cancer.gov/hematopoietic1/intro-to-lymphatic-system.html), [thymus](https://training.seer.cancer.gov/anatomy/lymphatic/components/thymus.html) and [urinary tract](https://training.seer.cancer.gov/bladder/anatomy/). These are inspection views, without hormone or filtration calculations.
+- The [skin section](https://openstax.org/books/anatomy-and-physiology-2e/pages/5-1-layers-of-the-skin) and female [reproductive structures](https://training.seer.cancer.gov/anatomy/reproductive/review.html) are enlarged schematics without atlas registration or a shared scale. The [male reproductive view](https://training.seer.cancer.gov/anatomy/reproductive/male/) uses selected atlas structures. Sperm ducts include the epididymides.
+- [Minute ventilation and dead space](https://www.ncbi.nlm.nih.gov/books/NBK482501/) explain why 10 × 600 mL and 20 × 300 mL both move 6 L/min without necessarily giving the same gas exchange.
+- [Aerobic respiration](https://openstax.org/books/microbiology/pages/8-3-cellular-respiration) is reduced to whole batches with up to two glucose and twelve oxygen molecules. Atom placement shows counts only. Reactions omit bonds, intermediates, kinetics and ATP yields.
+- [Series and parallel resistance](https://openstax.org/books/university-physics-volume-2/pages/10-2-resistors-in-series-and-parallel) supplies the circuit rules. At 6 V with two 12 Ω resistors the total is 0.25 A in series or 1 A in parallel with both paths closed.
 
 ## Reading and verification
 
