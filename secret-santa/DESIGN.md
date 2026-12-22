@@ -93,7 +93,7 @@ Use circles for the glass and sound control, diamonds for progress and rounded r
 ## Components
 
 - **Ornaments** lift and glow on hover or keyboard focus. Keep a separate labeled button around each canvas. Break the glass along the six painted fractures.
-- **Actions** use a raised gold gradient for the next step, a gold outline for copying the link and plain text for preview or exit. Dim disabled buttons and retain a visible gold focus ring.
+- **Actions** use a raised gold gradient for the next step, a gold outline for copying the link and plain text for leaving the lobby. Dim disabled buttons and retain a visible gold focus ring.
 - **Lobby and dialogs** center headings above left-aligned fields or names. Place validation feedback by the field and keep the roster scrollable.
 - **Reveal** replaces the glass with the recipient and moves focus to the name. Leave the name on screen for the rest of the live draw. Reduced motion skips the shatter and shows the name immediately.
 

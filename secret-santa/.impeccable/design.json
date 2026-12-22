@@ -152,14 +152,6 @@
       "css": ".ds-secondary{display:inline-flex;justify-content:center;align-items:center;gap:10px;border:none;cursor:pointer;width:100%;border-radius:14px;padding:12px 23px;color:var(--gold,#ffda8e);min-height:48px;font:800 .96rem/1.55 Manrope,Arial,sans-serif;border:1px solid #ffda8e80;background:#ffda8e08}.ds-secondary:hover:enabled{background:#ffda8e18}.ds-secondary:active:enabled{background:#ffda8e18}.ds-secondary:focus-visible{outline:2px solid var(--gold,#ffda8e);outline-offset:5px}.ds-secondary:disabled{opacity:.53;cursor:default}"
     },
     {
-      "name": "Preview draw",
-      "kind": "button",
-      "refersTo": "button-text",
-      "description": "Try a sample reveal.",
-      "html": "<button class=\"ds-text\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1z\"/></svg>Preview draw</button>",
-      "css": ".ds-text{display:inline-flex;justify-content:center;align-items:center;gap:10px;border:none;cursor:pointer;color:#e1efe8;min-height:44px;background:none;font:650 .94rem/1.55 Manrope,Arial,sans-serif}.ds-text:hover:enabled{color:var(--gold,#ffda8e)}.ds-text:active:enabled{color:var(--gold,#ffda8e)}.ds-text:focus-visible{outline:2px solid var(--gold,#ffda8e);outline-offset:5px}.ds-text:disabled{opacity:.53;cursor:default}"
-    },
-    {
       "name": "Name field",
       "kind": "input",
       "refersTo": "name-field",

@@ -16,7 +16,6 @@
     <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
     <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
-    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1z"/></symbol>
     <symbol id="link" viewBox="0 0 24 24"><path d="m9 14 6-6m-5 0 4-4a5 5 0 0 1 7 7l-4 4m-3 1-4 4a5 5 0 0 1-7-7l4-4"/></symbol>
     <symbol id="star" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 0 15.4 8 24 9 17.5 15 19.4 23 12 18.7 4.6 23 6.5 15 0 9 8.6 8Z"/></symbol>
     <symbol id="spark" viewBox="0 0 32 40"><path fill="currentColor" stroke="none" d="M16 0Q17 19 32 20Q17 21 16 40Q15 21 0 20Q15 19 16 0"/></symbol>
@@ -47,13 +46,11 @@
       <div class="controls">
         <div id="home">
           <button class="gold" id="create"><svg><use href="#plus"/></svg>Create lobby</button>
-          <button class="text" id="practice"><svg><use href="#play"/></svg>Preview draw</button>
         </div>
         <div id="playing" hidden>
           <p id="hint" role="status"></p>
           <div id="steps" hidden aria-hidden="true"><i></i><i></i><i></i></div>
         </div>
-        <button class="text" id="exit" hidden>End preview</button>
       </div>
     </section>
     <section id="lobby" class="panel" hidden>

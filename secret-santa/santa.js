@@ -6,7 +6,7 @@ const stage = $('stage'), pile = $('pile'), entry = $('entry');
 const invite = new URLSearchParams(location.hash.slice(1)).get('join');
 const server = ['localhost','127.0.0.1'].includes(location.hostname)
   ? 'http://localhost:3002' : 'https://chunkford-cards.onrender.com';
-let preview = false, recipient, chosen, hits, socket, ticket, group, busy = false;
+let recipient, chosen, hits = 0, socket, ticket, group, busy = false;
 
 function focusTitle(section) {
   section.querySelector('h1,h2').focus({preventScroll:true});
@@ -22,30 +22,20 @@ function end(title, message) {
   $('ended').querySelector('p').textContent = message;
   screen('ended');
 }
-function home() {
-  preview = false; chosen = null; hits = 0; recipient = null;
-  stage.dataset.phase = 'home';
-  stage.dataset.hit = 0;
-  $('home').hidden = false;
-  $('playing').hidden = $('exit').hidden = $('prize').hidden = true;
-  $('recipient').textContent = '';
-  pile.inert = true;
-  pile.replaceChildren();
-  buildPile(pile,pick);
-}
 for (const [x,y,s] of [[1,30,20],[17,14,32],[22,25,12],[35,0,12],[79,8,26],[93,26,13],[98,48,25],[6,92,12],[73,90,23],[31,75,16],[53,47,23]]) {
   const wrap = document.createElement('span');
   wrap.innerHTML = '<svg><use href="#spark"/></svg>';
   wrap.firstChild.style.cssText = `left:${x}%;top:${y}%;width:${s}px;height:${s*1.3}px;animation-delay:-${x/10}s`;
   $('glints').append(wrap.firstChild);
 }
-home();
-function begin(name, sample = false) {
-  preview = sample; recipient = name;
+pile.inert = true;
+buildPile(pile,pick);
+
+function begin(name) {
+  recipient = name;
   stage.dataset.phase = 'pick';
   $('home').hidden = $('steps').hidden = true;
   $('playing').hidden = false;
-  $('exit').hidden = !preview;
   $('hint').textContent = 'Pick an ornament';
   for (const step of $('steps').children) step.className = '';
   pile.inert = false;
@@ -77,7 +67,7 @@ function pick(button) {
     if (!reduced.matches) button.animate([{rotate:'0deg'},{rotate:'-6deg'},{rotate:'5deg'},{rotate:'-3deg'},{rotate:'0deg'}],{duration:265});
     return;
   }
-  $('playing').hidden = $('exit').hidden = true;
+  $('playing').hidden = true;
   pile.inert = true;
   if (!reduced.matches) setTimeout(() => shatter(button),135);
   else button.hidden = true;
@@ -86,17 +76,13 @@ function pick(button) {
     $('recipient').classList.toggle('long',recipient.length > 11);
     $('recipient').textContent = recipient;
     recipient = null;
-    $('prize').querySelector('p').textContent = preview ? 'Preview · You’re gifting to' : 'You’re gifting to';
     $('prize').hidden = false;
-    $('exit').hidden = !preview;
     $('recipient').focus({preventScroll:true});
     if (!reduced.matches) document.querySelectorAll('.stars svg').forEach((star,i) => {
       star.animate([{transform:'scale(.3)'},{transform:'scale(1.7)'},{transform:'scale(1)'}],{delay:60*i,duration:410});
     });
   },reduced.matches ? 0 : 580);
 }
-$('practice').onclick = () => { chime(0); begin('Noelle',true); };
-$('exit').onclick = () => { home(); $('practice').focus(); };
 entry.querySelector('.close').onclick = () => entry.close();
 
 function form() {
