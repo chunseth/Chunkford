@@ -1,3 +1,4 @@
+import { attachSanta } from './secret-santa.js';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { Room, findRoom, roomCount } from './rooms.js';
@@ -16,6 +17,8 @@ const http = createServer((req, res) => {
 // Vercel preview deploys of this site get their own *.vercel.app hosts.
 const preview = /^https:\/\/chunkford[a-z0-9-]*\.vercel\.app$/;
 const io = new Server(http, { cors: { origin: (origin, done) => done(null, !origin || origins.includes(origin) || preview.test(origin)) } });
+
+attachSanta(io);
 
 io.on('connection', socket => {
   const id = String(socket.handshake.auth?.id || '').slice(0, 64);
