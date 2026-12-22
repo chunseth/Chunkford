@@ -85,14 +85,31 @@ function pick(button) {
 }
 entry.querySelector('.close').onclick = () => entry.close();
 
-function form() {
-  $('entry-heading').textContent = $('enter').textContent = invite ? 'Join lobby' : 'Create lobby';
-  $('intro').textContent = invite ? 'Join the group before the host starts the draw.' : 'You’re in the draw too. Share one link with everyone once you’re in.';
-  entry.showModal();
+function form(joining, returning = false) {
+  $('entry-heading').textContent = $('enter').textContent = returning ? 'Resume hosting' : joining ? 'Join lobby' : 'Create lobby';
+  $('intro').textContent = returning ? 'Use the private PIN from your lobby.' : joining ?
+    'Join the group before the host starts the draw.' : 'You’re in the draw too. Share the code or invite link with everyone.';
+  $('code-field').hidden = !joining || !!invite;
+  $('code').required = !$('code-field').hidden;
+  $('pin-field').hidden = !returning;
+  $('name-field').hidden = returning;
+  $('pin').required = returning;
+  $('name').required = !returning;
+  $('return-host').hidden = !joining;
+  $('return-host').textContent = returning ? 'Join as a guest' : 'Returning host?';
+  $('pin').value = '';
+  if (!entry.open) {
+    $('code').value = '';
+    entry.showModal();
+  }
+  pending(false);
+  $($('code').required && !$('code').value ? 'code' : returning ? 'pin' : 'name').focus();
 }
-$('create').onclick = form;
+$('create').onclick = () => form(false);
+$('join').onclick = () => form(true);
+$('return-host').onclick = () => form(true,$('pin-field').hidden);
 if (invite !== null) {
-  if (/^[\w-]{32}$/.test(invite)) form();
+  if (/^[\w-]{32}$/.test(invite)) form(true);
   else end('Invalid link','Ask the host to send you the lobby link again.');
 }
 function clearLink() { history.replaceState(null,'',location.pathname); }
@@ -101,7 +118,8 @@ entry.oncancel = e => { if (busy) e.preventDefault(); };
 function pending(value,message='') {
   busy = value;
   $('notice').textContent = message;
-  $('enter').disabled = $('name').disabled = entry.querySelector('.close').disabled = value;
+  for (const control of entry.querySelectorAll('button')) control.disabled = value;
+  for (const input of entry.querySelectorAll('input')) input.disabled = value || input.parentElement.hidden;
 }
 function disconnect() {
   socket?.io.off('reconnect_failed');
@@ -111,6 +129,7 @@ function disconnect() {
   socket = group = ticket = null;
   $('list').replaceChildren();
   $('manual').value = '';
+  $('pin').value = $('host-pin').textContent = $('short-code').textContent = '';
 }
 function fail(message) {
   const joined = !!group;
@@ -126,7 +145,8 @@ entry.querySelector('form').onsubmit = async e => {
   e.preventDefault();
   const name = $('name').value.trim();
   if (busy) return;
-  if (!name) return pending(false,'Enter your name first.');
+  if ($('name').required && !name) return pending(false,'Enter your name first.');
+  const code = $('code').required ? $('code').value.toUpperCase() : invite;
   pending(true,'Connecting… The server may take a minute to wake up.');
   try {
     const { io } = await import(server + '/socket.io/socket.io.esm.min.js');
@@ -135,10 +155,14 @@ entry.querySelector('form').onsubmit = async e => {
     return fail('Couldn’t reach the lobby server. Try again in a moment.');
   }
   socket.on('connect', () => {
-    socket.timeout(10000).emit('enter',{name,code:group?.code ?? invite,resume:ticket},(err,res) => {
+    const data = ticket ? {code:group.code,resume:ticket} :
+      $('pin').required ? {code,pin:$('pin').value} : {code,name};
+    socket.timeout(10000).emit('enter',data,(err,res) => {
+      if (err && group && !socket?.connected) return;
       if (err) return fail('Connection timed out. Try joining again.');
       if (res.error) return fail(res.error);
       ticket = res.ticket;
+      $('pin').value = '';
     });
   });
   socket.on('connect_error', () => {
@@ -150,10 +174,13 @@ entry.querySelector('form').onsubmit = async e => {
     $('status').textContent = 'Reconnecting… Keep this tab open.';
   });
   socket.on('closed', () => fail('The host left or the one-hour lobby expired.'));
+  socket.on('replaced', () => fail('Your seat is now open in another tab.'));
   socket.on('lobby', data => {
     const first = !group;
     group = data;
     if (first) {
+      // Keep retrying through a temporary loss of service, including a locked phone.
+      socket.io.reconnectionAttempts(Infinity);
       pending(false);
       clearLink();
       entry.close();
@@ -170,7 +197,10 @@ entry.querySelector('form').onsubmit = async e => {
 
 function renderLobby() {
   const {host,players,name} = group;
-  $('role').textContent = host ? 'Share the same link with everyone. Start when all names are here.' : 'You’re in. Keep this tab open until the host starts the draw.';
+  $('short-code').textContent = group.shortCode;
+  $('host-pin').textContent = group.pin ?? '';
+  $('recovery').hidden = !host;
+  $('role').textContent = host ? 'Share the code or link. Check your private PIN before leaving the tab.' : 'You’re in. Keep this tab open until the host starts the draw.';
   $('count').textContent = players.length;
   $('list').replaceChildren();
   players.forEach((player,i) => {
@@ -184,7 +214,7 @@ function renderLobby() {
   const away = players.some(p=>p.away);
   $('start').disabled = away || players.length < 2;
   $('status').textContent = away ? 'Waiting for everyone to reconnect…' : !host ? 'Waiting for the host…' :
-    players.length < 2 ? 'At least two people are needed.' : 'Starting closes the link. You can only open your ornament once.';
+    players.length < 2 ? 'At least two people are needed.' : 'Starting closes the lobby. You can only open your ornament once.';
 }
 $('copy').onclick = async () => {
   const url = location.origin + '/secret-santa/#join=' + group.code;
@@ -216,9 +246,13 @@ confirm.querySelector('.gold').onclick = () => {
   socket.emit('leave'); confirm.close(); disconnect(); location.replace('/secret-santa/');
 };
 addEventListener('pagehide', () => {
-  socket?.emit('leave');
-  disconnect();
+  // Navigation is a disconnect, never an explicit request to close the lobby.
+  socket?.disconnect();
   recipient = null;
   $('recipient').textContent = '';
 });
-addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  if (group) socket.connect();
+  else location.reload();
+});

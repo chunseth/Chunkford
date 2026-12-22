@@ -90,6 +90,15 @@ ul{padding:0;margin:6px 0 0;list-style:none;max-height:31svh;overflow:auto;scrol
 ul li{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0;margin:0;text-align:left;overflow-wrap:anywhere;gap:8px}
 ul li span{color:var(--gold);font-size:.8rem;white-space:nowrap}
 #lobby #status{font-size:.87rem;margin:14px 0}
+.lobby-code{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px;font-size:.94rem;color:var(--dim)}
+#short-code{font-size:1.75rem;letter-spacing:.14em;color:var(--gold)}
+#code{text-transform:uppercase;letter-spacing:.14em}
+#recovery{margin-top:12px}
+#recovery summary{cursor:pointer;font-size:.9rem;padding:10px;color:var(--gold)}
+#recovery p{font-size:.83rem;margin:6px 0;line-height:1.6}
+#host-pin{font-size:1.2rem;color:var(--cream);letter-spacing:.1em;font-variant-numeric:tabular-nums}
+#lobby #leave{margin-top:2px}
+#return-host{margin-top:6px;color:var(--gold)}
 @media(max-width:650px){
   main{padding:76px 0 24px}
   #stage{--size:min(93vw,69svh)}

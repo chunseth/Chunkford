@@ -46,6 +46,7 @@
       <div class="controls">
         <div id="home">
           <button class="gold" id="create"><svg><use href="#plus"/></svg>Create lobby</button>
+          <button class="text" id="join">Join with code</button>
         </div>
         <div id="playing" hidden>
           <p id="hint" role="status"></p>
@@ -55,6 +56,7 @@
     </section>
     <section id="lobby" class="panel" hidden>
       <h2 tabindex="-1">Your lobby</h2>
+      <div class="lobby-code">Lobby code <strong id="short-code"></strong></div>
       <p id="role"></p>
       <button id="copy" class="secondary"><svg><use href="#link"/></svg>Copy invite link</button>
       <input aria-label="Invite link" id="manual" readonly hidden>
@@ -62,6 +64,11 @@
       <ul id="list"></ul>
       <p id="status" role="status"></p>
       <button class="gold" id="start" disabled><svg><use href="#gift"/></svg>Start draw</button>
+      <details id="recovery" hidden>
+        <summary>Private host PIN</summary>
+        <strong id="host-pin"></strong>
+        <p>Keep this PIN secret. If you close the tab, choose “Join with code” and “Returning host?” within 10 minutes.</p>
+      </details>
       <button class="text" id="leave">Leave lobby</button>
     </section>
     <section id="ended" class="panel" hidden>
@@ -73,11 +80,19 @@
       <button type="button" class="close" aria-label="Close"><svg><use href="#cross"/></svg></button>
       <h2 id="entry-heading">Create lobby</h2>
       <p id="intro"></p>
-      <label for="name">Your name</label>
-      <input id="name" required maxlength="30" autocomplete="off" placeholder="Enter your name" autofocus>
+      <label id="code-field" hidden>Lobby code
+        <input id="code" maxlength="4" pattern="[A-Za-z0-9]{4}" placeholder="A7B2" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      </label>
+      <label id="name-field">Your name
+        <input id="name" required maxlength="30" autocomplete="off" placeholder="Enter your name">
+      </label>
+      <label id="pin-field" hidden>Private host PIN
+        <input id="pin" maxlength="8" pattern="[0-9]{8}" type="password" inputmode="numeric" autocomplete="off" placeholder="8 digits">
+      </label>
       <p id="notice" role="status"></p>
       <button class="gold" id="enter">Create lobby</button>
-      <p class="fine">Keep this tab open. Refreshing loses your place.</p>
+      <button class="text" id="return-host" type="button" hidden>Returning host?</button>
+      <p class="fine">After the draw starts, keep this tab open. Each ornament opens once.</p>
     </form>
   </dialog>
   <dialog id="confirm" aria-labelledby="confirm-heading">
