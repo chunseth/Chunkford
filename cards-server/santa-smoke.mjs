@@ -55,6 +55,48 @@ try {
   assert((await host.emitWithAck('start',ready.version)).error);
   assert((await late.emitWithAck('enter',{name:'Late',code})).error);
   assert((await late.emitWithAck('enter',{name:'Ben',code,resume:ticket})).error);
+
+  const original = await connect();
+  const created = once(original,'lobby');
+  const {ticket: oldTicket} = await original.emitWithAck('enter',{name:'Host',code:null});
+  const [room] = await created;
+  assert.match(room.shortCode,/^[A-Z2-9]{4}$/);
+  assert.match(room.pin,/^\d{8}$/);
+  original.disconnect();
+  const friend = await connect();
+  const joinedByCode = once(friend,'lobby');
+  await friend.emitWithAck('enter',{name:'Friend',code:room.shortCode.toLowerCase()});
+  const [guestView] = await joinedByCode;
+  assert.equal(guestView.code,room.code);
+  assert.equal(guestView.players[0].away,true);
+  assert(!('pin' in guestView));
+  const returning = await connect();
+  assert((await returning.emitWithAck('enter',{code:room.shortCode,pin:'00000000'})).error);
+  const recovered = once(returning,'lobby');
+  await returning.emitWithAck('enter',{code:room.shortCode,pin:room.pin});
+  const [active] = await recovered;
+  assert.equal(active.host,true);
+  assert.deepEqual(active.players,[{name:'Host',away:false},{name:'Friend',away:false}]);
+  assert((await late.emitWithAck('enter',{code:room.code,resume:oldTicket})).error);
+  const picks = Promise.all([once(returning,'draw'),once(friend,'draw')]);
+  assert((await returning.emitWithAck('start',active.version)).ok);
+  assert.deepEqual(await picks,[['Friend'],['Host']]);
+  assert((await late.emitWithAck('enter',{name:'Late',code:room.shortCode})).error);
+  assert((await late.emitWithAck('enter',{code:room.code,pin:room.pin})).error);
+
+  const mobile = await connect();
+  const opening = once(mobile,'lobby');
+  const {ticket: mobileTicket} = await mobile.emitWithAck('enter',{name:'Phone',code:null});
+  const [other] = await opening;
+  mobile.disconnect();
+  const reconnected = await connect();
+  const restored = once(reconnected,'lobby');
+  await reconnected.emitWithAck('enter',{code:other.code,resume:mobileTicket});
+  assert.equal((await restored)[0].host,true);
+  const closed = once(reconnected,'closed');
+  reconnected.emit('leave');
+  await closed;
+  assert((await late.emitWithAck('enter',{name:'Late',code:other.shortCode})).error);
   console.log('Secret Santa draw and lobby checks passed');
 } finally {
   clearTimeout(timeout);

@@ -1,6 +1,17 @@
 import { randomBytes, randomInt } from 'node:crypto';
 
 const rooms = new Map();
+const shortCodes = new Map();
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const hostGrace = 10 * 60 * 1000;
+const lifetime = 60 * 60 * 1000;
+function newCode() {
+  let code;
+  do {
+    code = Array.from({length: 4}, () => alphabet[randomInt(alphabet.length)]).join('');
+  } while (shortCodes.has(code));
+  return code;
+}
 const limit = 40;
 const key = () => randomBytes(24).toString('base64url');
 const expired = 'This lobby has closed. Ask the host for a new link.';
@@ -23,14 +34,22 @@ function broadcast(room) {
   room.version++;
   for (const player of room.players.values()) {
     player.socket?.emit('lobby', {
-      code: room.code, version: room.version, players, host: player === room.host, name: player.name
+      code: room.code, shortCode: room.shortCode, version: room.version, players,
+      host: player === room.host, name: player.name,
+      ...(player === room.host && { pin: room.pin })
     });
   }
 }
 
-function close(room) {
+function retire(room) {
   rooms.delete(room.code);
+  shortCodes.delete(room.shortCode);
   clearTimeout(room.timeout);
+  room.pin = null;
+}
+
+function close(room) {
+  retire(room);
   for (const player of room.players.values()) {
     clearTimeout(player.grace);
     player.socket?.emit('closed');
@@ -54,34 +73,59 @@ export function attachSanta(io) {
 
     socket.on('enter', (data, reply) => {
       if (typeof reply !== 'function' || !data || room) return;
-      const { code, resume } = data;
+      const { code, resume, pin } = data;
       const name = typeof data.name === 'string' ? data.name.normalize().replace(/\s+/g, ' ').trim() : '';
-      if (!name || name.length > 30 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name))
-        return reply({ error: 'Enter a name up to 30 characters.' });
-      let lobby = rooms.get(code);
-      if (resume) {
+      const short = typeof code === 'string' && /^[a-z0-9]{4}$/i.test(code);
+      let lobby = short ? shortCodes.get(code.toUpperCase()) : rooms.get(code);
+      if (short && !lobby) return reply({ error: 'No open lobby found. Check the four-character code.' });
+      if (pin !== undefined) {
+        if (!lobby) return reply({ error: expired });
+        const now = Date.now();
+        lobby.attempts = lobby.attempts.filter(t => now - t < 60000);
+        if (lobby.attempts.length >= 10) return reply({ error: 'Too many PIN attempts. Try again in a minute.' });
+        if (pin !== lobby.pin) {
+          lobby.attempts.push(now);
+          return reply({ error: 'Check your private host PIN.' });
+        }
+        // A suspended phone may still look online. Revoke its ticket before handing off.
+        const host = lobby.host;
+        clearTimeout(host.grace);
+        const oldSocket = host.socket;
+        lobby.players.delete(host.ticket);
+        ticket = host.ticket = key();
+        host.socket = socket;
+        lobby.players = new Map([[ticket, host], ...lobby.players]);
+        oldSocket?.emit('replaced');
+      } else if (resume) {
         const player = lobby?.players.get(resume);
-        if (!player || player.socket) return reply({ error: expired });
+        if (!player) return reply({ error: expired });
+        const oldSocket = player.socket;
         clearTimeout(player.grace);
         player.socket = socket;
+        oldSocket?.emit('replaced');
         ticket = resume;
       } else {
+        if (!name || name.length > 30 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name))
+          return reply({ error: 'Enter a name up to 30 characters.' });
         if (code === null) {
           if (rooms.size >= 500) return reply({ error: 'Lobbies are full. Try again later.' });
-          lobby = { code: key(), players: new Map(), version: 0 };
-          lobby.timeout = setTimeout(() => close(lobby), 60 * 60 * 1000);
+          lobby = { code: key(), shortCode: newCode(), players: new Map(), version: 0,
+            pin: String(randomInt(10000000,100000000)), attempts: [] };
+          lobby.timeout = setTimeout(() => close(lobby), lifetime);
           rooms.set(lobby.code, lobby);
+          shortCodes.set(lobby.shortCode, lobby);
         }
         if (!lobby) return reply({ error: expired });
         if (lobby.players.size >= limit) return reply({ error: 'This lobby is full.' });
         if ([...lobby.players.values()].some(p => p.name.toLowerCase() === name.toLowerCase()))
           return reply({ error: 'That name is taken. Try adding an initial.' });
         ticket = key();
-        const player = { socket, name };
+        const player = { socket, name, ticket };
         lobby.players.set(ticket, player);
         lobby.host ??= player;
       }
       room = lobby;
+      if (room.host.socket === socket) room.timeout.refresh();
       reply({ ticket });
       broadcast(room);
     });
@@ -96,8 +140,7 @@ export function attachSanta(io) {
 
       const picks = draw(players.map(p => p.name));
       // Retire the link before sending. Only a participant's own socket gets their pick.
-      rooms.delete(room.code);
-      clearTimeout(room.timeout);
+      retire(room);
       room.players.clear();
       room.host = null;
       reply({ ok: true });
@@ -109,8 +152,10 @@ export function attachSanta(io) {
       if (!member()) return;
       const player = room.players.get(ticket);
       player.socket = null;
-      // Only a tab still holding the volatile ticket can recover from a network drop.
-      player.grace = setTimeout(() => remove(room, ticket), 60000);
+      // Don't let the ordinary one-hour expiry cut short the host's return window.
+      const host = room.host === player;
+      if (host) room.timeout.refresh();
+      player.grace = setTimeout(() => remove(room, ticket), host ? hostGrace : 60000);
       broadcast(room);
     });
   });
