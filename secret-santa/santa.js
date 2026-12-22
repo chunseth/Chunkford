@@ -27,7 +27,7 @@ function home() {
   stage.dataset.phase = 'home';
   stage.dataset.hit = 0;
   $('home').hidden = false;
-  $('playing').hidden = $('result').hidden = $('prize').hidden = true;
+  $('playing').hidden = $('exit').hidden = $('prize').hidden = true;
   $('recipient').textContent = '';
   pile.inert = true;
   pile.replaceChildren();
@@ -77,7 +77,7 @@ function pick(button) {
     if (!reduced.matches) button.animate([{rotate:'0deg'},{rotate:'-6deg'},{rotate:'5deg'},{rotate:'-3deg'},{rotate:'0deg'}],{duration:265});
     return;
   }
-  $('playing').hidden = true;
+  $('playing').hidden = $('exit').hidden = true;
   pile.inert = true;
   if (!reduced.matches) setTimeout(() => shatter(button),135);
   else button.hidden = true;
@@ -86,9 +86,9 @@ function pick(button) {
     $('recipient').classList.toggle('long',recipient.length > 11);
     $('recipient').textContent = recipient;
     recipient = null;
-    $('warning').textContent = preview ? 'Preview only · This is a sample name.' : 'Remember the name. You can’t reopen it.';
-    $('done').textContent = preview ? 'End preview' : 'Finish draw';
-    $('prize').hidden = $('result').hidden = false;
+    $('prize').querySelector('p').textContent = preview ? 'Preview · You’re gifting to' : 'You’re gifting to';
+    $('prize').hidden = false;
+    $('exit').hidden = !preview;
     $('recipient').focus({preventScroll:true});
     if (!reduced.matches) document.querySelectorAll('.stars svg').forEach((star,i) => {
       star.animate([{transform:'scale(.3)'},{transform:'scale(1.7)'},{transform:'scale(1)'}],{delay:60*i,duration:410});
@@ -97,12 +97,7 @@ function pick(button) {
 }
 $('practice').onclick = () => { chime(0); begin('Noelle',true); };
 $('exit').onclick = () => { home(); $('practice').focus(); };
-$('done').onclick = () => {
-  if (preview) return $('exit').click();
-  end('Draw complete','Your ornament is gone. Keep your recipient a secret until the exchange.');
-};
-$('guide').onclick = () => $('instructions').showModal();
-for (const b of document.querySelectorAll('#instructions button,#entry .close')) b.onclick = () => b.closest('dialog').close();
+entry.querySelector('.close').onclick = () => entry.close();
 
 function form() {
   $('entry-heading').textContent = $('enter').textContent = invite ? 'Join lobby' : 'Create lobby';

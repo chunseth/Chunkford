@@ -22,12 +22,12 @@ header>*{pointer-events:auto}
 .tools{gap:18px;font-size:.91rem}
 .tools button,.close{height:44px;min-width:44px;padding:0}
 #audio,.close{border:1px solid var(--line);border-radius:50%;background:#06222080}
-#guide:hover,.text:hover,.close:hover,#audio:hover{color:var(--gold)}
+.text:hover,.close:hover,#audio:hover{color:var(--gold)}
 #sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
 main{display:grid;place-items:center;min-height:100svh;padding:82px 0 36px;overflow:clip}
 #stage{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;min-width:0;--size:min(73svh,85vw,710px)}
 .title{z-index:1;position:relative}
-h1{font:700 clamp(3.4rem,min(11.7svh,12.8vw),6rem)/1.1 Bodoni,Georgia,serif;letter-spacing:-.04em;text-shadow:0 5px 24px #00251f}
+h1{font:700 clamp(3.4rem,min(11svh,9.3vw),6rem)/1.1 Bodoni,Georgia,serif;letter-spacing:-.04em;text-shadow:0 5px 24px #00251f}
 em{font-weight:650;color:var(--gold)}
 .stars{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--gold);margin-top:clamp(8px,1.8svh,20px)}
 .stars svg{width:16px;height:16px;filter:drop-shadow(0 0 7px #ffc24952)}
@@ -45,7 +45,7 @@ em{font-weight:650;color:var(--gold)}
 #glints{pointer-events:none;color:#fff3bb}
 #glints svg{position:absolute;filter:drop-shadow(0 0 6px #ffad2c);animation:twinkle 3s ease-in-out infinite}
 @keyframes twinkle{50%{opacity:.46;transform:scale(.6)}}
-.controls{display:grid;align-items:center;justify-items:center;min-height:115px;width:min(90vw,440px);z-index:1}
+.controls{display:grid;align-items:center;justify-items:center;min-height:115px;width:min(90vw,440px);z-index:1;align-content:center}
 .gold,.secondary{width:100%;border-radius:14px;min-height:56px;padding:12px 23px;font-size:1.06rem;font-weight:800}
 .gold{color:#3b240b;background:linear-gradient(176deg,#fff3c6 0%,#ffda86 48%,#edaf4c 100%);box-shadow:inset 0 2px 1px #fff9df,inset 0 -3px 1px #ba762c,0 6px 20px #021c18ad,0 0 32px #ffbe5314}
 .gold:hover:enabled{filter:brightness(1.09);transform:translateY(-2px)}
@@ -55,7 +55,7 @@ em{font-weight:650;color:var(--gold)}
 .secondary:hover{background:#ffda8e18}
 .text{font-weight:650;font-size:.94rem;color:#e1efe8;min-height:44px;margin-top:12px}
 .text svg{width:16px;height:16px}
-#home,#result{width:min(100%,310px)}
+#home{width:min(100%,310px)}
 #home .gold{min-height:62px;font-size:1.16rem}
 #hint{font-size:1.25rem;font-weight:750;letter-spacing:-.02em}
 #steps{display:flex;gap:14px;justify-content:center;margin:16px auto 0}
@@ -72,18 +72,13 @@ em{font-weight:650;color:var(--gold)}
 @keyframes flash{15%{transform:scale(1.75)}100%{opacity:0}}
 #prize{position:absolute;inset:0 -5%;display:flex;flex-direction:column;justify-content:center;align-items:center;animation:appear .7s cubic-bezier(.1,.8,.2,1)}
 @keyframes appear{from{opacity:0;transform:scale(.58);filter:blur(8px)}}
-.rarity{font-weight:800;text-transform:uppercase;letter-spacing:.34em;padding-left:.34em;color:var(--gold);text-shadow:0 1px 16px #fdae27a3;margin-bottom:24px}
 #recipient{font:700 clamp(2.25rem,min(9vw,9svh),5.5rem)/1.12 Bodoni,serif;overflow-wrap:anywhere;max-width:100%;margin-top:8px;text-shadow:0 3px 24px #003528}
-#warning{font-size:.9rem;color:var(--dim);margin:0 -8px 14px}
 .panel,dialog{color:var(--cream);width:min(92vw,440px);background:linear-gradient(140deg,#123e37,#072422);box-shadow:0 18px 60px #001713a6,inset 0 0 0 1px #f6de9452;border:0;border-radius:22px;padding:clamp(24px,5vw,36px);text-align:center}
 dialog::backdrop{background:#011012d9;backdrop-filter:blur(7px)}
 dialog[open]{animation:appear .26s ease-out}
 .close{position:absolute;right:12px;top:12px;border:none;background:transparent}
 h2{font:var(--title);letter-spacing:-.035em}
-.panel p,dialog p,ol{font-size:.95rem;color:var(--dim);margin:14px 0 22px;text-wrap:pretty}
-ol{text-align:left;padding-left:22px}
-li+li{margin-top:13px}
-li::marker{color:var(--gold);font-weight:800}
+.panel p,dialog p{font-size:.95rem;color:var(--dim);margin:14px 0 22px;text-wrap:pretty}
 label,h3{font-weight:750;font-size:.91rem;display:block;text-align:left}
 input{background:#031e1cc9;caret-color:var(--gold);border:1px solid #aacabc73;border-radius:10px;padding:12px 14px;font-size:1rem;width:100%;margin:7px 0 16px}
 input::placeholder{color:#a9bfb7}
@@ -102,10 +97,9 @@ ul li span{color:var(--gold);font-size:.8rem;white-space:nowrap}
   .brand{font-size:1.18rem}
   .brand img{width:23px}
   .tools{gap:10px}
-  #guide{font-size:.8rem;gap:6px}
-  #guide svg{width:18px}
-  h1{font-size:13.1vw}
-  #scene{margin:9svh 0 8svh}
+  h1{font-size:min(14vw,8svh);line-height:1}
+  h1 em{display:block}
+  #scene{margin:8svh 0 7svh}
   #pile .selected{width:60%!important}
   #prize{inset:-15% 2%}
   #home{width:min(76vw,310px)}
@@ -141,6 +135,5 @@ h1{word-spacing:.04em}
 @keyframes shine{to{transform:rotate(360deg)}}
 #recipient{font-size:clamp(2.5rem,min(10vw,9svh),5.5rem)}
 #recipient.long{font-size:clamp(1.55rem,min(7.4vw,6svh),3.6rem)}
-.rarity{font-size:clamp(1rem,2.3svh,1.32rem)}
-@media(max-height:690px){.rarity{margin-bottom:12px}}
-@media(max-width:370px){#guide span{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}.tools{gap:0}}
+#prize p{font-size:clamp(1rem,2.45svh,1.38rem);color:var(--gold)}
+@media(max-height:690px) and (max-width:650px){h1{font-size:min(12vw,7.4svh)}}

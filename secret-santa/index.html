@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#061d20">
   <meta name="referrer" content="no-referrer">
-  <title>Secret Santa · Chunkford</title>
+  <title>Secret Chunkfords · Chunkford</title>
   <meta name="description" content="Share one lobby link, draw an ornament, and crack it open to find out who you’re gifting to.">
   <link rel="icon" href="/assets/mark.svg">
   <link rel="stylesheet" href="/secret-santa/santa.css">
@@ -13,7 +13,6 @@
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12 12.4 12 13 12 14m0 3h.01"/></symbol>
     <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
     <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
@@ -28,14 +27,13 @@
   <header>
     <a href="/" class="brand"><img src="/assets/mark.svg" alt="">Chunkford</a>
     <div class="tools">
-      <button id="guide"><svg><use href="#help"/></svg><span>How it works</span></button>
       <button id="audio" aria-label="Sound" aria-pressed="true" title="Sound"><svg><use href="#speaker"/></svg></button>
     </div>
   </header>
   <main>
     <section id="stage" data-phase="home">
       <div class="title">
-        <h1 tabindex="-1">Secret <em>Santa</em></h1>
+        <h1 tabindex="-1">Secret <em>Chunkfords</em></h1>
         <div class="stars" aria-hidden="true"><svg><use href="#star"/></svg><svg><use href="#star"/></svg><svg><use href="#star"/></svg><svg><use href="#star"/></svg><svg><use href="#star"/></svg></div>
       </div>
       <div id="scene">
@@ -43,7 +41,6 @@
         <div id="pile"></div>
         <div id="glints" aria-hidden="true"></div>
         <div id="prize" hidden>
-          <p class="rarity">Legendary</p>
           <p>You’re gifting to</p><h2 id="recipient" tabindex="-1"></h2>
         </div>
       </div>
@@ -55,16 +52,12 @@
         <div id="playing" hidden>
           <p id="hint" role="status"></p>
           <div id="steps" hidden aria-hidden="true"><i></i><i></i><i></i></div>
-          <button class="text" id="exit" hidden>End preview</button>
         </div>
-        <div id="result" hidden>
-          <p id="warning">Remember the name. You can’t reopen it.</p>
-          <button class="gold" id="done">Finish draw</button>
-        </div>
+        <button class="text" id="exit" hidden>End preview</button>
       </div>
     </section>
     <section id="lobby" class="panel" hidden>
-      <h2 tabindex="-1">Santa’s lobby</h2>
+      <h2 tabindex="-1">Your lobby</h2>
       <p id="role"></p>
       <button id="copy" class="secondary"><svg><use href="#link"/></svg>Copy invite link</button>
       <input aria-label="Invite link" id="manual" readonly hidden>
@@ -75,7 +68,7 @@
       <button class="text" id="leave">Leave lobby</button>
     </section>
     <section id="ended" class="panel" hidden>
-      <h2 tabindex="-1"></h2><p></p><a class="text" href="/secret-santa/">Back to Secret Santa</a>
+      <h2 tabindex="-1"></h2><p></p><a class="text" href="/secret-santa/">Back to Secret Chunkfords</a>
     </section>
   </main>
   <dialog id="entry" aria-labelledby="entry-heading">
@@ -89,17 +82,6 @@
       <button class="gold" id="enter">Create lobby</button>
       <p class="fine">Keep this tab open. Refreshing loses your place.</p>
     </form>
-  </dialog>
-  <dialog id="instructions" aria-labelledby="guide-heading">
-    <button class="close" aria-label="Close"><svg><use href="#cross"/></svg></button>
-    <h2 id="guide-heading">How it works</h2>
-    <ol>
-      <li>Create a lobby and share the same private link with everyone. Each person joins with their own name.</li>
-      <li>Once everyone’s in, the host starts the draw. The link closes and everyone gets a different recipient. You can’t draw yourself.</li>
-      <li>Pick an ornament and tap it three times to see your recipient. Keep the name secret!</li>
-    </ol>
-    <p>Stay in this tab. You can only open your ornament once, and nothing is saved.</p>
-    <button class="gold">Got it</button>
   </dialog>
   <dialog id="confirm" aria-labelledby="confirm-heading">
     <h2 id="confirm-heading">Leave lobby?</h2>

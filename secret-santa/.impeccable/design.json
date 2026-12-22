@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T00:41:16.912Z",
+  "title": "Design System: Secret Chunkfords",
+  "extensions": {
+    "colorMeta": {
+      "cream": {
+        "role": "neutral",
+        "displayName": "Cream",
+        "canonical": "#fff8e7",
+        "tonalRamp": [
+          "#201c13",
+          "#3a3528",
+          "#595242",
+          "#776f5e",
+          "#98907e",
+          "#bbb29f",
+          "#e0d7c5",
+          "#fff8e7"
+        ]
+      },
+      "gold": {
+        "role": "primary",
+        "displayName": "Gold",
+        "canonical": "#ffda8e",
+        "tonalRamp": [
+          "#261b09",
+          "#48300a",
+          "#6c4912",
+          "#936622",
+          "#be8936",
+          "#e3af58",
+          "#ffda8e",
+          "#fff3d9"
+        ]
+      },
+      "dim": {
+        "role": "neutral",
+        "displayName": "Muted mint",
+        "canonical": "#bfd4cc",
+        "tonalRamp": [
+          "#121e1a",
+          "#253934",
+          "#3c554d",
+          "#577368",
+          "#749187",
+          "#96b2a8",
+          "#bfd4cc",
+          "#e9f6f1"
+        ]
+      },
+      "midnight": {
+        "role": "neutral",
+        "displayName": "Midnight evergreen",
+        "canonical": "#041619",
+        "tonalRamp": [
+          "#041619",
+          "#11363a",
+          "#265257",
+          "#426f73",
+          "#608d90",
+          "#83afb1",
+          "#add0d2",
+          "#e4f6f7"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Dark amber",
+        "canonical": "#3b240b",
+        "tonalRamp": [
+          "#251809",
+          "#3b240b",
+          "#65441f",
+          "#896336",
+          "#af8653",
+          "#d0a979",
+          "#eed3ad",
+          "#fff1df"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Secret Chunkfords title."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Lobby and dialog headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Instructions and controls."
+      }
+    },
+    "shadows": [
+      {
+        "name": "gold",
+        "value": "inset 0 2px 1px #fff9df,inset 0 -3px 1px #ba762c,0 6px 20px #021c18ad,0 0 32px #ffbe5314",
+        "purpose": "Raised primary action."
+      },
+      {
+        "name": "panel",
+        "value": "0 18px 60px #001713a6,inset 0 0 0 1px #f6de9452",
+        "purpose": "Lobby and dialogs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "select",
+        "value": ".48s cubic-bezier(.15,.8,.25,1)",
+        "purpose": "Center the chosen ornament."
+      },
+      {
+        "name": "shatter",
+        "value": "730ms cubic-bezier(.14,.7,.32,1)",
+        "purpose": "Scatter the glass."
+      },
+      {
+        "name": "reveal",
+        "value": ".7s cubic-bezier(.1,.8,.2,1)",
+        "purpose": "Bring the name into focus."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "max-width",
+        "value": "650px"
+      },
+      {
+        "name": "max-height",
+        "value": "690px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Create lobby",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Advance to the next step.",
+      "html": "<button class=\"ds-primary\"><svg aria-hidden=\"true\" width=\"21\" height=\"21\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\"><path d=\"M5 12h14M12 5v14\"/></svg>Create lobby</button>",
+      "css": ".ds-primary{display:inline-flex;justify-content:center;align-items:center;gap:10px;border:none;cursor:pointer;width:100%;border-radius:14px;padding:12px 23px;color:#3b240b;min-height:62px;font:800 1.16rem/1.55 Manrope,Arial,sans-serif;background:linear-gradient(176deg,#fff3c6,#ffda86 48%,#edaf4c);box-shadow:inset 0 2px 1px #fff9df,inset 0 -3px 1px #ba762c,0 6px 20px #021c18ad,0 0 32px #ffbe5314}.ds-primary:hover:enabled{filter:brightness(1.09);transform:translateY(-2px)}.ds-primary:active:enabled{transform:translateY(1px)}.ds-primary:focus-visible{outline:2px solid var(--gold,#ffda8e);outline-offset:5px}.ds-primary:disabled{opacity:.53;cursor:default}"
+    },
+    {
+      "name": "Copy invite link",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Share the lobby invitation.",
+      "html": "<button class=\"ds-secondary\"><svg aria-hidden=\"true\" width=\"21\" height=\"21\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"m9 14 6-6m-5 0 4-4a5 5 0 0 1 7 7l-4 4m-3 1-4 4a5 5 0 0 1-7-7l4-4\"/></svg>Copy invite link</button>",
+      "css": ".ds-secondary{display:inline-flex;justify-content:center;align-items:center;gap:10px;border:none;cursor:pointer;width:100%;border-radius:14px;padding:12px 23px;color:var(--gold,#ffda8e);min-height:48px;font:800 .96rem/1.55 Manrope,Arial,sans-serif;border:1px solid #ffda8e80;background:#ffda8e08}.ds-secondary:hover:enabled{background:#ffda8e18}.ds-secondary:active:enabled{background:#ffda8e18}.ds-secondary:focus-visible{outline:2px solid var(--gold,#ffda8e);outline-offset:5px}.ds-secondary:disabled{opacity:.53;cursor:default}"
+    },
+    {
+      "name": "Preview draw",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Try a sample reveal.",
+      "html": "<button class=\"ds-text\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1z\"/></svg>Preview draw</button>",
+      "css": ".ds-text{display:inline-flex;justify-content:center;align-items:center;gap:10px;border:none;cursor:pointer;color:#e1efe8;min-height:44px;background:none;font:650 .94rem/1.55 Manrope,Arial,sans-serif}.ds-text:hover:enabled{color:var(--gold,#ffda8e)}.ds-text:active:enabled{color:var(--gold,#ffda8e)}.ds-text:focus-visible{outline:2px solid var(--gold,#ffda8e);outline-offset:5px}.ds-text:disabled{opacity:.53;cursor:default}"
+    },
+    {
+      "name": "Name field",
+      "kind": "input",
+      "refersTo": "name-field",
+      "description": "Enter a name to join.",
+      "html": "<label class=\"ds-name\">Your name<input required maxlength=\"30\" placeholder=\"Enter your name\"></label>",
+      "css": ".ds-name{display:block;color:var(--cream,#fff8e7);font:750 .91rem/1.55 Manrope,Arial,sans-serif}.ds-name input{box-sizing:border-box;width:100%;background:#031e1cc9;color:inherit;caret-color:var(--gold,#ffda8e);border:1px solid #aacabc73;border-radius:10px;padding:12px 14px;margin:7px 0 16px;font:550 1rem/1.55 Manrope,Arial,sans-serif}.ds-name input::placeholder{color:#a9bfb7}.ds-name input:focus-visible{outline:2px solid var(--gold,#ffda8e);outline-offset:5px}"
+    },
+    {
+      "name": "Gold ornament",
+      "kind": "button",
+      "refersTo": "ornament",
+      "description": "Static preview of a selectable glass ornament.",
+      "html": "<button class=\"ds-orb\" aria-label=\"Gold ornament\"><svg width=\"80\" height=\"80\" viewBox=\"-50 -50 100 100\" fill=\"#fff3c6\"><path d=\"M0-40 6-12 18-18 12-6 40 0 12 6 18 18 6 12 0 40-6 12-18 18-12 6-40 0-12-6-18-18-6-12Z\"/></svg></button>",
+      "css": ".ds-orb{display:inline-flex;justify-content:center;align-items:center;gap:10px;border:none;cursor:pointer;position:relative;margin:30px 10px 10px;padding:0;width:120px;height:120px;border-radius:50%;background:radial-gradient(ellipse 16px 8px at 28% 18%,white,transparent),radial-gradient(circle 80px at 37% 32%,#fffbd0,#ffe882 18%,#f5a72a 56%,#b05809 83%,#5c2406 95%,#ffc75a);filter:drop-shadow(3px 9px 8px #03120f99)}.ds-orb::before,.ds-orb::after{content:\"\";position:absolute;top:-21px;width:10px;height:14px;border:2px solid #ffdf7d;border-radius:50%}.ds-orb::after{top:-8px;width:24px;height:12px;border:none;border-radius:2px;background:linear-gradient(90deg,#88430c,#fff6b0,#b35a0b,#ffd260)}.ds-orb:is(:hover,:focus-visible,:active){transform:translateY(-11%) scale(1.065);filter:drop-shadow(0 0 15px #ffd464a1)}.ds-orb:focus-visible{outline:2px solid var(--gold,#ffda8e);outline-offset:5px}"
+    },
+    {
+      "name": "Crack progress",
+      "kind": "custom",
+      "refersTo": "progress",
+      "description": "Two taps complete.",
+      "html": "<div class=\"ds-steps\" role=\"status\" aria-label=\"One more tap\"><i></i><i></i><i></i></div>",
+      "css": ".ds-steps{display:flex;justify-content:center;gap:14px;margin:16px auto}.ds-steps i{box-sizing:border-box;width:12px;height:12px;border:1px solid #ffdf94;transform:rotate(45deg)}.ds-steps i:not(:last-child){background:var(--gold,#ffda8e);box-shadow:0 0 14px #ffbc4a}"
+    },
+    {
+      "name": "Lobby panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Frame the roster and draw status.",
+      "html": "<section class=\"ds-panel\"><h2>Your lobby</h2><p>Waiting for the host…</p></section>",
+      "css": ".ds-panel{box-sizing:border-box;color:var(--cream,#fff8e7);width:min(92vw,440px);max-width:100%;background:linear-gradient(140deg,#123e37,#072422);box-shadow:0 18px 60px #001713a6,inset 0 0 0 1px #f6de9452;border-radius:22px;padding:clamp(24px,5vw,36px);text-align:center}.ds-panel h2{margin:0;font:620 2.3rem/1.18 Bodoni,Georgia,serif;letter-spacing:-.035em}.ds-panel p{font:550 .87rem/1.55 Manrope,Arial,sans-serif;color:var(--dim,#bfd4cc);margin:14px 0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Glass ornaments at midnight",
+    "overview": "Nine glass ornaments catch the light against a midnight evergreen sky. The selected ornament moves to the center, where three taps let progressively more light through the cracks.\n\nWhen the glass breaks, the light settles behind the recipient’s name. Keep that name readable through the last of the sparks.",
+    "keyCharacteristics": [
+      "Brass caps, curved reflections and gold filigree",
+      "A single centered scene with quiet controls",
+      "A brighter glow and higher chime on each tap"
+    ],
+    "rules": [],
+    "dos": [
+      "Do pair each crack with a visible progress cue and a spoken status update.",
+      "Do keep the full name visible when it wraps."
+    ],
+    "donts": [
+      "Don't use AI artwork or illustrated scenery.",
+      "Don't require sound or motion to follow the draw."
+    ]
+  }
+}
