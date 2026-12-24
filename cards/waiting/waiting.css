@@ -1,28 +1,55 @@
 /* Waiting games: solo games in a dialog. Uses the Card Room colors from app.css. */
 .cr dialog.waiting-dialog{width:min(560px,96vw);height:min(760px,calc(100dvh - 12px));display:none}
 .cr dialog.waiting-dialog[open]{display:block}
-.waiting-dialog .dialog-inner{overflow-wrap:normal;height:100%;grid-template-rows:auto auto 1fr;padding:clamp(10px,3vw,18px);gap:8px}
-.wg-bar{display:flex;align-items:center;gap:6px}
-.wg-bar h2{flex:1;font-size:1.25rem;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wg-bar .quiet{white-space:nowrap;min-height:40px;padding-inline:6px}
-.wg-close{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:#ffffff14;color:inherit;cursor:pointer;flex:none}
+.waiting-dialog .dialog-inner{overflow-wrap:normal;height:100%;grid-template-rows:auto auto minmax(0,1fr);padding:clamp(10px,3vw,18px);gap:8px}
+.wg-header{grid-row:1;display:grid;gap:8px}
+.wg-bar{display:flex;align-items:center;gap:8px}
+.wg-bar h2{flex:1;font-size:clamp(1.2rem,5vw,1.5rem);margin:0;min-width:0}
+.wg-title:focus{outline:none}
+.wg-bar .quiet{white-space:nowrap;min-height:44px;padding-inline:5px}
+.wg-close{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:#ffffff14;color:inherit;cursor:pointer;flex:none}
 .wg-close svg{width:20px;height:20px;stroke:currentColor;stroke-width:2.5;fill:none;stroke-linecap:round}
-.wg-rules{background:#0004;border-radius:12px;padding:8px 12px;font-size:.88rem}
+.wg-tools{display:flex;gap:6px}
+.wg-tools button,.ms-levels button{flex:1;min-width:0;min-height:44px;padding:4px;border:1px solid var(--edge);border-radius:9px;background:var(--bg-2);color:var(--soft);font-size:.8rem;font-weight:700}
+.wg-tools button:hover,.ms-levels button:hover{background:var(--panel)}
+.wg-tools .wg-leaderboard{color:var(--gold)}
+.wg-rules{grid-row:2;max-height:30dvh;overflow:auto;background:#0004;border-radius:12px;padding:8px 12px;font-size:.88rem}
 .wg-rules ol{margin:0;padding-left:1.2em;display:grid;gap:4px}
-.wg-body{container-type:inline-size;overflow:auto;min-height:0;display:grid;align-content:start;gap:10px}
-.wg-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
-.wg-tile{width:100%;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--edge,#ffffff22);background:#ffffff0d;color:inherit;font:inherit;cursor:pointer;min-height:64px}
+.wg-body,.wg-scores{grid-row:3;container-type:inline-size;overflow:auto;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:10px;padding:4px}
+.wg-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:8px}
+@container (min-width:480px){.wg-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.wg-tile{width:100%;height:100%;min-height:84px;display:grid;grid-template-columns:27px minmax(0,1fr);grid-template-rows:auto auto;gap:4px 8px;align-content:center;align-items:center;text-align:left;padding:10px;border-radius:12px;border:1px solid var(--edge);background:#ffffff0d;color:inherit;font:inherit;cursor:pointer}
 .wg-tile:hover{background:#ffffff1a}
-.wg-tile.locked{opacity:.7}
-.wg-icon{grid-row:span 2;font-size:1.7rem;line-height:1}
+.wg-tile.locked{background:#0002}
+.wg-tile.locked:hover{background:#ffffff0d}
+.wg-icon{display:grid;place-items:center;font-size:1.45rem;line-height:1}
 .wg-icon.big{font-size:3rem}
-.wg-name{font-weight:800}
-.wg-sub{font-size:.75rem;opacity:.8}
+.wg-picture-icon{width:1em;height:1em}
+.wg-name{font-size:.9rem;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+.wg-sub{grid-column:1/-1;font-size:.75rem;color:var(--soft);line-height:1.2}
+@container (max-width:305px){
+  .wg-tile{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,auto);justify-items:start;padding:8px}
+}
+.wg-menu-note,.wg-score-intro{color:var(--soft);font-size:.8rem}
 .wg-buy{display:grid;justify-items:center;text-align:center;gap:10px;padding:20px 8px}
 .wg-note{color:var(--pink,#ff6b8f);font-weight:700}
-.wg-game{display:grid;justify-items:center;gap:12px}
+.wg-game{display:grid;justify-items:center;gap:12px;min-width:0}
 .wg-status{margin:0;text-align:center;font-weight:600;min-height:1.4em;font-variant-numeric:tabular-nums}
+.wg-status:empty{display:none}
 .wg-status .quiet{margin-left:6px}
+.wg-score-note{text-align:center;color:var(--soft);font-size:.8rem}
+.wg-score-note button,.wg-score-message button{min-height:44px}
+.wg-score-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.wg-score-filters label{min-width:0;display:grid;gap:4px;color:var(--soft);font-size:.8rem;font-weight:700}
+.wg-score-filters select{width:100%;min-height:44px;padding:6px;border:1px solid var(--edge);border-radius:9px;background:var(--bg-2);color:var(--text);font:inherit;font-size:.9rem}
+.wg-score-message{display:grid;justify-items:center;gap:4px;margin:0;padding:20px 10px;text-align:center;color:var(--soft);background:var(--bg-2);border-radius:10px}
+.wg-standings{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+.wg-standings tr{border-bottom:1px solid var(--edge)}
+.wg-standings th,.wg-standings td{padding:10px 7px;text-align:left}
+.wg-standings thead{color:var(--soft);font-size:.78rem}
+.wg-standings th[scope=row]{width:100%;overflow-wrap:anywhere}
+.wg-standings :is(th,td):last-child{text-align:right;white-space:nowrap}
+.wg-standings tbody td:first-child{color:var(--gold);font-weight:700}
 .wg-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
 .wg-dice{display:flex;gap:8px;justify-content:center;min-height:54px;align-items:center}
 .wdie{--s:48px;width:var(--s);aspect-ratio:1;border-radius:10px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:calc(var(--s)*.14);gap:2px;background:#f4ecd8;box-shadow:inset 0 -4px 0 #0003,0 3px 8px #0005}
@@ -64,19 +91,34 @@
 .lo-cell.on{background:radial-gradient(circle,#fff6c2,#ffd23f 60%,#e0a400);box-shadow:0 0 18px #ffd23f99;border-color:#ffe98a}
 /* Code Breaker */
 .cb-board{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.cb-row{display:flex;align-items:center;gap:8px}
-.cb-peg{width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:inset 0 -3px 0 #0003;display:inline-block}
-.cb-peg.empty{background:#0004;box-shadow:inset 0 2px 4px #0006}
+.cb-row{display:flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:12px;padding:6px 10px}
+.cb-row.current{border-color:var(--edge);background:var(--bg-2)}
+.cb-peg{flex:none;width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:inset 0 -3px 0 #0003;display:inline-block}
+.cb-slot{border:2px solid #8175ae;background:var(--panel-2);box-shadow:none}
 .cb-fb{min-width:5ch;font-size:1rem;letter-spacing:2px;color:var(--gold,#ffd23f)}
 .cb-pick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .cb-color{width:44px;height:44px;border-radius:50%;border:3px solid #fff3;background:var(--c);cursor:pointer}
 .cb-secret{display:flex;gap:6px;align-items:center;font-weight:700}
 /* Minesweeper */
-.ms-grid{display:grid;grid-template-columns:repeat(var(--w),minmax(0,1fr));gap:2px;width:min(100%,380px);touch-action:manipulation}
-.ms-cell{aspect-ratio:1;min-width:0;border:0;border-radius:4px;background:linear-gradient(#5a7d9a,#486a86);color:#fff;font:900 clamp(.8rem,4vw,1.1rem) var(--mono,monospace);cursor:pointer;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.ms-cell.open{background:#e9e4d6;color:#333;cursor:default}
-.ms-cell.boom{background:#ff5d5d}
-.ms-cell.n1{color:#1f6fd1}.ms-cell.n2{color:#2f8a3a}.ms-cell.n3{color:#d0283a}.ms-cell.n4{color:#5a2ea6}.ms-cell.n5{color:#8a3b12}.ms-cell.n6{color:#0e8a8a}
+.wg-minesweeper .wg-game,.ms-panel{grid-template-columns:minmax(0,1fr)}
+.ms-panel{width:100%;display:grid;gap:8px;min-width:0}
+.ms-levels{display:flex;gap:5px}
+.ms-levels button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:var(--panel)}
+.ms-hint{margin:0;text-align:center;color:var(--soft);font-size:.8rem}
+.ms-hud{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;padding:8px;border-radius:8px;background:var(--bg-2);font-size:.75rem;color:var(--soft);font-variant-numeric:tabular-nums}
+.ms-hud span:last-child{text-align:right}
+.ms-hud b{font:700 .95rem var(--mono);color:var(--text)}
+.ms-scroll{max-width:100%;width:max-content;min-width:0;max-height:min(49dvh,430px);margin-inline:auto;overflow:auto;overscroll-behavior:contain;border:3px solid var(--edge-2);border-radius:6px;background:var(--edge-2);scrollbar-color:var(--muted) var(--bg-2);touch-action:manipulation}
+.ms-grid{--ms-size:36px;display:grid;grid-template-columns:repeat(var(--w),var(--ms-size));grid-auto-rows:var(--ms-size);gap:1px;width:max-content}
+.ms-grid.easy{--ms-size:min(41px,calc((100cqw - 15px)/9))}
+.ms-cell{--ms-cell-bg:#b6b2cb;display:grid;place-items:center;aspect-ratio:1;border:2px solid;border-color:#e9e6f4 #746e8d #746e8d #e9e6f4;border-radius:0;background:var(--ms-cell-bg);color:#1d1a2a;font:900 1rem/1 var(--mono);padding:0;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ms-cell svg{width:62%;height:62%}
+.ms-cell.open{--ms-cell-bg:#eeedf4;border-color:transparent;cursor:default}
+.ms-cell[data-state=flagged],.ms-cell[data-state=incorrect]{color:#9f233f}
+.ms-cell[data-state=incorrect]{--ms-cell-bg:#ffd0db;text-decoration:line-through}
+.ms-cell[data-state=detonated]{--ms-cell-bg:#ff8c8c}
+.ms-cell[data-state=n1]{color:#1854a3}.ms-cell[data-state=n2]{color:#23662e}.ms-cell[data-state=n3]{color:#a52736}.ms-cell[data-state=n4]{color:#552b94}.ms-cell[data-state=n5]{color:#8a3b12}.ms-cell[data-state=n6]{color:#126571}.ms-cell[data-state=n7]{color:#1d1a2a}.ms-cell[data-state=n8]{color:#49465c}
+.cr .ms-cell:focus-visible{outline-color:#2b1860;outline-offset:-4px}
 /* Picture puzzles */
 .ng{display:grid;grid-template-columns:auto repeat(var(--n),minmax(0,52px));gap:3px;align-items:end}
 .ng-col{display:grid;justify-items:center;font:700 .85rem var(--mono,monospace);gap:1px;padding-bottom:4px}
@@ -95,7 +137,6 @@
 .sd-pad{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:min(100%,380px)}
 .sd-pad .button{padding-inline:0;min-width:0}
 @media(max-width:480px){
-  .wg-bar .wg-help{display:none}
   .wdie{--s:42px}
   .sd-pad{grid-template-columns:repeat(6,1fr)}.sd-pad [data-n="0"]{grid-column:span 6}
 }

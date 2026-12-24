@@ -16,6 +16,7 @@ export const SUGGESTED = 'Your words';
 const ROUNDS = [1, 2, 3];
 const MAX_CUSTOM = 200;
 const RECENT = 30;
+const VOTE_REVIEW = 15000;
 // How long each voter's vote stays alone on screen, and how long the result shows after the last.
 const VOTE_STEP = 1300;
 const VOTE_RESULT = 4000;
@@ -85,9 +86,11 @@ const allClues = state => state.clues.flat().map(c => c.toLowerCase());
 const inPlay = (state, seat) => !state.out.includes(seat);
 const active = (state, from) => seatsFrom(state, from).filter(seat => inPlay(state, seat));
 const left = state => state.imposters.filter(seat => !state.caught.includes(seat));
+const waitingVoters = state => active(state, state.start).filter(seat => state.votes[seat] === null);
+const votingOpen = state => state.phase === 'vote' && (!state.pause || state.pause.voteReview);
 
 function nextVoter(state) {
-  const waiting = active(state, state.start).filter(seat => state.votes[seat] === null);
+  const waiting = waitingVoters(state);
   // Bots vote first, so the table only ever waits on people.
   return waiting.find(seat => state.bots[seat]) ?? waiting[0] ?? null;
 }
@@ -117,6 +120,7 @@ function afterVote(state) {
   state.clueRound = 1;
   state.rounds = 1;
   state.votes = Array(state.n).fill(null);
+  state.order = null;
   state.accused = null;
   state.shown = 0;
   // The next round opens with the next player still in after the last opener.
@@ -197,19 +201,18 @@ export default {
   },
 
   legalActions(state, seat) {
-    if (state.over || state.pause) return [];
+    if (state.over || (state.pause && !state.pause.voteReview)) return [];
     // A caught imposter is out but still gets their guess.
     if (state.phase === 'guess') return seat === state.turn ? [{ type: 'guess' }] : [];
     if (!inPlay(state, seat)) return [];
     if (state.phase === 'clue') return state.turn === seat ? [{ type: 'clue' }] : [];
-    if (state.phase === 'vote') return state.votes[seat] === null ? active(state, 0).filter(t => t !== seat).map(target => ({ type: 'vote', target })) : [];
-    if (state.phase === 'guess') return seat === state.turn ? [{ type: 'guess' }] : [];
+    if (votingOpen(state)) return active(state, 0).filter(t => t !== seat).map(target => ({ type: 'vote', target }));
     return [];
   },
 
   apply(state, seat, action) {
     if (state.over) throw new Error('This game is over.');
-    if (state.pause) throw new Error('Hang on a moment.');
+    if (state.pause && !state.pause.voteReview) throw new Error('Hang on a moment.');
     if (state.phase === 'clue') {
       if (state.turn !== seat) throw new Error("It isn't your turn.");
       if (action.type !== 'clue') throw new Error('Give a one-word clue.');
@@ -228,21 +231,15 @@ export default {
       }
       return;
     }
-    if (state.phase === 'vote') {
+    if (votingOpen(state)) {
       if (action.type !== 'vote') throw new Error('Vote for who you think the imposter is.');
       if (!inPlay(state, seat)) throw new Error('You’re out this game, so you don’t vote.');
-      if (state.votes[seat] !== null) throw new Error('You already voted.');
       const target = action.target;
       if (!Number.isInteger(target) || target < 0 || target >= state.n || target === seat || !inPlay(state, target)) throw new Error('Vote for another player who’s still in.');
       state.votes[seat] = target;
       state.turn = nextVoter(state);
-      if (state.turn !== null) return;
-      // Everyone has voted: show the votes one voter at a time, then who's out.
-      state.accused = voteOut(state);
-      state.reveal = 'votes';
-      state.shown = 0;
-      state.order = active(state, state.start);
-      state.pause = { ms: 700 };
+      // Once all votes are in, keep them private and editable for one last look at the clues.
+      if (state.turn === null) state.pause ||= { ms: VOTE_REVIEW, voteReview: true };
       return;
     }
     if (state.phase === 'guess') {
@@ -261,11 +258,23 @@ export default {
   },
 
   advance(state) {
+    const reviewed = state.pause?.voteReview;
     state.pause = null;
-    if (state.reveal === 'votes' && state.shown < state.order.length) {
-      state.shown += 1;
-      if (state.shown < state.order.length) { state.pause = { ms: VOTE_STEP }; return; }
-      // The last vote is shown: whoever was voted out is out, and everyone sees the result.
+    if (reviewed) {
+      state.accused = voteOut(state);
+      state.reveal = 'votes';
+      state.shown = 0;
+      state.order = active(state, state.start);
+      state.pause = { ms: 700 };
+      return;
+    }
+    if (state.reveal === 'votes') {
+      if (state.shown < state.order.length) {
+        state.shown += 1;
+        state.pause = { ms: VOTE_STEP };
+        return;
+      }
+      // The last vote gets the same time on its own before the result is shown.
       const out = state.accused;
       state.history.push({ round: state.voteRound, out, imposter: out !== null && isImposter(state, out), votes: state.votes.slice() });
       if (out !== null) {
@@ -284,6 +293,11 @@ export default {
     }
     if (state.reveal === 'result' || state.reveal === 'guessed') { afterVote(state); return; }
     finish(state);
+  },
+
+  botSeats(state) {
+    // Voting is simultaneous. A connected voter may take their time while a bot covers an away seat.
+    return state.phase === 'vote' ? waitingVoters(state) : [state.turn];
   },
 
   botAction(state, seat) {
@@ -346,10 +360,12 @@ export default {
       youAreOut: playing && !inPlay(state, seat),
       voted: state.votes.map(v => v !== null),
       myVote: playing ? state.votes[seat] : null,
-      canVote: playing && inPlay(state, seat) && state.phase === 'vote' && state.votes[seat] === null && !state.pause,
+      canVote: playing && inPlay(state, seat) && votingOpen(state),
+      reviewingVotes: Boolean(state.pause?.voteReview),
       canGuess: playing && state.phase === 'guess' && seat === state.turn,
       // This round's votes, each once it's been shown (null until then), and the voter shown last.
       votes: state.reveal === 'votes' || tallied || (shown && state.order) ? state.votes.map((t, s) => (visible.includes(s) ? t : null)) : null,
+      revealedVoters: visible,
       lastVoter: state.reveal === 'votes' && state.shown ? state.order[state.shown - 1] : null,
       accused: tallied || shown ? state.accused : null,
       tallied,
