@@ -36,9 +36,9 @@ function guessers(state, t) { return state.teams[t].filter(seat => seat !== stat
 
 // Whose turn it is while a team guesses: the first person on the team who isn't the clue giver, else the first guesser.
 // Any guesser on the team can tap a word; this seat is the one a bot plays for if nobody acts.
-function leadGuesser(state, t) {
+function leadGuesser(state, t, connected = seat => state.people.includes(seat)) {
   const list = guessers(state, t);
-  return list.find(seat => state.people.includes(seat)) ?? list[0];
+  return list.find(connected) ?? list.find(seat => state.people.includes(seat)) ?? list[0];
 }
 
 function startTurn(state, t) {
@@ -180,6 +180,10 @@ export default {
     if (state.guessed > 0 && (state.guessed >= state.clue.count || !fits.length)) return { type: 'pass' };
     const pool = fits.length ? fits : open;
     return { type: 'guess', index: pool[randomInt(pool.length)] };
+  },
+
+  syncTurn(state, connected) {
+    if (!state.over && state.phase === 'guess') state.turn = leadGuesser(state, state.turnTeam, connected);
   },
 
   view(state, seat) {

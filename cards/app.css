@@ -479,6 +479,7 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 .xp-line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:4px;align-items:center}
 .xp-line b{grid-column:1/-1;font-size:2rem;font-weight:900;color:var(--teal);text-shadow:0 0 20px #2fe3c366}
 .xp-line span{font:700 .76rem/1.2 var(--font);color:var(--soft);padding:4px;border-radius:6px;background:var(--bg)}
+.xp-line>span:only-of-type{grid-column:1/-1;justify-self:center}
 .level-up{font-weight:900;color:var(--gold);padding:8px 16px;border-radius:12px;background:#ffd23f1f;border:1px solid #ffd23f66}
 .new-badge{width:100%;padding:12px;border-radius:14px;background:linear-gradient(135deg,#ffd23f26,#ff7a451a);border:1px solid #ffd23f80;font-size:.9rem;color:var(--soft)}
 .new-badge b{display:block;color:var(--gold)}
@@ -560,6 +561,7 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
   #result-dialog{width:min(95vw,620px)}
   #result-dialog .dialog-inner{grid-template-columns:1fr 1fr;align-items:center}
   #result-dialog :is(h2,#result-summary,.cr-actions){grid-column:1/-1}
+  #result-dialog:has(.result-badges:empty) .result-xp{grid-column:1/-1}
 }
 
 /* Chunk cards: flat colour, inset frame, big centre symbol. */
@@ -604,7 +606,8 @@ button.pile:not(:disabled):hover .card{transform:translateY(-6px)}
 .seat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
 .seat-row #seat-note:empty{display:block}
 .seat-row .quiet{white-space:nowrap}
-.rules-body{display:grid;gap:10px;max-width:56ch;font-size:.92rem;line-height:1.45}
+#rules-dialog .dialog-inner{box-sizing:border-box;max-height:calc(100dvh - 14px - env(safe-area-inset-top) - env(safe-area-inset-bottom));grid-template-rows:auto minmax(0,1fr) auto}
+.rules-body{display:grid;align-content:start;gap:10px;max-width:56ch;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-inline-end:4px;font-size:.92rem;line-height:1.45}
 .rules-goal{margin:0}
 .rules-steps{margin:0;padding-left:1.3em;display:grid;gap:7px}
 .rules-steps li::marker{color:var(--gold);font-weight:900}
@@ -857,6 +860,17 @@ dialog#pack-dialog.flash .dialog-inner::after{content:"";position:absolute;inset
 .bet-note{font-size:.8rem;color:var(--soft);margin:0}
 
 /* Dutch: a 2×2 grid of face-down cards for each player */
+.felt:has(.dutch-piles){grid-template-rows:max-content minmax(min-content,1fr) auto auto auto;overflow-y:auto;overscroll-behavior:contain}
+.dutch-piles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;width:min(100%,340px);gap:clamp(6px,3vw,18px);padding-block:4px}
+.dutch-piles .pile{min-width:0;grid-template-columns:minmax(0,1fr);gap:5px;text-align:center}
+.dutch-piles .pile>span:last-child{overflow-wrap:anywhere}
+.dutch-points{white-space:nowrap}
+.dutch-draw-caption{max-width:100%}
+.dutch-drawer{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:nowrap}
+.dutch-piles .card{--w:clamp(40px,10dvh,74px)}
+.dutch-piles .card.back b{white-space:nowrap;padding-inline:4px}
+.dutch-held .card:not(.empty-pile){box-shadow:0 0 0 2px var(--teal),0 5px 12px #0006}
+#dutch-count{color:var(--gold);font-variant-numeric:tabular-nums}
 .dutch-grid{display:grid;grid-template-columns:repeat(2,auto);gap:8px 10px;margin-inline:auto}
 .dutch-grid .card{--w:clamp(40px,10.5dvh,74px)}
 .dutch-slot{display:inline-grid;padding:0;border:0;background:none;border-radius:10px;color:inherit;transition:transform .14s cubic-bezier(.2,1.4,.4,1)}
@@ -871,7 +885,7 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 .dutch-mini .card.small .pip{font-size:10px}
 .dutch-mini button.dutch-slot .card{box-shadow:0 0 0 2px var(--gold)}
 .dutch-tag{display:block;min-height:1.2em;color:var(--gold)}
-/* Other players' seats in Dutch are all one size, whatever their names, wherever they sit around the table. */
+/* Keep the opponent strip shallow and let it scroll sideways on a full phone table. */
 #table #opponents .seat:has(.dutch-mini){width:92px;min-width:0;max-width:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;justify-items:center;row-gap:2px;padding:6px 4px 4px;border-radius:16px;text-align:center}
 #table #opponents .seat:has(.dutch-mini) .avatar{grid-row:auto;width:28px;height:28px;font-size:1rem}
 #table #opponents .seat:has(.dutch-mini) .seat-name{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.74rem}
@@ -879,6 +893,26 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 #table #opponents .seat:has(.dutch-mini) .seat-info{display:grid;justify-items:center;font-size:.66rem;line-height:1.2}
 #table #opponents .seat:has(.dutch-mini) .dutch-mini{margin:2px 0 0}
 @media(max-width:680px){#table #opponents .seat:has(.dutch-mini){width:72px}}
+@media(max-height:620px){
+  .felt:has(.dutch-piles) .opponents{padding-top:12px}
+  .felt:has(.dutch-piles) .hand{padding:6px 4px 4px}
+  .dutch-piles .card,.dutch-grid .card{--w:clamp(40px,9dvh,56px)}
+  .dutch-piles .pile{font-size:.72rem;line-height:1.25}
+  .dutch-drawer{display:block}
+  .dutch-grid{column-gap:6px}
+  .dutch-mini .card.small{--w:18px}
+  #table #opponents .seat:has(.dutch-mini){width:100px;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:1px 5px}
+  #table #opponents .seat:has(.dutch-mini) .avatar{grid-column:1;grid-row:1;width:22px;height:22px;font-size:.85rem}
+  #table #opponents .seat:has(.dutch-mini) .seat-name{grid-column:1;grid-row:2}
+  #table #opponents .seat:has(.dutch-mini) .seat-info{grid-column:2;grid-row:1/span 2}
+  .dutch-tag:empty{display:none}
+}
+@media(max-height:620px) and (orientation:portrait){
+  .felt:has(.dutch-piles){grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:max-content minmax(min-content,1fr) auto auto;grid-template-areas:"opponents opponents" "center hand" "prompt prompt" "actions actions"}
+}
+@media(max-height:420px) and (min-width:450px){
+  .felt:has(.dutch-piles){grid-template-rows:max-content minmax(min-content,1fr) auto}
+}
 /* The end: the board being shown glows while its cards turn over. */
 .seat.dutch-revealing,.dutch-grid.dutch-revealing{border-color:var(--gold);box-shadow:0 0 0 3px #ffd23f55,0 0 26px #ffd23f66}
 .dutch-grid.dutch-revealing{border:2px solid var(--gold);border-radius:14px;padding:6px}
@@ -890,7 +924,6 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 @keyframes dutch-flip{0%{scale:1 1}50%{scale:0 1}100%{scale:1 1}}
 @keyframes dutch-back{0%{opacity:1}50%{opacity:0}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.card.dutch-flip,.card.dutch-flip::after{animation:none}.card.dutch-flip::after{display:none}}
-.dutch-held{opacity:.95}
 .card.empty-pile{background:#0003;border:2px dashed #ffffff40;box-shadow:none}
 .dutch-call{background:var(--gold);color:#241b00}
 
@@ -911,15 +944,16 @@ button.dutch-slot:hover{transform:translateY(-4px)}
 @media(prefers-reduced-motion:reduce){.die.dv.throw{animation:none}}
 
 /* ---------- Chunkergories ---------- */
-.ck{width:min(100%,680px);height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:10px;padding:2px 4px 8px;scrollbar-width:thin}
-.ck-head{display:flex;align-items:center;gap:12px;justify-content:center;position:sticky;top:0;z-index:1;padding:4px 0;background:linear-gradient(#174f43,#174f43e6 70%,transparent)}
+.ck{width:min(100%,680px);height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px}
+.ck-head{display:flex;align-items:center;gap:12px;justify-content:center;padding:4px 0}
+.ck-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:10px;padding:2px 4px 8px;scrollbar-width:thin}
 .ck-letter{display:grid;place-items:center;width:58px;aspect-ratio:1;border-radius:14px;background:#fffaf0;color:#24222e;font:900 2.3rem var(--font);box-shadow:0 4px 0 #0004,0 0 0 3px var(--gold)}
 .ck-round{font:700 .78rem var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--gold)}
 .ck-clock{min-width:4.2ch;padding:4px 10px;border-radius:10px;background:#0b0918cc;font:800 1.35rem var(--mono);text-align:center}
 .ck-clock.low{color:var(--pink);animation:glow-text .6s ease-in-out infinite alternate}
 @keyframes glow-text{to{color:#fff}}
 @media(prefers-reduced-motion:reduce){.ck-clock.low{animation:none}}
-.ck-sheet{list-style:none;counter-reset:ck;display:grid;gap:6px;margin:0;padding:0}
+.ck-sheet{list-style:none;counter-reset:ck;gap:6px;margin:0}
 .ck-sheet li{counter-increment:ck}
 .ck-sheet label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:10px;padding:5px 6px 5px 10px;border-radius:12px;background:#0a1f1ccc;border:1px solid #ffffff1c}
 .ck-sheet label>span{font-weight:700;font-size:.88rem;line-height:1.2}

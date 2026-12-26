@@ -43,3 +43,9 @@ export const chipsBuy = (name, kind, id) => rpc('card_chips_buy', { p_name: name
 
 // A badge's chips, paid once per account. Returns { paid, chips }.
 export const chipsBadge = (name, id) => rpc('card_chips_badge', { p_name: name, p_badge: id });
+
+export const fetchSoloLeaderboard = (game, board) => rpc('card_solo_leaderboard', { p_game: game, p_board: board });
+
+export const submitSoloScore = (name, game, board, score) => rpc('card_solo_submit', {
+  p_name: name, p_game: game, p_board: board, p_score: score
+}, { keepalive: true });

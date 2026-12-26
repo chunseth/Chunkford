@@ -37,6 +37,13 @@ import { io } from 'socket.io-client';
     if (st.voteRounds !== 2) throw new Error('two imposters, two votes');
     clueAll(st);
     voteAll(st, a);
+    const review = st.pause;
+    const voter = st.order0.find(s => s !== a && s !== b);
+    if (!game.view(st, voter).reviewingVotes || !game.view(st, voter).canVote || review.ms !== 15000) throw new Error('last call to review votes');
+    game.apply(st, voter, { type: 'vote', target: b });
+    if (st.pause !== review || game.view(st, voter).myVote !== b || game.view(st, a).votes !== null) throw new Error('changing a vote stays private and does not restart the review');
+    game.apply(st, voter, { type: 'vote', target: a });
+    game.advance(st);
     if (game.view(st, 0).votes.some(v => v !== null) || game.view(st, 0).accused !== null) throw new Error('votes shown before the reveal');
     const seenOrder = [];
     while (st.reveal === 'votes') {
@@ -44,10 +51,10 @@ import { io } from 'socket.io-client';
       const v = game.view(st, 0);
       if (st.reveal === 'votes') {
         seenOrder.push(v.lastVoter);
-        if (v.votes.filter(x => x !== null).length !== seenOrder.length) throw new Error('one vote at a time');
+        if (v.votes.filter(x => x !== null).length !== seenOrder.length || v.revealedVoters.join() !== seenOrder.join()) throw new Error('one vote at a time');
       }
     }
-    if (seenOrder.length !== 7 || seenOrder[0] !== st.start) throw new Error(`reveal order ${seenOrder}`);
+    if (seenOrder.length !== 8 || seenOrder[0] !== st.start) throw new Error(`reveal order ${seenOrder}`);
     if (game.view(st, 0).accused !== a || !st.out.includes(a)) throw new Error('imposter a voted out');
     game.advance(st);
     if (st.phase !== 'guess' || st.turn !== a) throw new Error('caught imposter guesses');
@@ -192,7 +199,14 @@ async function playRound({ decoy, voteFor }) {
   if (!people.every(p => view(p).canVote) || view(alice).turn !== null) throw new Error('everyone votes at once');
   await refuse(call(alice.s, 'game:act', { action: { type: 'vote', target: seatOf(alice) } }), /another player/);
   for (const p of people) await call(p.s, 'game:act', { action: { type: 'vote', target: voteFor(p, imp) } });
-  await refuse(call(bob.s, 'game:act', { action: { type: 'vote', target: seatOf(imp) } }), /moment|voted/);
+  await until(() => view(alice).reviewingVotes, 'vote review');
+  const original = voteFor(alice, imp);
+  const different = people.find(p => p !== alice && seatOf(p) !== original);
+  await call(alice.s, 'game:act', { action: { type: 'vote', target: seatOf(different) } });
+  if (view(alice).myVote !== seatOf(different) || view(bob).votes !== null) throw new Error('last-call votes should still be private');
+  await call(alice.s, 'game:act', { action: { type: 'vote', target: original } });
+  await until(() => view(alice).reveal === 'votes', 'votes locked');
+  await refuse(call(bob.s, 'game:act', { action: { type: 'vote', target: seatOf(imp) } }), /moment/);
   return { imp, secret };
 }
 
@@ -234,7 +248,7 @@ await refuse(call(alice.s, 'imposter:suggest', { word: 'mid game' }), /round end
 for (let i = 0; i < 400 && alice.room.playing; i++) {
   const v = view(alice);
   if (v.turn === seatOf(alice) && v.phase === 'clue') await call(alice.s, 'game:act', { action: { type: 'clue', word: `word${v.clues[seatOf(alice)].length}` } });
-  else if (v.canVote) await call(alice.s, 'game:act', { action: { type: 'vote', target: (seatOf(alice) + 1) % 3 } });
+  else if (v.canVote && v.myVote === null) await call(alice.s, 'game:act', { action: { type: 'vote', target: (seatOf(alice) + 1) % 3 } });
   else if (v.canGuess) await call(alice.s, 'game:act', { action: { type: 'guess', word: 'pizza' } });
   await wait(25);
 }

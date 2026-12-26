@@ -35,26 +35,40 @@ io.on('connection', socket => {
     }
   });
 
+  const enter = found => {
+    if (room && room !== found) {
+      room.leave(id, socket.id);
+      socket.leave(room.code);
+    }
+    room = found;
+    return { code: room.code };
+  };
+  const find = code => {
+    const found = findRoom(code);
+    if (!found) throw Object.assign(new Error('That table is no longer open. Join another table or start a new one.'), { code: 'room-gone' });
+    return found;
+  };
   handle('room:create', ({ profile }) => {
     const created = new Room(io, { id });
     created.join(socket, id, profile);
-    if (room) room.leave(id);
-    room = created;
-    return { code: room.code };
+    return enter(created);
   });
   handle('room:join', ({ code, profile }) => {
-    const found = findRoom(code);
-    if (!found) throw new Error('No table with that code. Check the letters and try again.');
+    const found = find(code);
     found.join(socket, id, profile);
-    if (room && room !== found) room.leave(id);
-    room = found;
-    return { code: room.code };
+    return enter(found);
+  });
+  handle('room:resume', ({ code }) => {
+    const found = find(code);
+    if (!found.members.has(id)) throw Object.assign(new Error('Your seat is no longer saved at that table. Join again with the table code.'), { code: 'session-gone' });
+    found.join(socket, id);
+    return enter(found);
   });
   const inRoom = fn => payload => {
-    if (!room) throw new Error('Join a table first.');
+    if (!room || room.members.get(id)?.socketId !== socket.id) throw new Error('Join a table first.');
     return fn(payload);
   };
-  handle('room:leave', inRoom(() => { room.leave(id); socket.leave(room.code); room = null; }));
+  handle('room:leave', inRoom(() => { room.leave(id, socket.id); socket.leave(room.code); room = null; }));
   handle('room:game', inRoom(({ gameId, options }) => room.setGame(id, gameId, options)));
   handle('room:bot', inRoom(() => room.addBot(id)));
   handle('room:remove', inRoom(({ target }) => room.removePlayer(id, target)));
@@ -63,14 +77,14 @@ io.on('connection', socket => {
   handle('room:follow', inRoom(({ target }) => room.follow(id, target)));
   handle('room:sit-out', inRoom(({ on }) => room.sitOut(id, on)));
   handle('host:request', inRoom(() => room.requestHost(id)));
-  handle('host:answer', inRoom(({ accept }) => room.answerHost(id, accept)));
+  handle('host:answer', inRoom(({ accept, target }) => room.answerHost(id, accept, target)));
   handle('room:table', inRoom(({ table }) => room.watchTable(id, table)));
   handle('bet:place', inRoom(({ target, stake }) => room.bet(id, target, stake)));
   handle('game:act', inRoom(({ action }) => room.act(id, action)));
   handle('emote', inRoom(({ emoji }) => room.emote(id, emoji)));
   handle('tip', inRoom(payload => room.tip(id, payload || {})));
   handle('imposter:suggest', inRoom(({ word }) => room.suggestWord(id, word)));
-  socket.on('disconnect', () => room?.disconnect(id));
+  socket.on('disconnect', () => room?.disconnect(id, socket.id));
 });
 
 http.listen(port, () => console.log(`Card room server on :${port}`));

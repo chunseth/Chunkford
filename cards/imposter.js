@@ -106,7 +106,7 @@ function bindTable() {
   });
   $('#opponents').addEventListener('click', event => {
     const button = event.target.closest('[data-imp-vote]');
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || button.getAttribute('aria-pressed') === 'true') return;
     const all = $('#opponents').querySelectorAll('[data-imp-vote]');
     all.forEach(b => { b.disabled = true; });
     app.act({ type: 'vote', target: Number(button.dataset.impVote) }).finally(() => all.forEach(b => { b.disabled = false; }));
@@ -117,7 +117,7 @@ function bindTable() {
 const listOf = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 // What this round's vote did, and what it means for the rest of the game.
-function outcome(v, who, Who) {
+function outcome(v, Who) {
   const many = v.imposterCount > 1;
   const leftCount = v.imposterCount - v.caught.length;
   const roundsLeft = v.voteRounds - v.voteRound;
@@ -129,34 +129,43 @@ function outcome(v, who, Who) {
   return `${Who(v.accused)} ${you ? 'are' : 'is'} out, but ${you ? 'you’re' : 'they’re'} not ${many ? 'an' : 'the'} imposter.${many ? tail : ''}`;
 }
 
+let lastReveal = '';
 export function renderTable(v, myTurn, watching) {
   const room = app.room();
   const me = room.game.seat;
   const who = seat => (seat === me ? 'you' : esc(room.seats[seat]?.name || 'someone'));
   const Who = seat => (seat === me ? 'You' : esc(room.seats[seat]?.name || 'Someone'));
-  const voteCount = seat => (v.votes ? v.votes.filter(t => t === seat).length : 0);
   const many = v.imposterCount > 1;
+  const reveal = `${room.code}:${room.game.gameNo}:${v.voteRound}:${v.lastVoter}`;
+  const newVote = v.lastVoter != null && lastReveal !== reveal;
+  lastReveal = reveal;
 
   // Everyone at the table, you included, in a grid that wraps so nobody is off screen.
   // While you vote, the seats are the buttons.
   $('#table .felt').classList.remove('ring');
-  $('#opponents').classList.remove('ring');
-  $('#opponents').innerHTML = room.seats.map((p, seat) => {
+  const opponents = $('#opponents');
+  const focusedVote = opponents.contains(document.activeElement) ? document.activeElement.dataset.impVote : undefined;
+  opponents.classList.remove('ring');
+  opponents.innerHTML = room.seats.map((p, seat) => {
     const clues = v.clues[seat];
     const bits = [];
     if (v.imposters.includes(seat)) bits.push('<b class="imp-tag">imposter</b>');
     else if (v.out.includes(seat)) bits.push('<b class="imp-tag">out</b>');
-    if (v.votes && v.votes[seat] !== null) bits.push(`voted <b>${who(v.votes[seat])}</b>`);
-    if (v.votes && voteCount(seat)) bits.push(`${voteCount(seat)} ${voteCount(seat) === 1 ? 'vote' : 'votes'}`);
-    if (v.phase === 'vote' && !v.votes) bits.push(v.voted[seat] ? 'voted' : 'voting');
+    if (v.phase === 'vote' && !v.votes && !v.out.includes(seat)) bits.push(v.voted[seat] ? 'voted' : 'voting');
     if (v.guesses[seat]) bits.push(`guessed <b>${esc(v.guesses[seat])}</b>`);
     bits.push(clues.length ? clues.map(esc).join(' · ') : 'no clue yet');
-    let chip = app.playerChip(seat, bits.join(' · '));
+    const voters = (v.revealedVoters || []).filter(voter => v.votes[voter] === seat);
+    const tally = voters.length ? `<span class="imp-tally"><b>${voters.length} ${voters.length === 1 ? 'vote' : 'votes'}</b>${voters.map(voter => {
+      const { name, emoji } = room.seats[voter];
+      return `<span class="imp-ballot${newVote && voter === v.lastVoter ? ' imp-ballot-new' : ''}" role="img" aria-label="Vote from ${esc(name)}" title="${esc(name)}">${esc(emoji)}</span>`;
+    }).join('')}</span>` : '';
+    let chip = app.playerChip(seat, tally + bits.join(' · '));
     const marks = [seat === me ? 'imp-me' : '', seat === v.lastVoter ? 'imp-voting' : '', v.myVote === seat ? 'imp-picked' : '', v.accused === seat ? 'imp-accused' : '', v.out.includes(seat) ? 'imp-gone' : ''].filter(Boolean).join(' ');
     if (marks) chip = chip.replace('class="seat ', `class="seat ${marks} `);
-    return v.canVote && seat !== me && !v.out.includes(seat) ? `<button type="button" class="imp-pick" data-imp-vote="${seat}" aria-label="Vote for ${esc(p.name)}">${chip}</button>` : chip;
+    return v.canVote && seat !== me && !v.out.includes(seat) ? `<button type="button" class="imp-pick" data-imp-vote="${seat}" aria-label="Vote for ${esc(p.name)}" aria-pressed="${v.myVote === seat}">${chip}</button>` : chip;
   }).join('');
-  $('#opponents').classList.toggle('imp-voting-now', Boolean(v.canVote));
+  if (focusedVote !== undefined) opponents.querySelector(`[data-imp-vote="${focusedVote}"]`)?.focus({ preventScroll: true });
+  opponents.classList.toggle('imp-voting-now', Boolean(v.canVote));
 
   // The middle of the table: your word (or that you're an imposter), then what happened.
   const someone = many ? `${v.imposterCount} players have` : 'Someone has';
@@ -171,12 +180,12 @@ export function renderTable(v, myTurn, watching) {
     const guessed = v.imposters.filter(s => v.guesses[s]);
     const guess = guessed.length ? ` ${guessed.map(s => `${Who(s)} guessed <b>${esc(v.guesses[s])}</b>`).join(', ')}${v.guessRight ? ', which steals the win!' : guessed.length > 1 ? ', all wrong.' : ', which is wrong.'}` : '';
     news = `<p class="imp-news">The word was <b>${esc(v.word)}</b>. ${names} ${v.imposters.length > 1 ? 'were the imposters' : v.imposters[0] === me ? 'were the imposter' : 'was the imposter'}.${decoy}${guess}</p>`;
-  } else if (v.phase === 'guess' || (v.tallied && v.reveal !== 'guessed')) news = `<p class="imp-news">${outcome(v, who, Who)}</p>`;
+  } else if (v.phase === 'guess' || (v.tallied && v.reveal !== 'guessed')) news = `<p class="imp-news">${outcome(v, Who)}</p>`;
   else if (v.reveal === 'guessed') {
     const g = v.caught[v.caught.length - 1];
     news = `<p class="imp-news">${Who(g)} guessed <b>${esc(v.guesses[g])}</b>${v.guessRight ? ', and that’s the word! The imposters win.' : ', which is wrong.'}</p>`;
   }
-  else if (v.lastVoter !== null) news = `<p class="imp-news imp-vote-news">${Who(v.lastVoter)} voted for <b>${who(v.votes[v.lastVoter])}</b></p>`;
+  else if (v.lastVoter != null) news = `<p class="imp-news">${Who(v.lastVoter)} voted for <b>${who(v.votes[v.lastVoter])}</b></p>`;
   $('#center').innerHTML = `<div class="imp-card ${v.youAreImposter ? 'imp-is-imposter' : ''}">${card}</div>${news}`;
 
   const mine = me >= 0 ? v.clues[me] : [];
@@ -207,18 +216,22 @@ export function renderTable(v, myTurn, watching) {
   else if (v.phase === 'clue') prompt = myTurn ? 'Your turn. Give a one-word clue that proves you know the word, without giving it away.' : `${turnName} is thinking of a clue…`;
   else if (v.phase === 'vote' && !v.votes) {
     const left = v.voted.filter((x, s) => !x && !v.out.includes(s)).length;
-    prompt = v.canVote ? `Who’s ${many ? 'an' : 'the'} imposter? Tap a player to vote.` : v.youAreOut ? 'The players still in are voting…' : `Waiting on ${left} ${left === 1 ? 'vote' : 'votes'}…`;
+    if (v.reviewingVotes) prompt = v.canVote ? 'Last call to change your vote before the reveal.' : 'The votes are in. The reveal starts shortly.';
+    else if (v.canVote && v.myVote !== null) prompt = `${left} ${left === 1 ? 'vote' : 'votes'} left. Tap another player to change your vote.`;
+    else if (v.canVote) prompt = `Who’s ${many ? 'an' : 'the'} imposter? Tap a player to vote.`;
+    else prompt = `Waiting on ${left} ${left === 1 ? 'vote' : 'votes'}…`;
   } else if (v.phase === 'guess') prompt = v.canGuess ? 'You’re caught! Guess the secret word to steal the win.' : `${Who(v.turn)} gets one guess at the word…`;
   else if (v.votes && !v.accused) prompt = 'The votes are in. Here’s who everyone picked…';
   app.setPrompt(prompt);
   const roundTag = v.voteRounds > 1 ? `Round <b>${v.voteRound}</b> of ${v.voteRounds} · ${v.caught.length} of ${v.imposterCount} caught · ` : '';
-  $('#score-strip').innerHTML = `<p>${roundTag}${v.phase === 'clue' ? `Clues <b>${v.clueRound}</b> of ${v.rounds}` : v.phase === 'vote' ? 'Voting' : v.phase === 'guess' ? 'Last chance' : 'Game over'} · ${esc(categoryName(v.category))}${many ? ` · ${v.imposterCount} imposters` : ''}${v.decoyMode ? ' · decoy word on' : ''}</p>`;
+  const stage = v.phase === 'clue' ? `Clues <b>${v.clueRound}</b> of ${v.rounds}` : v.phase === 'vote' ? (v.votes ? 'Vote reveal' : 'Voting') : v.phase === 'guess' ? 'Last chance' : 'Game over';
+  $('#score-strip').innerHTML = `<p>${roundTag}${stage} · ${esc(categoryName(v.category))}${many ? ` · ${v.imposterCount} imposters` : ''}${v.decoyMode ? ' · decoy word on' : ''}</p>`;
 }
 
 /* ---------- End of a round: suggest a word ---------- */
 
 // Adds "suggest a word for a future round" to the result dialog after an Imposter round.
-// Everyone can type one word or phrase, or skip. Suggestions are saved for future games.
+// Suggestions are optional and are saved for future games.
 export function renderResult() {
   const room = app.room();
   let box = $('#imp-suggest');
@@ -229,15 +242,14 @@ export function renderResult() {
     box.noValidate = true;
     box.innerHTML = `<label class="field"><span>Suggest a word for a future round</span>
         <input id="imp-suggest-word" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="A word or short phrase" enterkeyhint="send"></label>
-      <div class="imp-suggest-buttons"><button class="button primary" type="submit">Add word</button><button class="button ghost" type="button" id="imp-suggest-skip">Skip</button></div>
+      <button class="button ghost" type="submit">Add word</button>
       <p class="hint" id="imp-suggest-note" role="status"></p>`;
     $('#result-dialog .cr-actions').before(box);
     const done = text => {
       box.querySelector('label').hidden = true;
-      box.querySelector('.imp-suggest-buttons').hidden = true;
+      box.querySelector('button').hidden = true;
       $('#imp-suggest-note').textContent = text;
     };
-    $('#imp-suggest-skip').addEventListener('click', () => { box.hidden = true; });
     box.addEventListener('submit', async event => {
       event.preventDefault();
       const word = $('#imp-suggest-word').value.trim();
@@ -255,7 +267,7 @@ export function renderResult() {
   box.hidden = !show;
   if (!show) return;
   box.querySelector('label').hidden = false;
-  box.querySelector('.imp-suggest-buttons').hidden = false;
+  box.querySelector('button').hidden = false;
   $('#imp-suggest-word').value = '';
   $('#imp-suggest-note').textContent = '';
 }
