@@ -11,7 +11,7 @@ import { placesFrom } from '../dice.js';
 export const LIST_SIZE = 10;
 export const ROUND_CHOICES = [3, 1, 5];
 const WRITE_MS = 120000;
-const REVIEW_MS = n => Math.min(90000, 30000 + 4000 * n);
+const REVIEW_MS = n => Math.min(180000, 60000 + 8000 * n);
 const SCORES_MS = 8000;
 const EARLY_MS = 1200;
 const MAX_ANSWER = 40;

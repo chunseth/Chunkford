@@ -111,8 +111,9 @@ async function connect() {
     floatEmote(from, '🪙', `${from === room?.you ? 'You' : memberName(from)?.name || 'Someone'} bet ${stake} on ${who}`);
   });
   socket.on('disconnect', () => { if (room) status('Connection lost. Reconnecting…', 'warn'); });
+  // Back from a dropped connection (or the app coming back from the background): take your seat again.
   socket.on('connect', () => {
-    const code = sessionStorage.getItem('chunkford.cards.room');
+    const code = room?.code || sessionStorage.getItem('chunkford.cards.room');
     if (room && code) call('room:join', { code, profile: publicProfile() }).then(() => status('')).catch(goHome);
   });
   await new Promise((resolve, reject) => {
@@ -133,7 +134,18 @@ function call(event, payload = {}) {
   });
 }
 
-const act = action => call('game:act', { action }).catch(error => status(error.message, 'error'));
+// Taps answer right away: the thing you tapped shows as pressed until the table answers, so a slow
+// connection never looks like a missed tap. (The empty touchstart listener is what turns on :active
+// styles on iPhones; without it Safari skips the pressed look entirely.)
+let tapped = null;
+addEventListener('pointerdown', event => { tapped = event.target.closest?.('button, [data-card], [data-index], [role="button"], .card') || null; }, true);
+document.addEventListener('touchstart', () => {}, { passive: true });
+const act = action => {
+  const el = tapped && document.contains(tapped) ? tapped : null;
+  tapped = null;
+  el?.classList.add('is-pending');
+  return call('game:act', { action }).catch(error => status(error.message, 'error')).finally(() => el?.classList.remove('is-pending'));
+};
 const publicProfile = () => ({ name: profile.name, emoji: profile.emoji, back: profile.back });
 
 function goHome(error) {
@@ -507,10 +519,23 @@ async function pullAccount() {
   try { if (await refresh(profile) && !room) renderProfile(); }
   catch { /* Offline: keep playing on this browser's copy and save when back online. */ }
 }
+// A phone can freeze the page in the background and leave a dead connection that still looks open.
+// Coming back, reconnect if it's closed, or check in with the table; no answer means it's dead, so start a fresh one.
+function checkConnection() {
+  if (!socket || !room) return;
+  if (!socket.connected) { socket.connect(); return; }
+  const code = room.code;
+  socket.timeout(4000).emit('room:join', { code, profile: publicProfile() }, (timeout, res) => {
+    if (timeout) { status('Reconnecting…', 'warn'); socket.disconnect().connect(); }
+    else if (res && !res.ok && room?.code === code && res.code !== 'name-taken') goHome(new Error(res.error));
+  });
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') pullAccount();
+  if (document.visibilityState === 'visible') { pullAccount(); checkConnection(); }
   else sync(profile, { keepalive: true });
 });
+window.addEventListener('online', checkConnection);
+window.addEventListener('pageshow', event => { if (event.persisted) checkConnection(); });
 window.addEventListener('pagehide', () => sync(profile, { keepalive: true }));
 
 $('#edit-avatar').addEventListener('click', () => {
@@ -591,6 +616,8 @@ $('#room-form').addEventListener('submit', async event => {
     status('');
     if (!$('#play-page').hidden) $('#play-page').focus();
   } catch (error) {
+    // A table that's gone (say the server restarted) isn't tried again on the next refresh.
+    if (intent === 'join' && error.code !== 'name-taken' && sessionStorage.getItem('chunkford.cards.room') === code) sessionStorage.removeItem('chunkford.cards.room');
     if (error.code === 'name-taken') { status(''); openNameDialog(error.message); }
     else status(error.message, 'error');
   } finally {
@@ -3258,8 +3285,15 @@ function render() {
   else if (room) renderLobby();
 }
 
-const invite = location.pathname.match(/^\/cards\/r\/([A-Za-z]{4})\/?$/)?.[1] || params.get('r');
+// A table link (/cards/r/CODE or ?r=CODE), or the table this tab was at before a refresh.
+const invite = location.pathname.match(/^\/cards\/r\/([A-Za-z]{4})\/?$/)?.[1] || params.get('r') || sessionStorage.getItem('chunkford.cards.room');
 const linked = /^[A-Za-z]{4}$/.test(invite || '') ? invite.toUpperCase() : '';
+// Signed in with a table code: go straight in. A refresh puts you back at your seat.
+const joinLinked = () => {
+  if (!linked || room || !profile.name) return;
+  $('#code').value = linked;
+  $('#room-form').requestSubmit($('#join'));
+};
 if (linked) {
   $('#code').value = linked;
   status(`Invitation to table ${linked}`);
@@ -3269,8 +3303,8 @@ $('.player-header').hidden = false;
 render();
 pullAccount();
 if (!profile.name) {
-  if (linked) $('#name-dialog').addEventListener('close', () => $('#join').focus(), { once: true });
+  if (linked) $('#name-dialog').addEventListener('close', () => { if (profile.name) joinLinked(); else $('#join').focus(); }, { once: true });
   openNameDialog();
-} else if (linked) $('#join').focus();
+} else joinLinked();
 if (profile.name) showPack();
 else $('#name-dialog').addEventListener('close', showPack, { once: true });

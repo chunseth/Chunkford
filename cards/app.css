@@ -1218,3 +1218,7 @@ button.ntile:hover{transform:translateY(-3px)}
 .host-request[hidden]{display:none}
 .host-request p{margin:0;flex:1 1 100%;text-align:center;font-weight:700}
 .host-request .button{min-height:44px}
+
+/* A tap waiting on the table's answer looks pressed right away (see act() in app.js). */
+.cr .is-pending{opacity:.7;scale:.96;transition:scale .06s,opacity .06s}
+:where(.cr) :where(button,[role=button]){touch-action:manipulation}

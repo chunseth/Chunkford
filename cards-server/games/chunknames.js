@@ -151,6 +151,16 @@ export default {
     if (state.guessed >= state.clue.count) startTurn(state, 1 - t);
   },
 
+  // The room tells us which people are away. Any guesser can tap a word, so when the guesser the turn waits on
+  // is away, it moves to a teammate who is here, and a bot never guesses over a team that is still talking.
+  presence(state, idle) {
+    if (state.over || state.phase !== 'guess' || !idle.includes(state.turn)) return false;
+    const here = guessers(state, state.turnTeam).find(seat => state.people.includes(seat) && !idle.includes(seat));
+    if (here === undefined || here === state.turn) return false;
+    state.turn = here;
+    return true;
+  },
+
   botAction(state, seat) {
     const t = state.turnTeam;
     if (state.phase === 'clue') {

@@ -8,6 +8,8 @@ A game can also split a big room into tables that play at the same time: set `ro
 
 Anyone can sit out the next game (`room:sit-out`) to free their seat, and anyone can ask to host (`host:request`), which the host answers with `host:answer`.
 
+Players are known by the id their browser keeps, so a refresh or a dropped connection puts them back in their seat: the page rejoins the table on load, on reconnect, and when it comes back from the background. Someone who is away gets 15 seconds (`AWAY_GRACE`) before a bot plays their turn or hosting passes to the next person. A game can give a step longer with `awayGrace(state)` (Imposter gives 45 seconds for votes), and can hand the turn to someone who is here with `presence(state, idleSeats)` (Chunknames moves the guessing turn to a teammate). `npm test` checks all this in `reconnect-smoke.mjs`.
+
 ## Run it locally
 
 ```sh

@@ -47,7 +47,14 @@
 .imp-tag{color:var(--pink)}
 .imp-vote-news{animation:imp-pop .35s ease-out}
 @keyframes imp-pop{from{transform:scale(.92);opacity:.4}}
-@media(prefers-reduced-motion:reduce){.seat.imp-voting,.imp-vote-news{animation:none}}
+/* The votes on a player: the emojis of who voted for them, piling up one at a time, then the count. */
+.seat .imp-voters{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-top:3px;font-size:1.05rem;line-height:1}
+.seat .imp-voters i{font-style:normal;display:inline-grid;place-items:center;width:1.45em;height:1.45em;border-radius:50%;background:#ffffff1f}
+.seat .imp-voters i.imp-new{animation:imp-drop .45s cubic-bezier(.2,1.4,.4,1)}
+.seat .imp-voters b{margin-left:4px;font:900 .8rem var(--mono);color:var(--gold)}
+.seat.imp-accused .imp-voters b{color:var(--pink)}
+@keyframes imp-drop{from{transform:translateY(-14px) scale(1.6);opacity:0}}
+@media(prefers-reduced-motion:reduce){.seat.imp-voting,.imp-vote-news,.seat .imp-voters i.imp-new{animation:none}}
 @media(max-width:680px){
   #table .felt:has(.imp-card) .opponents{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:4px}
   #table .felt:has(.imp-card) .opponents .seat{padding:3px 5px 3px 3px;column-gap:5px}

@@ -19,6 +19,10 @@ const RECENT = 30;
 // How long each voter's vote stays alone on screen, and how long the result shows after the last.
 const VOTE_STEP = 1300;
 const VOTE_RESULT = 4000;
+// How long a player who dropped out (a refresh, the app in the background) has to come back before a bot
+// gives their clue or casts their vote. People who are here have as long as they like.
+const CLUE_AWAY = 15000;
+const VOTE_AWAY = 45000;
 
 export const imposterCount = n => (n >= 13 ? 4 : n >= 10 ? 3 : n >= 7 ? 2 : 1);
 
@@ -284,6 +288,11 @@ export default {
     }
     if (state.reveal === 'result' || state.reveal === 'guessed') { afterVote(state); return; }
     finish(state);
+  },
+
+  // Votes take talking over, so someone who drops out mid-vote gets longer to come back before a bot votes for them.
+  awayGrace(state) {
+    return state.phase === 'vote' ? VOTE_AWAY : CLUE_AWAY;
   },
 
   botAction(state, seat) {
