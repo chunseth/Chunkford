@@ -1,0 +1,7 @@
+{
+  "name":"synapse-server","private":true,"type":"module",
+  "engines":{"node":">=22.13"},
+  "scripts":{"start":"node server.js","test":"node --test test.js"},
+  "dependencies":{"socket.io":"^4.8.1"},
+  "devDependencies":{"socket.io-client":"^4.8.1"}
+}

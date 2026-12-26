@@ -4,3 +4,5 @@
 # Separate git repo, also excluded from Vercel deploys via .vercelignore
 texas-swim-shop-demo/
 node_modules/
+
+synapse-server/*.sqlite*
