@@ -1,3 +1,4 @@
+import {io} from './socket.mjs'
 import {puzzle,score} from './rules.mjs'
 const $=s=>document.querySelector(s)
 const main=$('main'),dialog=$('dialog'), user=$('#user')
@@ -31,6 +32,10 @@ function home(){
 }
 function online(){
   if(socket?.connected&&me) return true
+  if(socket?.active){
+    modal('Connecting…','<p>The match server may take a minute to wake up. This window will close when it’s ready.</p><span id="connecting"></span>'+button('solo','Start training','cta primary'))
+    return false
+  }
   modal('Multiplayer unavailable','<p>Couldn’t connect to the match server. Check your connection or play a solo round.</p>'+button('solo','Start training','cta primary')+button('reload','Reconnect','alt'))
   return false
 }
@@ -45,7 +50,7 @@ function board(key){
 function profile(){
   if(!online())return
   modal('Your profile',`<form><label>Player name<input name="name" value="${me.name}" pattern="[A-Za-z0-9_]{3,16}" required minlength="3" maxlength="16"></label>
-  <p>Use 3–16 letters, numbers or underscores. This profile is tied to this browser. Clearing site data loses access.</p>
+  <p>Use 3–16 letters, numbers or underscores. Beta ratings may reset when the server restarts. This profile is tied to this browser. Clearing site data loses access.</p>
   ${line('Duel Elo',me.duel)}${line('Royale rating',me.royale)}${line('Ranked wins',me.wins+' / '+me.games)}
   ${line('Solo best',localStorage.synBest?localStorage.synBest+' / 35':'—')}
   <button class="cta primary">Save name</button></form>`)
@@ -148,16 +153,14 @@ function result(data){
   ${rows.map(x=>line(x.name,x.correct+' / '+t.size+(x.ms==null?'':x.ms>t.recall?' · Timeout':' · '+(x.ms/1000).toFixed(2)+'s'),x.name===me?.name?'mine':'')).join('')}`)
 }
 function connect(){
-  const server=$('meta[name=server]').content||location.origin
-  const script=document.createElement('script')
-  script.src=server+'/socket.io/socket.io.js'
-  script.onload=()=>{
+  const server=location.hostname==='chunkford.us'||location.hostname==='www.chunkford.us'
+    ? $('meta[name=server]').content : location.origin
     localStorage.synToken ||= crypto.randomUUID()
-    socket=window.io(server,{auth:{token:localStorage.synToken}})
+    socket=io(server,{auth:{token:localStorage.synToken}})
     socket.on('profile',data=>{
       me=data
       user.innerHTML=`<span class="avatar">${me.name[0].toUpperCase()}</span><span>${me.name} ⌄</span>`
-      if(dialog.open&&$('form'))dialog.close()
+      if(dialog.open&&($('form')||$('#connecting')))dialog.close()
     })
     socket.on('notice',notify)
     socket.on('leaders',data=>{
@@ -187,8 +190,7 @@ function connect(){
     socket.on('disconnect',()=>{
       if(mode&&mode!=='solo'&&phase!=='done'){dialog.close();home();notify('Connection lost. Leaving an active match counts as a loss.')}
     })
-  }
-  document.head.append(script)
+
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
@@ -210,7 +212,7 @@ document.addEventListener('click',e=>{
   if(a==='board')board('duel')
   if(a.startsWith('rank-'))board(a.slice(5))
   if(a==='profile')profile()
-  if(a==='how')modal('How to play',`<p>Study the digits or lit tiles before they disappear. You have 10 seconds to enter the digits in order or select the same tiles in any order. Submit before time runs out.</p><p>Each correct position earns a point. Faster submissions break ties. Duels go to three round wins. In Royale, the top half advance each round.</p><p>Ranked ratings start at 1,000. Leaving a match forfeits it. Solo training lasts five rounds and never affects ratings.</p>${button('close','Got it','cta primary')}`)
+  if(a==='how')modal('How to play',`<p>Study the digits or lit tiles before they disappear. You have 10 seconds to enter the digits in order or select the same tiles in any order. Submit before time runs out.</p><p>Each correct position earns a point. Faster submissions break ties. Duels go to three round wins. In Royale, the top half advance each round.</p><p>Ranked ratings start at 1,000 and may reset during beta. Leaving a match forfeits it. Solo training lasts five rounds and never affects ratings.</p>${button('close','Got it','cta primary')}`)
   if(Object.hasOwn(modes,a))start(a)
 })
 document.addEventListener('keydown',e=>{
